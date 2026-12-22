@@ -8,7 +8,8 @@
 		"dev": "concurrently -k -n server,web -c yellow,magenta \"node --watch server/index.ts\" \"vite\"",
 		"build": "tsc && vite build",
 		"start": "node server/index.ts",
-		"sounds": "node scripts/sounds.ts"
+		"sounds": "node scripts/sounds.ts",
+		"fetch": "node scripts/fetch.ts"
 	},
 	"dependencies": {
 		"marked": "^15.0.0",

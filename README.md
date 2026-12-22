@@ -22,7 +22,7 @@ Replies are streamed. Each sentence is voiced as soon as the model finishes writ
 
    When it starts, and whenever the system prompt changes, the server sends the system prompt to the LLM so the first question doesn't have to wait for it to be read.
 3. **Ollama** for memory search, whichever LLM server you use: `ollama pull granite-embedding:30m`.
-4. **Piper**: unzip `piper_windows_amd64.zip` from <https://github.com/rhasspy/piper/releases> into the project, so the program is at `piper/piper.exe`. Put the voice in `workspace/`: both the `.onnx` and the `.onnx.json` file. Paths in the `piper` section of `config.json` are relative to the project folder.
+4. **Piper**: unzip `piper_windows_amd64.zip` from <https://github.com/rhasspy/piper/releases> into the project, so the program is at `piper/piper.exe`. `npm run fetch` downloads the voice model into `workspace/`, next to its `.onnx.json` settings, which are in git. Paths in the `piper` section of `config.json` are relative to the project folder.
 5. **Firefox 160 or later.** The first time you click Start, Firefox downloads its English speech model.
 
 ### Private settings
@@ -39,6 +39,7 @@ Your memory lives in `memory/`, which is gitignored, as it holds your ship, crew
 npm install
 cp config.local.sample.json config.local.json
 cp -r memory-sample memory
+npm run fetch
 npm run dev
 ```
 
@@ -175,7 +176,7 @@ Files in `public/sounds/trekcore`, mapped in `src/sounds.ts`. Where a sound has 
 | blueAlert | `voybluealert` | blue alert |
 | redAlert | `tng_red_alert3` | red alert, played four times |
 
-The `trekcore/` files come from [TrekCore](https://www.trekcore.com/audio/), where you'll find more. They're kept out of git, as they're the show's own audio. `npm run sounds` generates two placeholder WAVs, `acknowledge.wav` and `processing.wav`, if you'd rather not use them. To change a sound, edit the paths in `src/sounds.ts`.
+The `trekcore/` files come from [TrekCore](https://www.trekcore.com/audio/), where you'll find more. They're kept out of git, as they're the show's own audio. `npm run fetch` downloads every file named in `src/sounds.ts`, finding each one on TrekCore's audio page, and skips any already there; run it again after adding a sound. `npm run sounds` generates two placeholder WAVs, `acknowledge.wav` and `processing.wav`, if you'd rather not use them. To change a sound, edit the paths in `src/sounds.ts`.
 
 ## Testing
 

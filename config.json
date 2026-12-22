@@ -64,7 +64,7 @@
 	},
 	"selfDestruct": {
 		"minutes": 5,
-		"announceDelay": 5
+		"announceDelay": 12
 	},
 	"auth": {
 		"codeHashes": [],
