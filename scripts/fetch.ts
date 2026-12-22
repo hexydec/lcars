@@ -71,7 +71,7 @@ async function fetchVoice(): Promise<void> {
 		if (result.status === 0) {
 			console.log(`Voice: ${path.relative(project, voiceModel)}`);
 		} else {
-			throw new Error("Unable to extract the voice. Install bsdtar or 7-Zip, and extract the .onnx file from the archive into workspace/.");
+			throw new Error("Unable to extract the voice. Install bsdtar or 7-Zip, and extract the .onnx file from the archive into models/.");
 		}
 	}
 }

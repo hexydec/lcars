@@ -22,7 +22,7 @@ Replies are streamed. Each sentence is voiced as soon as the model finishes writ
 
    When it starts, and whenever the system prompt changes, the server sends the system prompt to the LLM so the first question doesn't have to wait for it to be read.
 3. **Ollama** for memory search, whichever LLM server you use: `ollama pull granite-embedding:30m`.
-4. **Piper**: unzip `piper_windows_amd64.zip` from <https://github.com/rhasspy/piper/releases> into the project, so the program is at `piper/piper.exe`. `npm run fetch` downloads the voice model into `workspace/`, next to its `.onnx.json` settings, which are in git. Paths in the `piper` section of `config.json` are relative to the project folder.
+4. **Piper**: unzip `piper_windows_amd64.zip` from <https://github.com/rhasspy/piper/releases> into the project, so the program is at `piper/piper.exe`. `npm run fetch` downloads the voice model into `models/`, next to its `.onnx.json` settings, which are in git. Paths in the `piper` section of `config.json` are relative to the project folder.
 5. **Firefox 160 or later.** The first time you click Start, Firefox downloads its English speech model.
 
 ### Private settings
@@ -186,6 +186,6 @@ The `trekcore/` files come from [TrekCore](https://www.trekcore.com/audio/), whe
 
 ## Voice
 
-The voice is `workspace/en_US-fedcomp-medium.onnx`. To change it, point `piper.model` at a different Piper `.onnx` voice, with its `.onnx.json` file next to it.
+The voice is `models/en_US-fedcomp-medium.onnx`. To change it, point `piper.model` at a different Piper `.onnx` voice, with its `.onnx.json` file next to it.
 
 To change how fast it speaks, set `length_scale` under `inference` in the voice's `.onnx.json`: higher is slower. It is currently 1.2; above 1.3 the voice starts to sound bad. The filter and echo added in the browser are set in `src/voice.ts`.

@@ -14,7 +14,7 @@
 	},
 	"piper": {
 		"bin": "piper/piper.exe",
-		"model": "workspace/en_US-fedcomp-medium.onnx",
+		"model": "models/en_US-fedcomp-medium.onnx",
 		"args": []
 	},
 	"search": {

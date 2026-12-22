@@ -2,7 +2,7 @@ node_modules/
 dist/
 cache/
 piper/
-workspace/*.onnx
+models/*.onnx
 public/sounds/trekcore/
 public/sounds/*.wav
 config.local.json
