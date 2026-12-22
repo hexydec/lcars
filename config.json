@@ -1,0 +1,77 @@
+{
+	"port": 3001,
+	"historyLength": 10,
+	"llm": {
+		"url": "http://127.0.0.1:11434/v1",
+		"model": "granite4:micro",
+		"answerModel": "",
+		"maxRounds": 8,
+		"options": {
+			"keep_alive": "30m",
+			"reasoning_effort": "none",
+			"temperature": 0.2
+		}
+	},
+	"piper": {
+		"bin": "piper/piper.exe",
+		"model": "workspace/en_US-fedcomp-medium.onnx",
+		"args": []
+	},
+	"search": {
+		"url": "http://127.0.0.1:11434",
+		"model": "granite-embedding:30m",
+		"index": "cache/memory-index.json",
+		"results": 5,
+		"minScore": 0.5,
+		"recall": 3,
+		"recallScore": 0.55,
+		"wholeFile": 1000
+	},
+	"weather": {
+		"place": "London",
+		"latitude": 51.507,
+		"longitude": -0.128
+	},
+	"news": {
+		"count": 5,
+		"feeds": {
+			"top": "https://feeds.bbci.co.uk/news/rss.xml",
+			"technology": "https://feeds.bbci.co.uk/news/technology/rss.xml"
+		}
+	},
+	"memory": {
+		"root": "memory",
+		"protected": [
+			"core"
+		],
+		"classified": "data/classified"
+	},
+	"userAgent": "LCARS-Computer/0.1 (https://hexydec.com/)",
+	"wikipedia": {
+		"url": "https://en.wikipedia.org",
+		"sentences": 3
+	},
+	"calendar": {
+		"url": "",
+		"days": 7
+	},
+	"timers": {
+		"file": "cache/timers.json"
+	},
+	"music": {
+		"root": "",
+		"queue": 200
+	},
+	"selfDestruct": {
+		"minutes": 5,
+		"announceDelay": 5
+	},
+	"auth": {
+		"codeHashes": [],
+		"tools": [
+			"status_report"
+		],
+		"attempts": 3,
+		"lockoutMinutes": 10
+	}
+}

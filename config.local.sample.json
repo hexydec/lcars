@@ -1,0 +1,16 @@
+{
+	"weather": {
+		"place": "London",
+		"latitude": 51.507,
+		"longitude": -0.128
+	},
+	"calendar": {
+		"url": "https://outlook.office365.com/owa/calendar/.../calendar.ics"
+	},
+	"auth": {
+		"codeHashes": ["<sha256 of the normalised code>"]
+	},
+	"music": {
+		"root": "D:/Music"
+	}
+}

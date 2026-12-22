@@ -1,0 +1,9 @@
+node_modules/
+dist/
+cache/
+piper/
+workspace/*.onnx
+public/sounds/trekcore/
+public/sounds/*.wav
+config.local.json
+memory/

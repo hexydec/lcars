@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>LCARS Computer Core Access</title>
+		<link rel="stylesheet" href="/src/style.css" />
+	</head>
+	<body>
+		<div class="lcars">
+			<div class="lcars__elbow lcars__elbow--top">LCARS 47391</div>
+			<header class="lcars__top">
+				<h1 class="lcars__title">USS Arundel</h1>
+				<div class="lcars__bar">
+					<span class="lcars__bar-block lcars__bar-block--wide"></span>
+					<span class="lcars__bar-block lcars__bar-block--lilac lcars__condition"></span>
+					<span class="lcars__meter" title="Microphone level"><span class="lcars__meter-level"></span></span>
+					<span class="lcars__status" data-state="offline">Offline</span>
+					<span class="lcars__bar-block lcars__bar-block--blue"></span>
+				</div>
+			</header>
+
+			<nav class="lcars__sidebar">
+				<button class="lcars__button lcars__button--listen" type="button" data-action="listen">Start</button>
+				<button class="lcars__button lcars__button--peach" type="button" data-action="mute">Mute</button>
+				<button class="lcars__button lcars__button--blue" type="button" data-action="log" aria-pressed="true">Log</button>
+				<button class="lcars__button lcars__button--lilac" type="button" data-action="memory" aria-pressed="false">Memory</button>
+				<button class="lcars__button lcars__button--peach" type="button" data-action="music" aria-pressed="false">Audio</button>
+				<button class="lcars__button lcars__button--red" type="button" data-action="clear">Clear</button>
+				<div class="lcars__sidebar-fill">03-<span class="lcars__counter">000</span></div>
+			</nav>
+
+			<main class="lcars__main">
+				<section class="lcars__panel lcars__panel--log">
+					<ol class="lcars__log"></ol>
+				</section>
+				<section class="lcars__panel lcars__panel--memory" hidden>
+					<ul class="lcars__tree"></ul>
+					<article class="lcars__doc"></article>
+				</section>
+				<section class="lcars__panel lcars__panel--music" hidden>
+					<div class="lcars__now">
+						<span class="lcars__now-label">Now playing</span>
+						<span class="lcars__now-title">No audio selected</span>
+						<span class="lcars__now-detail"></span>
+					</div>
+					<div class="lcars__progress">
+						<span class="lcars__time lcars__time--current">00:00</span>
+						<input class="lcars__range lcars__seek" type="range" min="0" max="0" step="1" value="0" aria-label="Position" />
+						<span class="lcars__time lcars__time--total">00:00</span>
+					</div>
+					<div class="lcars__transport">
+						<button class="lcars__pill lcars__pill--lilac" type="button" data-music="previous">Previous</button>
+						<button class="lcars__pill" type="button" data-music="toggle">Play</button>
+						<button class="lcars__pill lcars__pill--red" type="button" data-music="stop">Stop</button>
+						<button class="lcars__pill lcars__pill--lilac" type="button" data-music="next">Next</button>
+						<label class="lcars__volume">Volume <input class="lcars__range" type="range" min="0" max="1" step="0.05" value="0.8" /></label>
+					</div>
+					<form class="lcars__music-search" autocomplete="off">
+						<input class="lcars__input-text" name="query" placeholder="Artist, album or title" />
+						<button class="lcars__pill" type="submit" name="play">Play</button>
+						<button class="lcars__pill lcars__pill--blue lcars__pill--end" type="submit" name="shuffle">Shuffle</button>
+					</form>
+					<ol class="lcars__queue"></ol>
+				</section>
+				<section class="lcars__panel lcars__panel--destruct" hidden>
+					<p class="lcars__destruct-label">Auto-destruct sequence active</p>
+					<p class="lcars__destruct-time">05:00</p>
+					<p class="lcars__destruct-detail">Time to warp core overload</p>
+					<p class="lcars__destruct-hint">All functions locked. To cancel: "Computer, cancel self-destruct sequence, command authorisation …"</p>
+				</section>
+				<form class="lcars__input" autocomplete="off">
+					<input class="lcars__input-text" name="command" placeholder="Enter command" />
+					<button class="lcars__button lcars__button--input" type="submit">Execute</button>
+				</form>
+			</main>
+
+			<div class="lcars__elbow lcars__elbow--bottom"></div>
+			<footer class="lcars__bottom">
+				<span class="lcars__bar-block lcars__bar-block--lilac"></span>
+				<span class="lcars__bar-block lcars__bar-block--wide"></span>
+				<span class="lcars__bar-block lcars__bar-block--peach"></span>
+				<span class="lcars__bar-block lcars__bar-block--blue"></span>
+			</footer>
+		</div>
+		<div class="lcars__detonation" hidden><span>Signal lost</span></div>
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>

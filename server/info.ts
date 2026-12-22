@@ -1,0 +1,245 @@
+import ical, { type ParameterValue } from "node-ical";
+import config from "./config.ts";
+
+type Forecast = {
+	current: {
+		temperature_2m: number;
+		apparent_temperature: number;
+		weather_code: number;
+		wind_speed_10m: number;
+		wind_direction_10m: number;
+	};
+	daily: {
+		weather_code: number[];
+		temperature_2m_max: number[];
+		temperature_2m_min: number[];
+		precipitation_probability_max: number[];
+	};
+};
+
+// WMO weather codes as spoken descriptions
+const conditions: Record<number, string> = {
+	0: "clear sky", 1: "mainly clear", 2: "partly cloudy", 3: "overcast",
+	45: "fog", 48: "freezing fog",
+	51: "light drizzle", 53: "drizzle", 55: "heavy drizzle", 56: "freezing drizzle", 57: "heavy freezing drizzle",
+	61: "light rain", 63: "rain", 65: "heavy rain", 66: "freezing rain", 67: "heavy freezing rain",
+	71: "light snow", 73: "snow", 75: "heavy snow", 77: "snow grains",
+	80: "light showers", 81: "showers", 82: "violent showers", 85: "snow showers", 86: "heavy snow showers",
+	95: "thunderstorms", 96: "thunderstorms with hail", 99: "thunderstorms with heavy hail"
+};
+
+const compass = ["north", "north east", "east", "south east", "south", "south west", "west", "north west"];
+
+// fetch from an outside service, giving up after a few seconds so the computer is not left waiting
+async function fetchText(url: string): Promise<string> {
+	const response = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { "User-Agent": config.userAgent } });
+	if (response.ok) {
+		return response.text();
+	}
+	throw new Error(`${new URL(url).host} returned ${response.status}`);
+}
+
+export type Weather = {
+	now: string;
+	today: string;
+	tomorrow: string;
+};
+
+export type Place = {
+	name: string;
+	latitude: number;
+	longitude: number;
+};
+
+// the configured home location
+export const home: Place = { name: config.weather.place, latitude: config.weather.latitude, longitude: config.weather.longitude };
+
+// look up a place by name, the most populous match first
+export async function findPlace(name: string): Promise<Place | null> {
+	const { results }: { results?: Place[] } = JSON.parse(await fetchText(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=${encodeURIComponent(name)}`));
+	return results?.[0] ?? null;
+}
+
+// current conditions and the forecast for today and tomorrow at a place, as spoken sentences
+export async function forecast({ name: place, latitude, longitude }: Place = home): Promise<Weather> {
+	const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&timezone=auto&forecast_days=2`
+		+ "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m"
+		+ "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max";
+	const { current, daily }: Forecast = JSON.parse(await fetchText(url));
+	const day = (i: number, name: string) => `${name} in ${place}: ${conditions[daily.weather_code[i]] ?? "unknown conditions"}, high ${Math.round(daily.temperature_2m_max[i])} degrees, low ${Math.round(daily.temperature_2m_min[i])} degrees, ${daily.precipitation_probability_max[i]} percent chance of rain.`;
+	return {
+		now: `${place} now: ${conditions[current.weather_code] ?? "unknown conditions"}, ${Math.round(current.temperature_2m)} degrees Celsius, feels like ${Math.round(current.apparent_temperature)}, wind ${Math.round(current.wind_speed_10m)} kilometres per hour from the ${compass[Math.round(current.wind_direction_10m / 45) % 8]}.`,
+		today: day(0, "Today"),
+		tomorrow: day(1, "Tomorrow")
+	};
+}
+
+// the get_weather tool: everything, one line each, for home or a named place
+export async function getWeather(name: string = ""): Promise<string> {
+	const place = name ? await findPlace(name) : home;
+	if (place) {
+		const { now, today, tomorrow } = await forecast(place);
+		return [now, today, tomorrow].join("\n");
+	}
+	return `No place called ${name} was found.`;
+}
+
+// decode the entities and CDATA wrappers RSS titles use
+function decode(text: string): string {
+	return text
+		.replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/, "$1")
+		.replace(/&#(\d+);/g, (match, code) => String.fromCharCode(Number(code)))
+		.replace(/&quot;/g, "\"")
+		.replace(/&apos;|&#39;/g, "'")
+		.replace(/&lt;/g, "<")
+		.replace(/&gt;/g, ">")
+		.replace(/&amp;/g, "&")
+		.trim();
+}
+
+// the latest headlines from one of the configured RSS feeds
+export async function getHeadlines(feed: string, count: number): Promise<string> {
+	const feeds: Record<string, string> = config.news.feeds;
+	if (Object.hasOwn(feeds, feed)) {
+		const xml = await fetchText(feeds[feed]);
+		const titles = [...xml.matchAll(/<item\b[\s\S]*?<title>([\s\S]*?)<\/title>/g)].map(match => decode(match[1]));
+		return titles.slice(0, count).map((title, i) => `${i + 1}. ${title}`).join("\n") || "The feed has no headlines.";
+	}
+	return `Unknown feed ${feed}. Available feeds: ${Object.keys(feeds).join(", ")}`;
+}
+
+type Daylight = {
+	daily: {
+		sunrise: string[];
+		sunset: string[];
+		daylight_duration: number[];
+		uv_index_max: number[];
+	};
+};
+
+type Marine = {
+	current: {
+		time: string;
+		sea_surface_temperature: number | null;
+		wave_height: number | null;
+		wave_direction: number | null;
+		wave_period: number | null;
+	};
+	hourly: {
+		time: string[];
+		sea_level_height_msl: (number | null)[];
+	};
+};
+
+// the clock time of a local ISO date and time, such as 08:10
+function clock(iso: string): string {
+	return iso.slice(11, 16);
+}
+
+function duration(seconds: number): string {
+	const total = Math.round(seconds / 60);
+	const hours = Math.floor(total / 60);
+	const minutes = total % 60;
+	return `${hours} hours ${minutes} minutes`;
+}
+
+// the moon's phase from its age in the 29.53 day cycle since a known new moon
+export function moonPhase(date: Date = new Date()): string {
+	const month = 29.530588853;
+	const age = ((date.getTime() - Date.UTC(2000, 0, 6, 18, 14)) / 86400000 % month + month) % month;
+	const names = ["new moon", "waxing crescent", "first quarter", "waxing gibbous", "full moon", "waning gibbous", "last quarter", "waning crescent"];
+	const illumination = Math.round((1 - Math.cos(2 * Math.PI * age / month)) / 2 * 100);
+	return `${names[Math.round(age / month * 8) % 8]}, ${illumination} percent illuminated`;
+}
+
+// sunrise, sunset, length of day and UV for today and tomorrow, and the moon
+export async function getDaylight(): Promise<string> {
+	const { latitude, longitude, place } = config.weather;
+	const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&timezone=auto&forecast_days=2`
+		+ "&daily=sunrise,sunset,daylight_duration,uv_index_max";
+	const { daily }: Daylight = JSON.parse(await fetchText(url));
+	const day = (i: number, name: string) => `${name} in ${place}: sunrise ${clock(daily.sunrise[i])}, sunset ${clock(daily.sunset[i])}, ${duration(daily.daylight_duration[i])} of daylight, UV index up to ${Math.round(daily.uv_index_max[i])}.`;
+	return [day(0, "Today"), day(1, "Tomorrow"), `Moon: ${moonPhase()}.`].join("\n");
+}
+
+// high and low tides from the hourly sea level, timed between the hours by fitting a curve through each turning point
+function tides(times: string[], levels: (number | null)[], after: string): string[] {
+	const found: string[] = [];
+	for (let i = 1; i < levels.length - 1; i++) {
+		const [before, level, next] = [levels[i - 1], levels[i], levels[i + 1]];
+		if (before !== null && level !== null && next !== null && times[i] >= after) {
+			const high = level > before && level >= next;
+			const low = level < before && level <= next;
+			if (high || low) {
+				const offset = (before - next) / (2 * (before - 2 * level + next));
+				const time = new Date(Date.parse(times[i] + "Z") + offset * 3600000).toISOString();
+				found.push(`${high ? "high" : "low"} tide at ${clock(time)}${times[i].slice(0, 10) === after.slice(0, 10) ? "" : " tomorrow"}`);
+			}
+		}
+	}
+	return found.slice(0, 4);
+}
+
+// sea temperature, waves and the next tides off the configured place
+export async function getSea(): Promise<string> {
+	const { latitude, longitude, place } = config.weather;
+	const url = `https://marine-api.open-meteo.com/v1/marine?latitude=${latitude}&longitude=${longitude}&timezone=auto&forecast_days=2`
+		+ "&current=sea_surface_temperature,wave_height,wave_direction,wave_period&hourly=sea_level_height_msl";
+	const { current, hourly }: Marine = JSON.parse(await fetchText(url));
+	const lines = [`Sea off ${place}:`];
+	if (current.sea_surface_temperature !== null) {
+		lines.push(`water temperature ${Math.round(current.sea_surface_temperature)} degrees Celsius.`);
+	}
+	if (current.wave_height !== null && current.wave_period !== null && current.wave_direction !== null) {
+		lines.push(`Waves ${current.wave_height.toFixed(1)} metres every ${Math.round(current.wave_period)} seconds from the ${compass[Math.round(current.wave_direction / 45) % 8]}.`);
+	}
+	const next = tides(hourly.time, hourly.sea_level_height_msl, current.time);
+	if (next.length) {
+		lines.push(`Next ${next.join(", ")} (approximate).`);
+	}
+	return lines.join(" ");
+}
+
+// the opening sentences of the Wikipedia article that best matches a query
+export async function wikipedia(query: string): Promise<string> {
+	const search = `${config.wikipedia.url}/w/api.php?action=query&list=search&srlimit=1&srprop=&format=json&srsearch=${encodeURIComponent(query)}`;
+	const { query: result }: { query: { search: { title: string }[] } } = JSON.parse(await fetchText(search));
+	if (result.search.length) {
+		const title = result.search[0].title;
+		const summary: { type: string; extract: string } = JSON.parse(await fetchText(`${config.wikipedia.url}/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, "_"))}`));
+		const sentences = summary.extract.replace(/:?\n+/g, ". ").match(/[^.!?]+[.!?]+(?:\s|$)/g) ?? [summary.extract];
+		const note = summary.type === "disambiguation" ? " (This title has several meanings; ask the user which one they mean.)" : "";
+		return `Wikipedia, ${title}: ${sentences.slice(0, config.wikipedia.sentences).join("").trim()}${note}`;
+	}
+	return `Wikipedia has no article matching ${query}.`;
+}
+
+function text(value: ParameterValue | undefined): string {
+	return typeof value === "string" ? value : value?.val ?? "";
+}
+
+const dayFormat: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" };
+const timeFormat: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" };
+
+// appointments from the published calendar, from today for a number of days
+export async function getCalendar(days: number): Promise<string> {
+	if (config.calendar.url) {
+		const from = new Date();
+		from.setHours(0, 0, 0, 0);
+		const to = new Date(from.getTime() + days * 86400000 - 1);
+		const calendar = ical.sync.parseICS(await fetchText(config.calendar.url));
+		const instances = Object.values(calendar)
+			.filter(item => item?.type === "VEVENT" && item.status !== "CANCELLED")
+			.flatMap(item => ical.expandRecurringEvent(item as Parameters<typeof ical.expandRecurringEvent>[0], { from, to, expandOngoing: true }))
+			.sort((a, b) => a.start.getTime() - b.start.getTime());
+		const lines = instances.slice(0, 25).map(instance => {
+			const when = instance.isFullDay
+				? "all day"
+				: `${instance.start.toLocaleTimeString("en-GB", timeFormat)} to ${instance.end.toLocaleTimeString("en-GB", timeFormat)}`;
+			const location = text(instance.event.location);
+			return `${instance.start.toLocaleDateString("en-GB", dayFormat)}, ${when}: ${text(instance.summary)}${location ? ` (${location})` : ""}`;
+		});
+		return lines.join("\n") || `No appointments in the next ${days} days.`;
+	}
+	return "No calendar is configured. The user must add their published Outlook calendar link to config.local.json.";
+}
