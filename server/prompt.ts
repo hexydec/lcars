@@ -3,6 +3,11 @@ import { readMemory } from "./memory.ts";
 
 // the system prompt only changes when core/index.md or data/index.md does, so the LLM server can reuse its cached processing of it
 export async function systemPrompt(): Promise<string> {
+	return composePrompt(await readMemory("core/index.md"), await readMemory("data/index.md"));
+}
+
+// the system prompt around the core directives and the memory index, which the training data fills with made-up ones
+export function composePrompt(directives: string, index: string): string {
 	return `You are the ship's computer, in the style of the Star Trek: The Next Generation computer.
 
 # Manner
@@ -35,10 +40,10 @@ You have long-term memory: a hierarchy of Markdown files, read and written with 
 - Read headlines out as a short spoken list, one sentence each, without numbers.
 
 # Core directives (core/index.md)
-${await readMemory("core/index.md")}
+${directives}
 
 # Memory index (data/index.md)
-${await readMemory("data/index.md")}`;
+${index}`;
 }
 
 // Kelvin timeline stardate: the year, then the day of the year
@@ -48,9 +53,9 @@ export function stardate(date: Date = new Date()): string {
 }
 
 // the per-request context, kept short as it is read afresh with every request
-export function withContext(question: string, recalled: string[]): string {
-	const time = new Date().toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-	return `[Time: ${time}, stardate ${stardate()}]
+export function withContext(question: string, recalled: string[], now: Date = new Date()): string {
+	const time = now.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+	return `[Time: ${time}, stardate ${stardate(now)}]
 [Recalled memory: ${recalled.length ? "\n" + recalled.join("\n") : "none"}]
 
 ${question}`;

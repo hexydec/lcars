@@ -82,7 +82,7 @@ config.auth.codeHashes = [createHash("sha256").update("picard47alpha").digest("h
 // imported after the config is changed, as these modules read it when they load
 const { warm } = await import("../server/llm.ts");
 const { handler } = await import("../server/pipeline.ts");
-const { state } = await import("../server/events.ts");
+const { state } = await import("../server/state.ts");
 const { musicPlayer } = await import("../server/music.ts");
 const { stardate } = await import("../server/prompt.ts");
 

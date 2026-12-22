@@ -25,7 +25,7 @@ const project = path.resolve(import.meta.dirname, "..");
 const bin = path.resolve(project, config.piper.bin);
 const model = path.resolve(project, config.piper.model);
 
-// the computer's voice, and the other voices in the config by name, such as a character in a simulation
+// the computer's voice, and the other voices in the config by name, such as a character in a mission
 const engines = new Map<string, Engine>([["computer", { model, process: null, pending: [] }]]);
 Object.entries(config.piper.voices).forEach(([name, file]) => engines.set(name, { model: path.resolve(project, file), process: null, pending: [] }));
 
@@ -49,7 +49,7 @@ function running(engine: Engine): ChildProcessWithoutNullStreams {
 	return engine.process;
 }
 
-// whether a voice is set up, as scenarios name the voices they use
+// whether a voice is set up, as missions name the voices they use
 export function hasVoice(name: string): boolean {
 	return engines.has(name);
 }
@@ -77,14 +77,16 @@ const stock = [
 	"Recording.", "Personal log closed.",
 	"Playing audio.", "Audio paused.", "Resuming audio.", "Audio stopped.", "Next track.", "Previous track.", "No music is queued.",
 	"Red alert.", "Yellow alert.", "Blue alert.", "Standing down.", "Shields raised.", "Shields lowered.", "Shields are already raised.", "Shields are already lowered.",
-	"Simulation ended.", "Simulation complete.", "Simulation terminated.", "The ship was destroyed.", "No simulation is running.", "No suggestions at this time.", "On screen.", "Viewer off.", "Normal view.",
+	"Mission aborted.", "Mission complete.", "Mission failed. The ship was destroyed.", "No mission is in progress.", "No suggestions at this time.", "On screen.", "Viewer off.", "Normal view.",
+	"Warning: hull failure.", "Warning: hull integrity critical.", "Repairs are complete. All systems are operational.", "Repair crews dispatched. I will tell you when repairs are complete.", "There is no damage to repair.",
+	"Phasers and photon torpedoes are ready.", "Weapons are offline.", "There is no target.", "Unable to comply. Weapons are offline.", "No new messages.", "There are no messages.", "Messages cleared.", "Star chart.",
 	"Timer set.", "Reminder set.", "Timer cancelled.", "Reminder cancelled.", "Timer complete."
 ];
 
 // names the browser asks for fixed phrases by
 const named: Record<string, string> = { processing: "Processing.", warning: "Warning: the request could not be completed." };
 
-// lines that will be said again, such as a simulation's, kept on disk like the stock sentences, by voice
+// lines that will be said again, such as a mission's, kept on disk like the stock sentences, by voice
 const fixed = new Set<string>();
 
 // the stored files are tied to the voice and its settings, so changing either voices them afresh

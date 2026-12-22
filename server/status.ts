@@ -1,7 +1,8 @@
 import { statfs } from "node:fs/promises";
 import os from "node:os";
+import { command } from "./command.ts";
 import config from "./config.ts";
-import { state } from "./events.ts";
+import { state } from "./state.ts";
 import { root, tree, type MemoryNode } from "./memory.ts";
 import { piperRunning } from "./speech.ts";
 import { activeTimers } from "./timers.ts";
@@ -62,3 +63,13 @@ export async function statusReport(): Promise<string> {
 		`${files} files in the memory banks, ${activeTimers()} timers and reminders set.`
 	].join("\n");
 }
+
+// a status report: "status report", "system status", "systems report", "report status", and "systems data", as "status" is often heard
+export const status = command("status_report", said => {
+	if (/^(?:(?:full|system|systems|computer|ship|ships) )?status(?: report)?$|^(?:system|systems|ship|ships) (?:report|data)$|^report status$/.test(said.words)) {
+		return async reply => {
+			reply.push(await statusReport());
+		};
+	}
+	return null;
+});

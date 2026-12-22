@@ -1,4 +1,5 @@
 import { context, load, master, play } from "./audio.ts";
+import { on } from "./events.ts";
 
 const folder = "/sounds/trekcore/";
 
@@ -19,7 +20,20 @@ const files = {
 	screen: ["scrshow.mp3"],
 	yellowAlert: ["voy_redalert_2.mp3"],
 	blueAlert: ["voybluealert.mp3"],
-	redAlert: ["tng_red_alert3.mp3"]
+	redAlert: ["tng_red_alert3.mp3"],
+
+	// the ship: hits on the hull or the shields, the damage alarm, weapons, warp and other effects
+	hullHit: ["smallexplosion1.mp3", "smallexplosion2.mp3", "smallexplosion3.mp3", "console_explo_01.mp3", "console_explo_02.mp3", "console_explo_03.mp3"],
+	shieldHit: ["tng_phaser_strike.mp3", "force_field_hit.mp3", "shield_sizzle.mp3"],
+	damageAlarm: ["damagealarm.mp3", "damagealarm2.mp3"],
+	borgWeapon: ["borg_cut_clean.mp3", "borg_cut_2.mp3", "borg_cut_3.mp3"],
+	borgAdapt: ["borg_adapt.mp3", "borg_adapt2.mp3"],
+	phaser: ["tng_phaser_clean.mp3", "tng_phaser2_clean.mp3", "tng_phaser3_clean.mp3"],
+	torpedo: ["tng_torpedo_clean.mp3", "tng_torpedo2_clean.mp3"],
+	warp: ["tng_warp_out1.mp3", "tng_warp_out2.mp3"],
+	warpExit: ["tng_warp_flash.mp3"],
+	wormhole: ["bajoran_wormhole.mp3"],
+	beacon: ["probe_launch_1.mp3"]
 };
 
 export type Sound = keyof typeof files;
@@ -81,3 +95,10 @@ export function loop(name: Sound, repeats: number = Infinity): () => void {
 		source?.stop();
 	};
 }
+
+// sound effects the computer core plays, such as warp or a mission's weapons fire
+on("effect", event => {
+	if (isSound(event.sound)) {
+		chirp(event.sound);
+	}
+});

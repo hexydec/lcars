@@ -1,10 +1,14 @@
 import { music, type Player } from "./api.ts";
+import { element } from "./dom.ts";
+import { on } from "./events.ts";
+import { addEntry } from "./log.ts";
+import { register } from "./panels.ts";
 
 // how loud music plays while the computer is listening for a command or speaking
 const duckedLevel = 0.2;
 
 const audio = new Audio();
-const panel = document.querySelector<HTMLElement>(".lcars__panel--music")!;
+const panel = element(".lcars__panel--music");
 const dom = {
 	title: panel.querySelector<HTMLElement>(".lcars__now-title")!,
 	detail: panel.querySelector<HTMLElement>(".lcars__now-detail")!,
@@ -19,7 +23,10 @@ const dom = {
 
 let state: Player = { queue: [], index: 0, status: "stopped" };
 let ducked = false;
-let onError: (message: string) => void = () => {};
+
+function failed(message: string): void {
+	addEntry("error", message);
+}
 
 function clock(seconds: number): string {
 	const whole = Number.isFinite(seconds) ? Math.floor(seconds) : 0;
@@ -31,7 +38,7 @@ function setVolume(): void {
 }
 
 function send(command: Parameters<typeof music>[0]): void {
-	music(command).catch((error: Error) => onError(error.message));
+	music(command).catch((error: Error) => failed(error.message));
 }
 
 // show the queue, marking the current track
@@ -50,7 +57,7 @@ function renderQueue(): void {
 }
 
 // follow the player state from the computer core: change track, play, pause or stop
-export function update(player: Player): void {
+function update(player: Player): void {
 	const track = player.queue[player.index];
 	const src = track ? "/api/music/file?path=" + encodeURIComponent(track.path) : "";
 	state = player;
@@ -63,7 +70,7 @@ export function update(player: Player): void {
 		audio.src = src;
 	}
 	if (player.status === "playing") {
-		audio.play().catch((error: Error) => onError(`Audio playback: ${error.message}`));
+		audio.play().catch((error: Error) => failed(`Audio playback: ${error.message}`));
 	} else {
 		audio.pause();
 	}
@@ -76,10 +83,6 @@ export function update(player: Player): void {
 export function duck(on: boolean): void {
 	ducked = on;
 	setVolume();
-}
-
-export function setErrorHandler(handler: (message: string) => void): void {
-	onError = handler;
 }
 
 // move to the next track at the end of each one, stopping after the last
@@ -115,4 +118,6 @@ dom.search.addEventListener("submit", event => {
 	}
 });
 
+on("music", event => update(event.player));
+register("music", panel, element<HTMLButtonElement>("[data-action=music]"));
 setVolume();

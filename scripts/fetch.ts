@@ -1,4 +1,4 @@
-// download the files kept out of git: the TrekCore sounds named in src/sounds.ts, and the Piper voice model
+// download the files kept out of git: the TrekCore sounds named in src/sounds.ts, and the Piper voice models
 // usage: node scripts/fetch.ts   (files already downloaded are skipped)
 import { spawnSync } from "node:child_process";
 import { createWriteStream, existsSync } from "node:fs";
@@ -17,6 +17,11 @@ const soundFolder = path.join(project, "public/sounds/trekcore");
 // the voice: a 7-Zip archive holding the model and its settings, of which only the model is taken, as the settings are kept in git
 const voiceUrl = "https://www.dropbox.com/scl/fi/41pvyoo9lvpie2kabky4x/fedcomp.7z?rlkey=85twwxj7rrq34c1u5x5ew585r&dl=1";
 const voiceModel = path.join(project, config.piper.model);
+
+// the other voices, by their name in piper.voices: each model and its settings are downloaded from this folder
+const voiceFolders: Record<string, string> = {
+	admiral: "https://raw.githubusercontent.com/dividebysandwich/piper-voice-models/main/Picard/"
+};
 
 // save a download to a file, streamed so large files are not held in memory
 async function download(url: string, file: string): Promise<void> {
@@ -75,5 +80,22 @@ async function fetchVoice(): Promise<void> {
 	}
 }
 
+// download the other voices not already present, the model and its settings from the same folder
+async function fetchVoices(): Promise<void> {
+	for (const [name, folder] of Object.entries(voiceFolders)) {
+		const model = path.join(project, config.piper.voices[name]);
+		if (existsSync(model)) {
+			console.log(`Voice ${name}: present`);
+		} else {
+			console.log(`Voice ${name}: downloading`);
+			await mkdir(path.dirname(model), { recursive: true });
+			await download(folder + path.basename(model), model);
+			await download(`${folder}${path.basename(model)}.json`, `${model}.json`);
+			console.log(`Voice ${name}: ${path.relative(project, model)}`);
+		}
+	}
+}
+
 await fetchSounds();
 await fetchVoice();
+await fetchVoices();

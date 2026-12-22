@@ -1,12 +1,20 @@
+import type { ShipView } from "../shared/view.ts";
+
 export type Turn = {
 	role: "user" | "assistant";
 	content: string;
 };
 
+// the tone before a reply: an action carried out, the self-destruct klaxon, or a refusal
+export type Confirm = "executed" | "klaxon" | "denied";
+
+// what a reply streams: the actions taken, notice that the code is wanted or that the model is working, the tone before the reply,
+// its sentences and their audio, and the whole reply at the end
 export type AnswerEvent =
-	| { type: "action"; text: string; direct: boolean }
+	| { type: "action"; text: string }
 	| { type: "secret" }
 	| { type: "model" }
+	| { type: "confirm"; sound: Confirm }
 	| { type: "sentence"; text: string }
 	| { type: "audio"; wav: string }
 	| { type: "error"; text: string }
@@ -34,12 +42,30 @@ export type PushEvent =
 	| { type: "alert"; kind: "timer" | "reminder"; text: string; wav: string | null }
 	| { type: "music"; player: Player }
 	| { type: "destruct"; remaining: number | null; detonated: boolean }
-	| { type: "shields"; raised: boolean }
-	| { type: "simulation"; title: string | null; values: Record<string, number | boolean | string>; screen: Screen | null }
-	| { type: "speech"; text: string; wav: string; sound: string | null; voice: string | null; clip: string | null };
+	| { type: "ship"; ship: Ship }
+	| { type: "panel"; panel: Panel }
+	| { type: "mission"; title: string | null }
+	| { type: "comms"; messages: Message[] }
+	| { type: "effect"; sound: string }
+	| { type: "speech"; text: string; wav: string; sound: string | null; voice: string | null; clip: string | null; from: string | null };
 
-// what the main viewer shows in a simulation: its scene's layers, such as "stars+planet", and magnification
-export type Screen = { scene: string; magnify: number };
+// a message received over comms, newest first, with its text only once it has been played
+export type Message = { id: number; from: string; text: string | null; received: string; read: boolean };
+
+// what the main panel shows when the computer changes it
+export type Panel = "log" | "chart" | "viewscreen" | "comms";
+
+export type { Layout, Position, Screen } from "../shared/view.ts";
+export type Ship = ShipView;
+
+// a system on the star chart: its position, power and star, whether a starbase is there, and its planets and stations
+export type Charted = { name: string; x: number; y: number; power: string; star: string; starbase: boolean; planets: { name: string; description: string }[]; stations: string[]; description: string };
+
+// the star chart: each power's colour, and each system
+export type StarChart = {
+	powers: Record<string, string>;
+	systems: Charted[];
+};
 
 export type MemoryNode = {
 	name: string;
@@ -79,6 +105,23 @@ export async function* ask(question: string, history: Turn[], speak: boolean, si
 // tell the computer core the user cancelled, dropping any request waiting for authorisation
 export async function cancelRequest(): Promise<void> {
 	await request("/api/cancel", { method: "POST" });
+}
+
+export async function starChart(): Promise<StarChart> {
+	return (await request("/api/starmap")).json();
+}
+
+// play a comms message, which marks it read
+export async function playMessage(id: number): Promise<void> {
+	await request("/api/comms/play", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ id })
+	});
+}
+
+export async function clearMessages(): Promise<void> {
+	await request("/api/comms/clear", { method: "POST" });
 }
 
 export async function memoryTree(): Promise<MemoryNode[]> {

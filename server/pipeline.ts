@@ -1,23 +1,26 @@
 import type { ServerResponse } from "node:http";
-import { isCodeAttempt } from "./auth.ts";
-import { state, setMode } from "./events.ts";
-import { answer, authorise, awaitingCode, type Event as AnswerEvent, type Turn } from "./llm.ts";
-import { destructCommand, refuse } from "./destruct.ts";
+import { authorised } from "./authorise.ts";
+import { hear, type Command, type Confirm, type Event, type Run, type Said, type Turn } from "./command.ts";
+import { commands } from "./commands.ts";
+import config from "./config.ts";
 import { appendMemory } from "./memory.ts";
-import { quickCommand } from "./quick.ts";
-import { simulationCommand } from "./simulation.ts";
-import { stardate } from "./prompt.ts";
 import { voice } from "./speech.ts";
 import { sentenceBreak } from "./spoken.ts";
 
-export type Event =
-	| { type: "action"; text: string; direct: boolean }
+// what the browser is sent as the reply streams: the actions taken, notice that the code is wanted or that the model is working,
+// the tone confirming or refusing the request, the sentences of the reply and their audio, and the whole reply at the end
+export type Reply =
+	| { type: "action"; text: string }
 	| { type: "secret" }
 	| { type: "model" }
+	| { type: "confirm"; sound: Exclude<Confirm, null> | "denied" }
 	| { type: "sentence"; text: string }
 	| { type: "audio"; wav: string }
 	| { type: "error"; text: string }
 	| { type: "done"; reply: string };
+
+// replies that refuse or reject a request
+const refusal = /^(?:Unable to comply|Authorisation (?:code rejected|failed)|No music matches|No music is queued|Unable to locate|No place called|There is no)/;
 
 // remove Markdown formatting so the reply reads cleanly when spoken
 function plain(text: string): string {
@@ -41,58 +44,42 @@ function log(question: string, reply: string): Promise<string> {
 	return appendMemory(`data/logs/${now.toISOString().slice(0, 10)}.md`, `- ${time} Crew: ${question.replace(/\s+/g, " ")} / Computer: ${reply}`);
 }
 
-// personal log dictation: each utterance is recorded as said, until the user ends the log
-async function* dictate(utterance: string): AsyncGenerator<AnswerEvent> {
-	const text = utterance.replace(/^\s*(?:hey\s+)?computer\b[\s,.:;!?]*/i, "").trim();
-	if (/^(?:end|stop|close|finish|terminate)\b.*\b(?:log|recording|entry|dictation)\b/i.test(text)) {
-		setMode("command");
-		yield { type: "text", text: "Personal log closed." };
-	} else if (text) {
-		const now = new Date();
-		const file = `data/logs/personal/${now.toISOString().slice(0, 10)}.md`;
-		await appendMemory(file, `- **Stardate ${stardate(now)}, ${now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}** ${text}\n`);
-		yield { type: "action", text: `append_memory ${file}`, direct: true };
-	}
+// the first command that recognises what was said, which each mode's last command always does, with how to carry it out
+export function recognise(said: Said): { command: Command; run: Run } {
+	return commands().values()
+		.map(command => ({ command, run: command.match(said) }))
+		.find((found): found is { command: Command; run: Run } => found.run !== null)!;
 }
 
-// pick what handles the user's words: the self-destruct command, an authorisation code, the personal log, a quick command, or the language model;
-// self-destruct comes first as it can carry its code with it, and codes before the rest so they never reach the personal log or the model;
-// while the self-destruct sequence runs, everything else is refused
-export function handler(history: Turn[], question: string): AsyncGenerator<AnswerEvent> {
-	const destruct = destructCommand(question);
-	const quick = quickCommand(question);
-	const simulation = simulationCommand(question);
-	if (destruct) {
-		return destruct();
-	} else if (isCodeAttempt(question) || awaitingCode()) {
-		return authorise(question);
-	} else if (state.destruct !== null) {
-		return refuse();
-	} else if (state.mode === "dictation") {
-		return dictate(question);
-	} else if (simulation) {
-		return simulation();
-	} else if (quick) {
-		return quick();
-	} else {
-		return answer(history, question);
-	}
+// carry out what was said, restricted commands waiting for the authorisation code
+export function handler(history: Turn[], question: string): AsyncGenerator<Event> {
+	const said = hear(question, history);
+	const { command, run } = recognise(said);
+	return config.auth.tools.includes(command.name) ? authorised(said.code, said.text, run) : run();
 }
 
 // stream an answer as newline-delimited JSON: sentences as they complete, then their audio, in order
 export async function respond(res: ServerResponse, history: Turn[], question: string, speak: boolean): Promise<void> {
 	res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-cache" });
-	const send = (event: Event) => res.write(JSON.stringify(event) + "\n");
+	const send = (event: Reply) => res.write(JSON.stringify(event) + "\n");
 	const spoken: string[] = [];
 	let audio = Promise.resolve();
 	let failure: Error | null = null;
 	let buffer = "";
 	let logAs = "";
 
-	// queue a sentence: show it now, and voice it once the sentence before it is voiced, as Piper works one at a time
+	// how the first action taken is confirmed, once the reply shows the request was not refused
+	let tone: Confirm = null;
+
+	// queue a sentence: show it now, and voice it once the sentence before it is voiced, as Piper works one at a time;
+	// the first is preceded by the tone refusing the request, or confirming the action taken
 	const say = (raw: string) => {
 		const text = plain(raw);
+		const sound = refusal.test(text) ? "denied" : tone;
 		if (/[\p{L}\p{N}]/u.test(text)) {
+			if (!spoken.length && sound) {
+				send({ type: "confirm", sound });
+			}
 			spoken.push(text);
 			send({ type: "sentence", text });
 			if (speak) {
@@ -115,7 +102,10 @@ export async function respond(res: ServerResponse, history: Turn[], question: st
 			// the browser cancelled the command and hung up: stop working on it
 			if (res.destroyed) {
 				break;
-			} else if (event.type === "action" || event.type === "secret" || event.type === "model") {
+			} else if (event.type === "action") {
+				tone ??= event.confirm;
+				send({ type: "action", text: event.text });
+			} else if (event.type === "secret" || event.type === "model") {
 				send(event);
 			} else if (event.type === "log") {
 				logAs = event.question;

@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
+import { command } from "./command.ts";
 import config from "./config.ts";
 import { broadcast, onConnect } from "./events.ts";
 
@@ -215,8 +216,50 @@ export function musicPlayer(): Player {
 	return player;
 }
 
+// playing music: "play the prodigy", "shuffle drum and bass", "play some music", "play destination unknown on shuffle"
+const playPattern = /^(play|shuffle|put on)\s+(?:me\s+)?(.+?)(\s+(?:on shuffle|shuffled|at random|in random order|randomly))?$/i;
+
+export const play = command("play_music", said => {
+	const match = playPattern.exec(said.text.replace(/\bplease\b/gi, "").replace(/[.!?,]+$/, "").replace(/\s+/g, " ").trim());
+	if (match) {
+		const shuffle = match[1].toLowerCase() === "shuffle" || match[3] !== undefined;
+		return async reply => {
+			reply.push(await playMusic(match[2], shuffle));
+		};
+	}
+	return null;
+});
+
+// the words for what can be done to the music, alone or with the music named before or after them, as in "pause", "next track",
+// "music off" or "turn off the music"
+const things = "(?:music|audio|song|track|tune|playback|it)";
+
+function control(verbs: string): RegExp {
+	return new RegExp(`^(?:${things} )?(?:${verbs})(?: ${things})?$`);
+}
+
+const controls: [string, RegExp][] = [
+	["pause", control("pause|hold")],
+	["resume", control("resume|unpause|continue|carry on|restart|play")],
+	["next", control("next|skip|forward")],
+	["previous", control("previous|back|go back|last")],
+	["stop", control("stop|end|halt|silence|kill|off|turn off|switch off")],
+	["stop", new RegExp(`^(?:turn|switch) ${things} off$`)]
+];
+
+// controlling the music, while there is music queued
+export const musicControl = command("music_control", said => {
+	const action = player.queue.length > 0 ? controls.find(([, pattern]) => pattern.test(said.words))?.[0] : undefined;
+	if (action) {
+		return reply => {
+			reply.push(controlMusic(action));
+		};
+	}
+	return null;
+});
+
 // send the player's state to each browser as it connects, and index the library in the background
-onConnect(update);
+onConnect(send => send({ type: "music", player }));
 if (configured()) {
 	tracks().catch((error: Error) => console.error(`Music scan failed: ${error.message}`));
 }

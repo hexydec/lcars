@@ -16,8 +16,15 @@
 		"bin": "piper/piper.exe",
 		"model": "models/en_US-fedcomp-medium.onnx",
 		"args": [],
-		"pronounce": {},
-		"voices": {}
+		"pronounce": {
+			"Qo'noS": "Kronos",
+			"Ty'Gokor": "Tie Go core",
+			"T'Khut": "Tuh Koot",
+			"H'atoria": "Ha toria"
+		},
+		"voices": {
+			"admiral": "models/en_US-picard_7399-medium.onnx"
+		}
 	},
 	"search": {
 		"url": "http://127.0.0.1:11434",
@@ -64,12 +71,27 @@
 		"root": "",
 		"queue": 200
 	},
-	"simulation": {
-		"folder": "scenarios",
+	"ship": {
+		"file": "cache/ship.json",
+		"start": "Earth Spacedock",
+		"decks": 4,
 		"maxWarp": 9.2,
 		"cruisingWarp": 6,
-		"secondsPerDay": 5,
+		"secondsPerDay": 30,
+		"impulseSpeed": 0.3,
+		"repairRate": 0.5,
+		"dockRepairRate": 2,
+		"ventSeconds": 6,
+		"ventDamage": 3,
+		"weaponsMinimum": 40,
 		"maxMagnify": 16
+	},
+	"comms": {
+		"file": "cache/comms.json",
+		"keep": 50
+	},
+	"missions": {
+		"folder": "missions"
 	},
 	"selfDestruct": {
 		"minutes": 5,

@@ -42,24 +42,6 @@ export const supported = Constructor !== undefined;
 // languages to try, in order, for on-device recognition
 const languages = ["en-GB", "en-US", "en"];
 
-// return the command after the wake word, "" for the wake word alone, or null when it was not said
-export function wake(transcript: string): string | null {
-	const match = /^\s*(?:hey\s+)?computer\b[\s,.:;!?]*(.*)$/i.exec(transcript);
-	return match ? match[1].trim() : null;
-}
-
-const codePattern = /\bauthori[sz](?:ation|e)\b.*$/is;
-
-// whether the user is giving an authorisation code, on its own or with a command, as in "initiate self-destruct, authorisation Picard four seven alpha"
-export function hasCode(text: string): boolean {
-	return codePattern.test(text);
-}
-
-// what was said with the code hidden
-export function maskCode(text: string): string {
-	return text.replace(codePattern, "authorisation ••••••••");
-}
-
 // find a language the browser can recognise on this device, installing its model when it can be downloaded;
 // must be called from a click, as installing needs one
 export async function prepare(report: (message: string) => void): Promise<string | null> {
@@ -115,14 +97,9 @@ export class Listener {
 		});
 
 		// keep listening until switched off or paused
-		this.recognition.addEventListener("start", () => {
-			this.running = true;
-		});
 		this.recognition.addEventListener("end", () => {
 			this.running = false;
-			if (this.active && !this.paused) {
-				this.recognition.start();
-			}
+			this.begin();
 		});
 
 		// silence ends a session and is restarted; errors it cannot recover from stop listening and are reported
@@ -135,6 +112,13 @@ export class Listener {
 		});
 
 		this.onLevel = onLevel;
+
+		// TEMPORARY: log every recognition event to the console while diagnosing recognition
+		["start", "audiostart", "soundstart", "speechstart", "speechend", "soundend", "audioend", "result", "nomatch", "error", "end"].forEach(name => this.recognition.addEventListener(name, event => {
+			const { results, resultIndex, error, message } = event as RecognitionEvent & RecognitionErrorEvent;
+			const heard = results ? Array.from(results).slice(resultIndex).map(result => `${result.isFinal ? "final" : "interim"}: "${result[0].transcript}"`).join(", ") : "";
+			console.log(`[recognition] ${name}`, heard, error ?? "", message ?? "", `active=${this.active} paused=${this.paused} running=${this.running}`);
+		}));
 	}
 
 	// measure the microphone, so the interface can show whether it is hearing anything
@@ -151,7 +135,7 @@ export class Listener {
 	measure(): void {
 		this.meter!.getFloatTimeDomainData(this.samples);
 		const peak = this.samples.reduce((loudest, sample) => Math.max(loudest, Math.abs(sample)), 0);
-		this.onLevel(this.active ? peak : 0);
+		this.onLevel(this.active && !this.paused ? peak : 0);
 	}
 
 	async start(lang: string): Promise<void> {
@@ -173,7 +157,13 @@ export class Listener {
 
 	resume(): void {
 		this.paused = false;
-		if (this.active && !this.running) {
+		this.begin();
+	}
+
+	// start a recognition session unless one is already starting or running, which it is from start() until its end event
+	begin(): void {
+		if (this.active && !this.paused && !this.running) {
+			this.running = true;
 			this.recognition.start();
 		}
 	}

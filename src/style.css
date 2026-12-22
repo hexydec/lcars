@@ -126,9 +126,184 @@ button, input {
 	margin-left: calc(-1 * var(--gap));
 }
 
+/* the controls that apply everywhere, beside the ship's name */
+.lcars__top-row {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 12px;
+	padding-left: calc(var(--fillet) + var(--gap) * 2);
+}
+
+.lcars__controls {
+	display: flex;
+	gap: var(--gap);
+	margin-bottom: 8px;
+}
+
+.lcars__control {
+	min-width: 80px;
+	height: 28px;
+	padding: 0 14px;
+	border: 0;
+	border-radius: 14px;
+	background: var(--orange);
+	color: var(--black);
+	font-size: 0.95rem;
+	text-align: right;
+	text-transform: uppercase;
+	cursor: pointer;
+}
+
+.lcars__control:hover, .lcars__control:focus-visible {
+	filter: brightness(1.2);
+	outline: none;
+}
+
+.lcars__control:active {
+	filter: brightness(0.8);
+}
+
+.lcars__control--peach {
+	background: var(--peach);
+}
+
+.lcars__control--red {
+	background: var(--red);
+}
+
+.lcars__control[aria-pressed="true"] {
+	background: var(--sky);
+}
+
+.lcars__control--listen[aria-pressed="true"] {
+	background: var(--red);
+}
+
+/* comms lights up while a message waits to be played */
+.lcars__control--comms {
+	background: var(--blue);
+}
+
+.lcars__control--comms:not([data-unread="0"]) {
+	background: var(--sky);
+	animation: blink 1.2s steps(2) infinite;
+}
+
+/* comms messages */
+.lcars__messages {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.lcars__message {
+	display: grid;
+	grid-template-columns: 1fr auto auto;
+	align-items: center;
+	gap: 6px 16px;
+	margin-bottom: 14px;
+	padding-bottom: 10px;
+	border-bottom: 2px solid var(--grey);
+}
+
+.lcars__message-from {
+	text-transform: uppercase;
+	color: var(--orange);
+}
+
+.lcars__message[data-read="false"] .lcars__message-from {
+	color: var(--sky);
+}
+
+.lcars__message-time {
+	font-size: 0.9rem;
+	color: var(--lilac);
+}
+
+.lcars__message-text {
+	grid-column: 1 / -1;
+	margin: 0;
+	color: var(--sky);
+}
+
+.lcars__message[data-read="false"] .lcars__message-text {
+	color: var(--grey);
+	text-transform: uppercase;
+}
+
+.lcars__message--empty {
+	display: block;
+	border: 0;
+	color: var(--grey);
+	text-transform: uppercase;
+}
+
+/* a panel's own controls, kept in view at its top right as it scrolls */
+.lcars__panel-tools {
+	position: sticky;
+	top: 0;
+	z-index: 1;
+	display: flex;
+	justify-content: flex-end;
+	padding-bottom: 6px;
+	background: var(--black);
+}
+
+/* the journey under way: where it began, the ship along the way, where it is bound, its speed and when it arrives */
+.lcars__journey {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+	margin-bottom: 12px;
+	font-size: 0.95rem;
+	text-transform: uppercase;
+	color: var(--peach);
+}
+
+.lcars__journey[hidden] {
+	display: none;
+}
+
+.lcars__journey-place {
+	color: var(--orange);
+	white-space: nowrap;
+}
+
+.lcars__journey-track {
+	position: relative;
+	flex: 1;
+	min-width: 80px;
+	height: 4px;
+	border-radius: 2px;
+	background: var(--grey);
+}
+
+.lcars__journey-done {
+	position: absolute;
+	inset: 0 auto 0 0;
+	border-radius: 2px;
+	background: var(--lilac);
+}
+
+.lcars__journey-ship {
+	position: absolute;
+	top: 50%;
+	width: 14px;
+	height: 14px;
+	margin: -7px 0 0 -7px;
+	border-radius: 50%;
+	background: var(--orange);
+}
+
+.lcars__journey-speed, .lcars__journey-eta {
+	white-space: nowrap;
+}
+
 .lcars__title {
 	margin: 0 0 4px;
-	padding-left: calc(var(--fillet) + var(--gap) * 2);
 	font-weight: normal;
 	font-size: 2.4rem;
 	line-height: 1;
@@ -186,7 +361,7 @@ button, input {
 	color: var(--black);
 }
 
-/* shields and simulation, shown in the top bar while active */
+/* the ship's status and the mission under way, in the top bar */
 .lcars__indicator {
 	flex-basis: auto;
 	padding: 0 8px;
@@ -200,12 +375,39 @@ button, input {
 	display: none;
 }
 
-.lcars__shields {
+.lcars__speed {
+	background: var(--peach);
+}
+
+.lcars__shields, .lcars__weapons, .lcars__operational {
+	background: var(--grey);
+}
+
+.lcars__indicator[data-level="good"] {
 	background: var(--sky);
 }
 
-.lcars__simulation {
+.lcars__indicator[data-level="fair"] {
 	background: var(--peach);
+}
+
+.lcars__indicator[data-level="bad"] {
+	background: var(--red);
+}
+
+.lcars__mission {
+	background: var(--lilac);
+}
+
+/* the shields are a button that raises or lowers them */
+button.lcars__indicator {
+	border: 0;
+	cursor: pointer;
+}
+
+button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
+	filter: brightness(1.2);
+	outline: none;
 }
 
 .lcars__bar-block--blue {
@@ -308,10 +510,6 @@ button, input {
 	background: var(--sky);
 }
 
-.lcars__button--listen[aria-pressed="true"] {
-	background: var(--red);
-}
-
 .lcars__sidebar-fill {
 	flex: 1 1 auto;
 	display: flex;
@@ -342,10 +540,10 @@ button, input {
 	display: none;
 }
 
-/* the main viewer in a simulation, above the log */
+/* the main viewer, filling the main panel */
 .lcars__viewer {
 	position: relative;
-	flex: 0 0 55%;
+	flex: 1 1 auto;
 	min-height: 0;
 	border: 3px solid var(--blue);
 	border-radius: 18px;
@@ -386,6 +584,104 @@ button, input {
 
 .lcars__viewer-zoom:empty {
 	display: none;
+}
+
+/* the star chart: the map, a legend of the powers, and the selected system's details */
+.lcars__panel--chart {
+	position: relative;
+	overflow: hidden;
+	border: 3px solid var(--lilac);
+	border-radius: 18px;
+	background: #000;
+}
+
+.lcars__chart {
+	display: block;
+	width: 100%;
+	height: 100%;
+	cursor: grab;
+	touch-action: none;
+}
+
+.lcars__chart:active {
+	cursor: grabbing;
+}
+
+.lcars__chart-legend {
+	position: absolute;
+	top: 10px;
+	right: 12px;
+	margin: 0;
+	padding: 6px 10px;
+	list-style: none;
+	background: rgba(0, 0, 0, 0.7);
+	font-size: 0.85rem;
+	text-transform: uppercase;
+	pointer-events: none;
+}
+
+.lcars__chart-legend li::before {
+	content: "";
+	display: inline-block;
+	width: 10px;
+	height: 10px;
+	margin-right: 6px;
+	border-radius: 50%;
+	background: var(--colour);
+}
+
+.lcars__chart-info {
+	position: absolute;
+	left: 12px;
+	bottom: 12px;
+	max-width: min(440px, 60%);
+	max-height: 60%;
+	overflow-y: auto;
+	padding: 10px 14px;
+	border-left: 12px solid var(--orange);
+	border-radius: 0 12px 12px 0;
+	background: rgba(0, 0, 0, 0.82);
+	color: var(--peach);
+}
+
+.lcars__chart-info h2 {
+	margin: 0 0 4px;
+	font-size: 1.3rem;
+	font-weight: normal;
+	text-transform: uppercase;
+	color: var(--orange);
+}
+
+.lcars__chart-info p {
+	margin: 0 0 6px;
+}
+
+.lcars__chart-info ul {
+	margin: 8px 0 0;
+	padding: 0;
+	list-style: none;
+	color: var(--sky);
+}
+
+.lcars__chart-places li {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 10px;
+	margin: 3px 0;
+}
+
+.lcars__pill--small {
+	min-width: 0;
+	padding: 2px 12px;
+	font-size: 0.8rem;
+	white-space: nowrap;
+}
+
+.lcars__chart-centre {
+	position: absolute;
+	top: 10px;
+	left: 12px;
 }
 
 /* self-destruct countdown */
@@ -502,6 +798,14 @@ button, input {
 
 .lcars__entry--log .lcars__entry-who {
 	color: var(--lilac);
+}
+
+.lcars__entry--comms .lcars__entry-who {
+	color: var(--lilac);
+}
+
+.lcars__entry--comms .lcars__entry-text {
+	color: var(--peach);
 }
 
 .lcars__entry-actions {

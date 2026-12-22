@@ -22,7 +22,7 @@ Replies are streamed. Each sentence is voiced as soon as the model finishes writ
 
    When it starts, and whenever the system prompt changes, the server sends the system prompt to the LLM so the first question doesn't have to wait for it to be read.
 3. **Ollama** for memory search, whichever LLM server you use: `ollama pull granite-embedding:30m`.
-4. **Piper**: unzip `piper_windows_amd64.zip` from <https://github.com/rhasspy/piper/releases> into the project, so the program is at `piper/piper.exe`. `npm run fetch` downloads the voice model into `models/`, next to its `.onnx.json` settings, which are in git. Paths in the `piper` section of `config.json` are relative to the project folder.
+4. **Piper**: unzip `piper_windows_amd64.zip` from <https://github.com/rhasspy/piper/releases> into the project, so the program is at `piper/piper.exe`. `npm run fetch` downloads the voice model into `models/`, next to its `.onnx.json` settings, which are in git, and the admiral's voice for missions, from [piper-voice-models](https://github.com/dividebysandwich/piper-voice-models/tree/main/Picard). Paths in the `piper` section of `config.json` are relative to the project folder.
 5. **Firefox 160 or later.** The first time you click Start, Firefox downloads its English speech model.
 
 ### Private settings
@@ -48,7 +48,7 @@ Open the Vite URL in Firefox. Click **Start** to switch on the microphone, then:
 - Say "Computer, what is the length of the ship?" as a single phrase, or
 - Say "Computer", wait for the chirp, then give the command within 8 seconds.
 
-You can also type commands into the box at the bottom. They work without the microphone.
+The box at the bottom shows the command as it is heard, without the wake word. You can also type commands into it, without the wake word, and they work without the microphone.
 
 To cancel, press **Cancel** or Escape. This stops the command being carried out and anything being said. It also drops a request waiting for the authorisation code. While the computer is listening, you can say "cancel", "never mind", "belay that", "disregard" or "forget it" instead. The microphone is off while the computer works and speaks, so use the button or Escape then. Anything the command already did, such as writing to memory, stays done.
 
@@ -143,9 +143,54 @@ Each person's own rules are checked first, in order, then the `common` rules eve
 
 "Computer, initiate self-destruct sequence, command authorisation <code>" starts it. It always needs the authorisation code. Give the code in the same command ("..., command authorisation Picard four seven alpha"), or wait for "Authorisation required." and give it then. The music stops, the red alert klaxon sounds, and the computer warns once that the sequence has begun. The interface then locks to a countdown of `selfDestruct.minutes` (5 by default). Every other command is refused until "Computer, cancel self-destruct", which needs the code again. If the countdown runs out, the screen goes dead for 15 seconds and the computer returns to normal.
 
-### Shields
+### The ship
 
-"Raise shields", "shields up", "lower shields" and "shields down" work at any time, without the model. The top bar shows "Shields up" while they are raised.
+The ship has a position on the star chart, a course, shields, a hull, and a main viewer. All of it is handled without the model, and saved in `cache/ship.json`, so it is where you left it when the computer restarts. A new ship starts docked at `ship.start` (Earth Spacedock). Delete the file to start again.
+
+**Navigation.** The helm needs a destination, a speed, and "engage". Give them together, "set a course for Vulcan, warp 8, engage", or one at a time: "set a course for Vulcan", then "warp 8", then "engage" (or "make it so"). The helm keeps what it has been given, so "engage" alone asks "Please specify a destination" or "Please specify a warp speed" for whatever is missing. A course can name a system, a planet or a station, and "take us home" heads for Earth Spacedock. Other names a place goes by, and the ways it is misheard or mistyped, such as "vlucan", are its `aliases` in the star map. "Engage" with no speed given goes at full impulse within a system, and at `ship.cruisingWarp` between systems.
+
+If the course named a planet or station, the ship drops out of warp a little short of it, carries straight on at full impulse, and goes into orbit or docks when it gets there. If it named only the system, it drops out at the edge of the system, and the computer lists its planets and stations and asks "Which planet?" (or "Which destination?" where there are stations). Answer with a name, "the second one" or "planet 3", and the ship goes there at full impulse. The question stays open for two minutes while you give other orders, until you answer it, leave the system or say "cancel". "All stop" drops out of warp into deep space.
+
+Every journey runs to the same timeline on the computer core and the main viewer. The ship turns to its new heading first, taking longer the further it turns. At warp it then gathers speed for 1.4 seconds and jumps, and only then leaves the system, with the warp sound. "All stop" before the jump leaves the ship where it was.
+
+Between systems the speed is a warp factor, "warp 6", "warp nine point two" or "maximum warp", up to `ship.maxWarp`. It can be put many ways, such as "set speed to maximum warp", "go to warp 8" or "increase to warp 9". Under way, a new speed alone, such as "warp 9" or "half impulse", changes speed at once on the course, from where the ship is, with no need to engage again. Within a system it is "full impulse", "half impulse" or "one quarter impulse", for getting close to planets. A warp factor within a system makes a short hop: the ship jumps to warp, drops out a little short of the planet or station, and goes on at full impulse. Full impulse is `ship.impulseSpeed` (0.3) units of the system each second, half impulse half that, and one quarter impulse a quarter, so the further the planet, the longer it takes. Planets lie one unit apart, the first one unit from the star.
+
+Travel takes `ship.secondsPerDay` (30) real seconds for each day of ship time, so 16 light years to Vulcan at warp 8 takes about 6 days, or three minutes. Speed rises with the warp factor to the power of ten thirds, so warp 9.2 is about 1,630 times the speed of light. Warp 1, the speed of light, is four times full impulse, and the same warp factor covers ground as fast within a system as between systems, so a hop at maximum warp is over in an instant. The computer speaks journeys in ship time.
+
+**Orbit and docking.** "Standard orbit" orbits the system's main planet, and "orbit Mars" a named one, at once, at full impulse. "Break orbit", "dock", "dock at Spacedock" and "undock". Orbiting or docking somewhere in another system lays in a course there, to give a warp speed and engage.
+
+**Where things are.** "Where are we", "ETA", "how far is Romulus", "how long to Qo'noS at warp 9", "nearest starbase", "what systems are nearby", "scan" or "list planets" for the system the ship is in, "what planets are in the Bajor system", and "tell me about Andoria".
+
+**Ship's systems.** "Raise shields", "shields up", "lower shields" and "shields down". "Weapons status", and "fire", which needs a target. "Damage report".
+
+**Damage and repairs.** Missions damage the real ship, and the damage stays until it is repaired. Each open hull breach vents `ship.ventDamage` percent of the hull every `ship.ventSeconds` seconds. "Seal deck 3" and "seal all breaches" put force fields over them. "Send repair crews" restores `ship.repairRate` percent of the hull each second, once every breach is sealed. Docking at a starbase seals every breach and repairs the ship at `ship.dockRepairRate` percent a second. Either way, the computer says when repairs are complete. Below `ship.weaponsMinimum` percent the weapons go offline, and a mission can knock them out too. Repairs bring them back.
+
+If the hull fails, or the self-destruct countdown runs out, the ship is lost: the screen goes dead, and Starfleet Command sends word that a replacement is waiting at `ship.start`.
+
+**The journey.** While the ship is under way, the top row shows where the journey began, the ship along the way to where it is bound, its speed, and the time to arrival in ship time. The ship moves along as the main viewer does, through every leg, such as a warp hop and the approach at impulse after it, and a change of speed on the way carries on from where it is.
+
+**The top bar** always shows the ship's speed, the shields, the weapons, and how operational the ship is, which is its hull integrity from 0 to 100 percent. Hover over it for any breached decks and repairs under way. The mission under way, if any, is shown there too.
+
+**Displays.** The main viewer fills the main panel when the computer starts, and the Log button shows the conversation instead. The Viewscreen button brings the viewer back, and the Star Chart button shows the chart. "Show star chart", "close star chart" and "viewscreen full screen" do the same by voice. "On screen", "off screen", "magnify", "magnify factor four", "zoom out" and "normal view" are described under [Main viewer](#main-viewer). The viewer is a camera on the front of the ship, moving through space as the ship does, at its real speed, over one field of stars that streak past at the ship's speed and sweep across as it turns. The streaks are longer the higher the warp factor. Every star, planet and station of the system the ship is in, has left or is bound for is where it really lies, at the size it really appears. So whatever you can see grows as the ship nears it and shrinks as it leaves, however fast it goes, and anything too far off to see comes into view once the ship is near enough. In orbit the planet is below, facing the way the ship came in, and when docked the station is alongside. A journey plays as one movement:
+- **Turning:** the ship swings round to its new heading first, with the stars sweeping across and whatever was ahead moving off to the side.
+- **Moving off:** anything near grows and passes under the camera as the ship leaves it behind.
+- **Going to warp:** the stars stretch into streaks as the ship gathers speed, and it jumps to warp with a flash. At warp 1 the system slips away behind; at maximum warp it is gone at once.
+- **Dropping out:** over its last few seconds at warp the ship slows steeply, and the streaks shorten with it until they are stars again. Planets come into view as it nears them, and the one it is bound for flies in as it slows, then grows on the way in at impulse.
+- **Arriving:** the planet or station grows as the ship comes in at impulse, and settles into orbit below, or alongside to dock.
+
+Each planet and station has its own place in its system, so a course within a system has a direction too.
+
+The star chart shows each power's territory, every system, with starbases boxed, the ship, and its course. Drag to move around, scroll to zoom, and click a system for its planets, stations and description. "Set course for the system" sends the ship to its edge, and the "Set course" button by each planet or station goes straight there. Both engage at once, at the default speed. "Centre on ship" brings the ship back into view.
+
+### The star chart
+
+`starmap/systems.json` holds the chart: about 60 systems placed by hand, in light years from Sol, with east to the right and north up. The Klingon Empire is to the north-east, about 112 light years to Qo'noS. The Romulans are north, beyond the Neutral Zone. Bajor and the Cardassians are to the south-west. Systems named after real stars, such as 40 Eridani for Vulcan, are about their real distance from Earth. The rest are placed where the shows suggest.
+
+Each system has a `name`, `aliases` (other names, and how speech recognition might hear them, such as "kronos"), `x` and `y`, the `power` it belongs to, its `star` colour, a `description`, its `planets` with their class, and any `stations`. Planets and stations can have `aliases` too, such as "marse" for Mars. A planet can be a `moon` of another. `main` names the planet ships orbit when none is named, which is otherwise the first class M planet. Station `kind` is `starbase`, `station` or `shipyard`, and `orbit` names the planet a station is in orbit of. `powers` gives each power's colour on the chart.
+
+The planet classes used are B (geothermal), D (planetoid or moon), H (desert), J (gas giant), K (adaptable), L (marginal), M (Earth-like), N (reducing), O (ocean), P (ice) and Y (demon). The viewer draws each one differently. The names and classes come from the shows and from [STAPI](https://stapi.co/), the Star Trek API built from Memory Alpha. Where those don't give a class, it is a best guess.
+
+Names such as Qo'noS can be given a pronunciation in `piper.pronounce`, as `config.json` does for Qo'noS, Ty'Gokor, T'Khut and H'atoria.
 
 ### Authorisation
 
@@ -168,55 +213,84 @@ Numbers can be said or recognised in any mix of words and digits, such as "2 hun
 
 This is for fun, not security. Anyone with access to the machine can read the files.
 
-## Simulations
+## Comms
 
-"What simulations are there?" lists the scenarios in `scenarios/`. "Begin simulation Ion Storm" starts one (the name can be run together, as speech recognition sometimes does), and "end simulation" stops it. While one runs, the top bar shows its title and hull integrity. The scenario's own commands are answered first, and anything it doesn't know goes on as normal. "Options" or "what should we do?" gives a hint for the current stage. Events in the scenario, such as arriving somewhere or taking damage, are spoken when the computer is free, and you can answer without the wake word.
+Messages arrive over comms, from Starfleet Command and the characters in a mission. When one arrives, the incoming message sound plays and the Comms control at the top lights up with the number waiting. Nothing is said until you choose to hear it: press Comms to open the list of messages and play the oldest one waiting, press it again for the next, or say "play messages". Each message in the list has a button to play it again. "Any messages" says how many are waiting and who from, "replay last message" plays the newest again, "show messages" opens the list, and "clear messages" (or the Clear Messages button) empties it.
 
-A scenario is a JSON file of stages. Each stage can have:
+Messages are spoken in their sender's voice, through a comms channel filter, and logged with who sent them. They are saved in `cache/comms.json`, keeping the last `comms.keep` (50).
+
+## Missions
+
+"What missions are there?" lists the missions in `missions/`. "Begin mission Ion Storm" accepts one (the name can be run together, as speech recognition sometimes does), and "abort mission" ends it. A mission plays out on the real ship: it travels with the ship's own navigation, the damage it does stays, and losing the hull loses the ship. Orders come over comms. The mission's own commands are answered first, and anything it doesn't know goes to the ship and the computer as normal. "Options", "orders" or "what should we do?" gives a hint for the current stage. Events in the mission are spoken when the computer is free, and you can answer without the wake word.
+
+A mission is a JSON file of stages, with a `title`, a `description` for the list, and the `start` stage. Each stage can have:
 
 - `enter`: actions run when the stage begins.
-- `commands`: what it understands. Each has `heard`, a list of patterns over the words said, and `do`, its actions. The words are lower case, with the wake word, punctuation, "the", "a" and "please" taken out. Commands are tried in order, the stage's then the scenario's own, and the first whose pattern matches and whose `when` test passes is used. What a pattern captures can be used as `{1}`, `{2}` and so on.
+- `commands`: what it understands. Each has `heard`, a list of patterns over the words said, and `do`, its actions. The words are lower case, with apostrophes, punctuation, "the", "a", "this", "that" and "please" taken out. Commands are tried in order, the stage's then the mission's own, and the first whose pattern matches and whose `when` test passes is used. What a pattern captures can be used as `{1}`, `{2}` and so on.
 - `every`: actions repeated every so many seconds, while a test passes.
-- `watch`: actions run once when a test starts to pass, such as the hull failing.
+- `watch`: actions run once when a test starts to pass, such as the ship arriving somewhere.
 - `hints`: what "options" says.
 
-Speech recognition often misspells made-up names, such as "kalon" or "klon" for Kaelon. A scenario's `aliases` give the other spellings of each name as patterns over whole words. These are put right before commands are matched, so the patterns only need the real name.
+The mission can also have its own `commands`, `every` and `watch`, which apply in every stage. Its `routines` are named lists of actions it can reuse, and its `limits` keep its values between a lowest and highest, such as `"stress": [0, 150]`.
 
-A scenario's fixed lines are voiced when the server starts and kept in `cache/voice`, so they play without waiting for Piper. Lines that include values are kept the first time they are said.
+A mission can add places to the star chart with `systems`, in the same form as `starmap/systems.json`, so its destination can be found, plotted and travelled to like any other. They are on the chart whether or not the mission is under way.
 
-The scenario's `values` hold its state, such as `hull` and `shields`, and text can include them in braces: "Hull integrity at {hull} percent." Tests compare values with `is`, `below` and `above`.
+Speech recognition often misspells made-up names, such as "kalon" or "klon" for Kaelon. A mission's `aliases` give the other spellings of each name as patterns over whole words. These are put right before commands are matched, so the patterns only need the real name.
+
+A mission's fixed lines are voiced when the server starts and kept in `cache/voice`, so they play without waiting for Piper. Lines that include values are kept the first time they are said.
+
+Text can include values in braces: "Hull integrity at {hull} percent." Tests compare values with `is`, `below` and `above`. Value names can include other values in braces too, such as `sealed{deck}`. The ship's own values can be read by name:
+
+| Value | Is |
+| --- | --- |
+| `hull` | Hull integrity, 0 to 100 |
+| `shields` | Whether the shields are up |
+| `weapons` | Whether the weapons are ready |
+| `breaches` | How many hull breaches are open |
+| `repairing` | Whether repairs are under way |
+| `warp` | The warp factor of the course, or 0 |
+| `system` | The system the ship is in, or nothing in deep space |
+| `destination` | The system the ship is heading for |
+| `orbit` and `docked` | The planet or station, if any |
+
+The mission's own `values` hold the rest of its state. `set` and `add` can change the ship's `hull`, `shields` and `weapons` too.
 
 The actions are:
 
 - **`say`:** speak.
-- **`message`:** an incoming transmission, `from` someone, in a `voice` set up in `piper.voices`.
-- **`sound`:** play one of the sounds in `src/sounds.ts`.
-- **`play`:** play an audio clip by its file name, from `scenarios/`. Clips are kept out of git, as they're usually the show's own audio, so anyone running the scenario needs to add them.
+- **`message`:** a message over comms, `from` someone, in a `voice` set up in `piper.voices`. It waits in the comms list until it is played.
+- **`sound`:** play one of the sounds in `src/sounds.ts`, in turn with what is said.
+- **`effect`:** play a sound at once, without waiting for speech, such as weapons fire.
+- **`play`:** play an audio clip by its file name, from `missions/`. Clips are kept out of git, as they're usually the show's own audio, so anyone running the mission needs to add them.
 - **`set` and `add`:** change values.
+- **`choose`:** set a value to one picked at random from a list.
+- **`breach`:** `true` opens a hull breach on a random deck.
+- **`routine`:** run one of the mission's routines.
 - **`stage`:** move to another stage. Anything still due from the stage before is dropped.
 - **`after`:** do something in so many seconds.
 - **`if`:** do `then` or `else` depending on a test.
 - **`alert`:** set the alert condition.
-- **`screen`:** change what is ahead of the ship, as the main viewer shows it. It also resets the magnification.
-- **`viewer`:** `true` or `false`, to turn the main viewer on or off for the crew.
-- **`travel`:** set off at warp, `to` a place so many `lightYears` away, at the `warp` asked for. It refuses more than `simulation.maxWarp`, runs `depart` once under way, and `arrive` on arrival. Journeys are spoken in ship time and take `simulation.secondsPerDay` seconds for each day. The viewer shows warp on departure, and stars on arrival, before `arrive` runs.
+- **`screen`:** change what is ahead of the ship, as the main viewer shows it, until the mission ends or `"ship"` gives the ship's own view back. It also resets the magnification.
+- **`viewer`:** `true` switches to the viewscreen, as "on screen" does, and `false` goes back to the log.
 - **`end`:** `won` or `lost`. Losing destroys the ship.
 
-`scenarios/ion-storm.json` is a short example.
+`missions/ion-storm.json` is a short example.
 
 ### Main viewer
 
-Every simulation has a main viewer above the log. "On screen" turns it on and "off screen" turns it off. "Magnify" doubles the magnification, "magnify factor four" sets it, "zoom out" halves it and "normal view" resets it, up to `simulation.maxMagnify`. Magnifying brings the subject to the middle of the view. A scenario can have its own commands for these, and those come first.
+The Viewscreen button fills the main panel with the main viewer. It shows what is ahead of the ship, or a mission's scene while one is under way. "On screen" switches to it, and "off screen" goes back to the log. "Magnify" doubles the magnification, "magnify factor four" sets it, "zoom out" halves it and "normal view" resets it, up to `ship.maxMagnify`. Magnifying brings the subject to the middle of the view. A mission can have its own commands for these, and those come first.
 
-The view is drawn in code from layers, named in the scene with `+` between them and drawn in that order. The scenario sets the starting scene with `screen` at the top level, `stars` if it does not, and changes it with the `screen` action:
+The view is drawn in code from layers, named in the scene with `+` between them and drawn in that order. The ship's view is built from where it is. A mission can set a starting scene with `screen` at the top level, and change it with the `screen` action:
 
 | Layer | Shows |
 | --- | --- |
 | `stars` | Stars drifting past |
 | `warp` | Stars streaking past at warp |
 | `starbase` | A space station |
-| `planet`, `borg-planet` | A distant planet, or one the Borg have assimilated |
-| `orbit`, `borg-orbit` | The same seen from orbit |
+| `planet`, `borg-planet` | A distant planet, or one the Borg have assimilated. `planet:K` draws a class K planet, and so on for each class |
+| `orbit`, `borg-orbit` | The same seen from orbit, such as `orbit:J` |
+| `world` | A nearer planet to the left, such as `world:M` |
+| `sun` | The system's star in the corner, such as `sun:orange`: `yellow`, `orange`, `red`, `white` or `blue` |
 | `anomaly` | An energy distortion |
 | `wormhole` | An open wormhole |
 | `conduit` | Inside a wormhole or conduit |
@@ -224,11 +298,13 @@ The view is drawn in code from layers, named in the scene with `+` between them 
 | `borg-ship` | A Borg ship, closing in over twenty seconds |
 | `beacon` | A flashing warning beacon |
 
-For example, `"stars+borg-orbit+borg-ship"`. When hull integrity falls, the viewer shakes, with a blue shimmer if the shields took the hit or a burst of fire if they didn't.
+For example, `"stars+borg-orbit+borg-ship"`. When hull integrity falls, the viewer shakes. If the shields took the hit, there's a blue shimmer and the shield impact sound. If they didn't, there's a burst of fire, an explosion and the damage alarm. Going to warp and dropping out of it have their own sounds too.
+
+`missions/corvus.json` is a longer mission: orders from Admiral Picard to find a missing ship, a wormhole, an assimilated planet and a Borg attack, with hull breaches to seal, shield harmonics to rotate, hull stress on the way back, repairs before reporting in, and a beacon to finish. It plays the Borg hail from `star-trek-we-are-the-borg-lower-your-shield.mp3` in `missions/`, which you need to supply.
 
 ### Other voices
 
-Characters in a simulation can have their own Piper voice. Add each to `piper.voices` in `config.local.json` by name, such as `"voices": { "admiral": "models/my-voice.onnx" }`, with its `.onnx.json` file next to it. Transmissions are played through a comms channel filter rather than the computer's. Extra voices in `models/` are kept out of git. A voice that isn't set up falls back to the computer's.
+Characters in a mission can have their own Piper voice. `piper.voices` in `config.json` names each one, and `npm run fetch` downloads the admiral. Add more in `config.local.json` by name, such as `"voices": { "captain": "models/my-voice.onnx" }`, with its `.onnx.json` file next to it. Transmissions are played through a comms channel filter rather than the computer's. Extra voices in `models/` are kept out of git. A voice that isn't set up falls back to the computer's.
 
 ## Sounds
 
@@ -245,7 +321,7 @@ Files in `public/sounds/trekcore`, mapped in `src/sounds.ts`. Where a sound has 
 | timer | `alert09` | a timer goes off |
 | incoming | `computerbeep_42` | a reminder goes off |
 | transmissionEnd | `computerbeep_16` | a listening window closes with nothing said |
-| screen | `scrshow` | a sidebar button is pressed |
+| screen | `scrshow` | a sidebar button or control is pressed |
 | yellowAlert | `voy_redalert_2` | yellow alert |
 | blueAlert | `voybluealert` | blue alert |
 | redAlert | `tng_red_alert3` | red alert, played four times |
@@ -253,6 +329,8 @@ Files in `public/sounds/trekcore`, mapped in `src/sounds.ts`. Where a sound has 
 The `trekcore/` files come from [TrekCore](https://www.trekcore.com/audio/), where you'll find more. They're kept out of git, as they're the show's own audio. `npm run fetch` downloads every file named in `src/sounds.ts`, finding each one on TrekCore's audio page, and skips any already there; run it again after adding a sound. `npm run sounds` generates two placeholder WAVs, `acknowledge.wav` and `processing.wav`, if you'd rather not use them. To change a sound, edit the paths in `src/sounds.ts`.
 
 ## Testing
+
+`npm test` runs the unit tests in `test/` with Node's test runner. They check which command each phrase goes to, the replies of the commands that don't need the model, authorisation, the navigation flow, and how the interface takes the wake word off what is heard. They run against a scratch config and scratch ship, comms and memory files in a temporary folder, with the clock mocked, so they never touch the live ship or need Ollama.
 
 - `node scripts/eval-loop.ts <model>` runs whole conversations against a scratch copy of memory and checks what was saved and said, and how long it took. Add `+<answer model>` to test split mode, where a second model writes the replies.
 - `node scripts/eval-tools.ts <model>` checks a model's first move (which tool, if any) for 20 requests.

@@ -1,0 +1,530 @@
+{
+	"powers": {
+		"Federation": "#9999ff",
+		"Klingon": "#ff5544",
+		"Romulan": "#55cc88",
+		"Cardassian": "#ffaa33",
+		"Ferengi": "#ffdd55",
+		"Breen": "#88cccc",
+		"Tholian": "#ff8866",
+		"Gorn": "#99bb55",
+		"Neutral Zone": "#888888",
+		"Independent": "#cc99cc"
+	},
+	"systems": [
+		{
+			"name": "Sol", "aliases": ["sol system", "earth", "sector 001", "sector zero zero one"], "x": 0, "y": 0, "power": "Federation", "star": "yellow",
+			"description": "The home of humanity, and of Starfleet Headquarters in San Francisco.",
+			"main": "Earth",
+			"planets": [
+				{ "name": "Mercury", "class": "B" },
+				{ "name": "Venus", "class": "N" },
+				{ "name": "Earth", "class": "M" },
+				{ "name": "Luna", "class": "D", "moon": "Earth" },
+				{ "name": "Mars", "class": "K", "aliases": ["marse"] },
+				{ "name": "Jupiter", "class": "J" },
+				{ "name": "Saturn", "class": "J" },
+				{ "name": "Titan", "class": "D", "moon": "Saturn" },
+				{ "name": "Uranus", "class": "J" },
+				{ "name": "Neptune", "class": "J" },
+				{ "name": "Pluto", "class": "D" }
+			],
+			"stations": [
+				{ "name": "Earth Spacedock", "kind": "starbase", "orbit": "Earth", "aliases": ["spacedock", "space dock", "starbase 1", "starbase one", "home"] },
+				{ "name": "Utopia Planitia Fleet Yards", "kind": "shipyard", "orbit": "Mars", "aliases": ["utopia planitia", "the fleet yards"] },
+				{ "name": "Jupiter Station", "kind": "station", "orbit": "Jupiter" }
+			]
+		},
+		{
+			"name": "Alpha Centauri", "aliases": ["centauri", "alpha centauri system"], "x": 3, "y": -3.1, "power": "Federation", "star": "yellow",
+			"description": "Earth's nearest neighbour, and one of its first colonies. Zefram Cochrane settled here.",
+			"planets": [
+				{ "name": "Alpha Centauri IV", "class": "M" }
+			]
+		},
+		{
+			"name": "Wolf 359", "aliases": ["wolf", "wolf three five nine", "wolf three fifty nine"], "x": -5.5, "y": 5.7, "power": "Federation", "star": "red",
+			"description": "A red dwarf with no planets. In 2367 the Borg destroyed thirty nine starships here.",
+			"planets": []
+		},
+		{
+			"name": "Tau Ceti", "aliases": ["tau ceti system"], "x": 8.9, "y": -7.9, "power": "Federation", "star": "yellow",
+			"description": "A Federation system near Earth, with a long settled colony.",
+			"planets": [
+				{ "name": "Tau Ceti Prime", "class": "M" },
+				{ "name": "Tau Ceti IV", "class": "K" }
+			]
+		},
+		{
+			"name": "Tellar", "aliases": ["61 cygni", "sixty one cygni", "tellar prime", "tellarite homeworld"], "x": -6.6, "y": 9.3, "power": "Federation", "star": "orange",
+			"description": "The home of the Tellarites, a founding member of the Federation.",
+			"planets": [
+				{ "name": "Tellar Prime", "class": "M" }
+			]
+		},
+		{
+			"name": "Andoria", "aliases": ["andorian system", "procyon", "andor", "andorian homeworld"], "x": 7.3, "y": 8.9, "power": "Federation", "star": "white",
+			"description": "The home of the Andorians, a founding member of the Federation. Andoria is an icy moon of the gas giant Andor.",
+			"main": "Andoria",
+			"planets": [
+				{ "name": "Andor", "class": "J" },
+				{ "name": "Andoria", "class": "P", "moon": "Andor" }
+			]
+		},
+		{
+			"name": "Vulcan", "aliases": ["40 eridani", "forty eridani", "vulcan system", "nivar", "vulcan homeworld"], "x": 11, "y": -12.2, "power": "Federation", "star": "orange",
+			"description": "The home of the Vulcans, a founding member of the Federation. A hot, dry world of deserts and mountains.",
+			"planets": [
+				{ "name": "Vulcan", "class": "M", "aliases": ["vlucan"] },
+				{ "name": "T'Khut", "class": "K" }
+			],
+			"stations": [
+				{ "name": "Vulcan Space Central", "kind": "station", "orbit": "Vulcan" }
+			]
+		},
+		{
+			"name": "Altair", "aliases": ["altair system"], "x": -10, "y": 13.4, "power": "Federation", "star": "white",
+			"description": "A Federation system with an inhabited sixth planet.",
+			"main": "Altair VI",
+			"planets": [
+				{ "name": "Altair III", "class": "K" },
+				{ "name": "Altair IV", "class": "D" },
+				{ "name": "Altair VI", "class": "M" }
+			]
+		},
+		{
+			"name": "Vega", "aliases": ["vega system"], "x": 14.5, "y": 20.3, "power": "Federation", "star": "white",
+			"description": "A bright white star with a Federation colony on its ninth planet.",
+			"main": "Vega IX",
+			"planets": [
+				{ "name": "Vega IX", "class": "M" }
+			]
+		},
+		{
+			"name": "Coridan", "aliases": ["coridan system", "coridan planets"], "x": 22, "y": 6, "power": "Federation", "star": "yellow",
+			"description": "A Federation member, and one of its richest sources of dilithium.",
+			"planets": [
+				{ "name": "Coridan", "class": "M" }
+			]
+		},
+		{
+			"name": "Deneva", "aliases": ["deneva system"], "x": -24, "y": -6, "power": "Federation", "star": "yellow",
+			"description": "A Federation colony world, and a busy freight hub.",
+			"planets": [
+				{ "name": "Deneva", "class": "M" }
+			]
+		},
+		{
+			"name": "Memory Alpha", "aliases": ["memory alpha archive"], "x": 18, "y": -18, "power": "Federation", "star": "red",
+			"description": "A planetoid holding the Federation's central library of scientific and cultural records.",
+			"planets": [
+				{ "name": "Memory Alpha", "class": "D" }
+			]
+		},
+		{
+			"name": "Regula", "aliases": ["regula system", "regula one", "regula 1"], "x": -18, "y": 22, "power": "Federation", "star": "orange",
+			"description": "A lifeless planetoid, orbited by the Regula I science station.",
+			"planets": [
+				{ "name": "Regula", "class": "D" }
+			],
+			"stations": [
+				{ "name": "Regula I", "kind": "station", "orbit": "Regula", "aliases": ["regula one station", "regula station"] }
+			]
+		},
+		{
+			"name": "Tarsus", "aliases": ["tarsus system", "tarsus four"], "x": 28, "y": -18, "power": "Federation", "star": "yellow",
+			"description": "A Federation colony, where Governor Kodos put half the colonists to death during a famine in 2246.",
+			"planets": [
+				{ "name": "Tarsus IV", "class": "M" }
+			]
+		},
+		{
+			"name": "Rigel", "aliases": ["rigel system", "rigel colonies"], "x": -38, "y": -14, "power": "Federation", "star": "blue",
+			"description": "A blue supergiant with many inhabited worlds, and a trading post on Rigel X.",
+			"main": "Rigel VII",
+			"planets": [
+				{ "name": "Rigel II", "class": "M" },
+				{ "name": "Rigel IV", "class": "M" },
+				{ "name": "Rigel V", "class": "M" },
+				{ "name": "Rigel VII", "class": "M" },
+				{ "name": "Rigel X", "class": "M" },
+				{ "name": "Rigel XII", "class": "H" }
+			]
+		},
+		{
+			"name": "Betazed", "aliases": ["beta zeta", "betazed system", "betazoid homeworld"], "x": -32, "y": 22, "power": "Federation", "star": "yellow",
+			"description": "The home of the telepathic Betazoids, a Federation member.",
+			"planets": [
+				{ "name": "Betazed", "class": "M" }
+			]
+		},
+		{
+			"name": "Denobula", "aliases": ["denobula triaxa", "denobulan homeworld"], "x": 24, "y": -34, "power": "Federation", "star": "yellow",
+			"description": "The crowded home of the Denobulans, a Federation member.",
+			"planets": [
+				{ "name": "Denobula", "class": "M" }
+			]
+		},
+		{
+			"name": "Ardana", "aliases": ["ardana system", "stratos"], "x": 40, "y": -6, "power": "Federation", "star": "yellow",
+			"description": "A Federation world known for Stratos, its city in the clouds, and its zenite mines.",
+			"planets": [
+				{ "name": "Ardana", "class": "M" }
+			]
+		},
+		{
+			"name": "Janus", "aliases": ["janus system", "janus six"], "x": -12, "y": -34, "power": "Federation", "star": "orange",
+			"description": "A Federation mining colony, worked together with the Horta who live in its rock.",
+			"planets": [
+				{ "name": "Janus VI", "class": "K" }
+			]
+		},
+		{
+			"name": "Ceti Alpha", "aliases": ["ceti alpha system", "ceti alpha five"], "x": -46, "y": 32, "power": "Federation", "star": "orange",
+			"description": "Ceti Alpha V became a desert when its neighbour Ceti Alpha VI exploded.",
+			"planets": [
+				{ "name": "Ceti Alpha IV", "class": "D" },
+				{ "name": "Ceti Alpha V", "class": "H" }
+			]
+		},
+		{
+			"name": "Pacifica", "aliases": ["pacifica system"], "x": 36, "y": 24, "power": "Federation", "star": "yellow",
+			"description": "An ocean world, where Federation conferences are often held.",
+			"planets": [
+				{ "name": "Pacifica", "class": "O" }
+			]
+		},
+		{
+			"name": "Trill", "aliases": ["trill system", "trill homeworld"], "x": -42, "y": -30, "power": "Federation", "star": "yellow",
+			"description": "The home of the Trill, some of whom are joined with long lived symbionts.",
+			"planets": [
+				{ "name": "Trill", "class": "M" }
+			]
+		},
+		{
+			"name": "Benzar", "aliases": ["benzite system", "benzite homeworld"], "x": -20, "y": -45, "power": "Federation", "star": "yellow",
+			"description": "The home of the Benzites, a Federation member.",
+			"planets": [
+				{ "name": "Benzar", "class": "M" }
+			]
+		},
+		{
+			"name": "Bolarus", "aliases": ["bolarus system", "bolarus nine", "bolian homeworld"], "x": 50, "y": -8, "power": "Federation", "star": "yellow",
+			"description": "The home of the Bolians, a Federation member.",
+			"planets": [
+				{ "name": "Bolarus IX", "class": "M" }
+			]
+		},
+		{
+			"name": "Omicron Theta", "aliases": ["omicron theta system"], "x": 56, "y": 46, "power": "Federation", "star": "yellow",
+			"description": "A lost Federation colony, stripped of all life by the Crystalline Entity. The android Data was found here.",
+			"planets": [
+				{ "name": "Omicron Theta", "class": "M" }
+			]
+		},
+		{
+			"name": "Turkana", "aliases": ["turkana system", "turkana four"], "x": -62, "y": 30, "power": "Independent", "star": "orange",
+			"description": "A failed Earth colony that left the Federation and fell into civil war.",
+			"planets": [
+				{ "name": "Turkana IV", "class": "M" }
+			]
+		},
+		{
+			"name": "Risa", "aliases": ["risa system", "pleasure planet"], "x": -58, "y": -64, "power": "Federation", "star": "yellow",
+			"description": "A tropical resort world, its weather controlled for the comfort of its visitors.",
+			"planets": [
+				{ "name": "Risa", "class": "M" }
+			]
+		},
+		{
+			"name": "Talos", "aliases": ["talos system", "talos star group", "talos four"], "x": -90, "y": -105, "power": "Independent", "star": "yellow",
+			"description": "Talos IV is home to powerful telepaths. Under General Order 7, no ship may visit it.",
+			"main": "Talos IV",
+			"planets": [
+				{ "name": "Talos I", "class": "B" },
+				{ "name": "Talos II", "class": "H" },
+				{ "name": "Talos III", "class": "K" },
+				{ "name": "Talos IV", "class": "M" },
+				{ "name": "Talos V", "class": "J" }
+			]
+		},
+		{
+			"name": "Eminiar", "aliases": ["eminiar system", "eminiar seven"], "x": 60, "y": -50, "power": "Independent", "star": "orange",
+			"description": "Eminiar VII fought a war by computer with its neighbour Vendikar for five hundred years.",
+			"planets": [
+				{ "name": "Eminiar VII", "class": "M" },
+				{ "name": "Vendikar", "class": "M" }
+			]
+		},
+		{
+			"name": "Cestus", "aliases": ["cestus system", "cestus three"], "x": 78, "y": -30, "power": "Federation", "star": "yellow",
+			"description": "A Federation colony near Gorn space.",
+			"planets": [
+				{ "name": "Cestus III", "class": "M" }
+			]
+		},
+		{
+			"name": "Sherman's Planet", "aliases": ["shermans planet", "sherman planet", "k7", "k 7"], "x": 70, "y": 30, "power": "Federation", "star": "yellow",
+			"description": "A farming world near the Klingon border, served by Deep Space Station K-7.",
+			"planets": [
+				{ "name": "Sherman's Planet", "class": "M" }
+			],
+			"stations": [
+				{ "name": "Deep Space Station K-7", "kind": "station", "aliases": ["k7", "k 7", "station k7", "deep space station k7"] }
+			]
+		},
+		{
+			"name": "Starbase 11", "aliases": ["starbase eleven"], "x": -22, "y": -16, "power": "Federation", "star": "red",
+			"description": "A Starfleet base and repair yard.",
+			"planets": [],
+			"stations": [
+				{ "name": "Starbase 11", "kind": "starbase", "aliases": ["starbase eleven"] }
+			]
+		},
+		{
+			"name": "Tarsas", "aliases": ["tarsas system", "tarsas three"], "x": -6, "y": 18, "power": "Federation", "star": "yellow",
+			"description": "Starbase 74, a large repair base, orbits Tarsas III.",
+			"planets": [
+				{ "name": "Tarsas III", "class": "M" }
+			],
+			"stations": [
+				{ "name": "Starbase 74", "kind": "starbase", "orbit": "Tarsas III", "aliases": ["starbase seventy four"] }
+			]
+		},
+		{
+			"name": "Starbase 133", "aliases": ["starbase one three three", "starbase one hundred thirty three", "starbase one thirty three"], "x": 34, "y": -12, "power": "Federation", "star": "red",
+			"description": "A Starfleet base in deep space.",
+			"planets": [],
+			"stations": [
+				{ "name": "Starbase 133", "kind": "starbase", "aliases": ["starbase one three three", "starbase one thirty three"] }
+			]
+		},
+		{
+			"name": "Starbase 234", "aliases": ["starbase two three four", "starbase two thirty four"], "x": -44, "y": -48, "power": "Federation", "star": "orange",
+			"description": "A Starfleet base near Cardassian space, used as a fleet headquarters in time of war.",
+			"planets": [],
+			"stations": [
+				{ "name": "Starbase 234", "kind": "starbase", "aliases": ["starbase two three four", "starbase two thirty four"] }
+			]
+		},
+		{
+			"name": "Starbase 375", "aliases": ["starbase three seven five", "starbase three seventy five"], "x": -32, "y": -44, "power": "Federation", "star": "yellow",
+			"description": "A Starfleet base near Bajor.",
+			"planets": [],
+			"stations": [
+				{ "name": "Starbase 375", "kind": "starbase", "aliases": ["starbase three seven five", "starbase three seventy five"] }
+			]
+		},
+		{
+			"name": "Starbase 12", "aliases": ["starbase twelve"], "x": 46, "y": 52, "power": "Federation", "star": "yellow",
+			"description": "A Starfleet base on the frontier, towards the Klingon border.",
+			"planets": [],
+			"stations": [
+				{ "name": "Starbase 12", "kind": "starbase", "aliases": ["starbase twelve"] }
+			]
+		},
+		{
+			"name": "Nimbus", "aliases": ["nimbus system", "nimbus three", "planet of galactic peace"], "x": -28, "y": 98, "power": "Neutral Zone", "star": "orange",
+			"description": "Nimbus III, the planet of galactic peace, was settled jointly by the Federation, the Klingons and the Romulans.",
+			"planets": [
+				{ "name": "Nimbus III", "class": "H" }
+			]
+		},
+		{
+			"name": "Galorndon Core", "aliases": ["galorndon", "galorndon core system"], "x": -8, "y": 104, "power": "Neutral Zone", "star": "red",
+			"description": "A planet in the Neutral Zone, wracked by electromagnetic storms.",
+			"planets": [
+				{ "name": "Galorndon Core", "class": "K" }
+			]
+		},
+		{
+			"name": "Nelvana", "aliases": ["nelvana system", "sigma nelvana"], "x": 12, "y": 106, "power": "Neutral Zone", "star": "yellow",
+			"description": "A system in the Romulan Neutral Zone.",
+			"main": "Nelvana III",
+			"planets": [
+				{ "name": "Nelvana I", "class": "B" },
+				{ "name": "Nelvana II", "class": "H" },
+				{ "name": "Nelvana III", "class": "M" },
+				{ "name": "Nelvana IV", "class": "J" },
+				{ "name": "Nelvana V", "class": "D" }
+			]
+		},
+		{
+			"name": "Romulus", "aliases": ["romulus system", "romulan homeworld", "romii"], "x": -20, "y": 148, "power": "Romulan", "star": "yellow",
+			"description": "The twin worlds of the Romulan Star Empire: Romulus, its capital, and Remus, its mining world.",
+			"planets": [
+				{ "name": "Romulus", "class": "M" },
+				{ "name": "Remus", "class": "K" }
+			]
+		},
+		{
+			"name": "Rator", "aliases": ["rator system", "rator three"], "x": -55, "y": 140, "power": "Romulan", "star": "orange",
+			"description": "A Romulan colony system.",
+			"planets": [
+				{ "name": "Rator III", "class": "M" }
+			]
+		},
+		{
+			"name": "Achernar", "aliases": ["achernar system", "achernar prime"], "x": 20, "y": 150, "power": "Romulan", "star": "blue",
+			"description": "A Romulan held system, beyond the Neutral Zone.",
+			"planets": [
+				{ "name": "Achernar Prime", "class": "M" }
+			]
+		},
+		{
+			"name": "Qo'noS", "aliases": ["qonos", "kronos", "chronos", "kronus", "klingon homeworld", "klingon empire", "klingon space", "qo nos"], "x": 98, "y": 55, "power": "Klingon", "star": "orange",
+			"description": "The capital of the Klingon Empire, and seat of the High Council. Its moon Praxis exploded in 2293.",
+			"planets": [
+				{ "name": "Qo'noS", "class": "M" },
+				{ "name": "Praxis", "class": "D", "moon": "Qo'noS" }
+			],
+			"stations": [
+				{ "name": "First City orbital dock", "kind": "station", "orbit": "Qo'noS", "aliases": ["first city"] }
+			]
+		},
+		{
+			"name": "Boreth", "aliases": ["boreth system"], "x": 118, "y": 62, "power": "Klingon", "star": "orange",
+			"description": "A Klingon monastery world, where the faithful await the return of Kahless.",
+			"planets": [
+				{ "name": "Boreth", "class": "M" }
+			]
+		},
+		{
+			"name": "Khitomer", "aliases": ["khitomer system"], "x": 88, "y": 92, "power": "Klingon", "star": "yellow",
+			"description": "A Klingon world near the Romulan border, where the Khitomer Accords were signed in 2293.",
+			"planets": [
+				{ "name": "Khitomer", "class": "M" }
+			]
+		},
+		{
+			"name": "Narendra", "aliases": ["narendra system", "narendra three"], "x": 72, "y": 64, "power": "Klingon", "star": "yellow",
+			"description": "A Klingon outpost, defended by the Enterprise-C against the Romulans in 2344.",
+			"planets": [
+				{ "name": "Narendra III", "class": "M" }
+			]
+		},
+		{
+			"name": "H'atoria", "aliases": ["hatoria", "h atoria", "hatoria system"], "x": 110, "y": 20, "power": "Klingon", "star": "yellow",
+			"description": "A Klingon colony.",
+			"planets": [
+				{ "name": "H'atoria", "class": "M" }
+			]
+		},
+		{
+			"name": "Beta Penthe", "aliases": ["rura penthe", "beta penthe system"], "x": 130, "y": 82, "power": "Klingon", "star": "white",
+			"description": "Rura Penthe, a frozen penal asteroid, where the Klingons send prisoners to mine dilithium.",
+			"main": "Rura Penthe",
+			"planets": [
+				{ "name": "Beta Penthe I", "class": "B" },
+				{ "name": "Beta Penthe II", "class": "H" },
+				{ "name": "Beta Penthe III", "class": "J" },
+				{ "name": "Rura Penthe", "class": "P" }
+			]
+		},
+		{
+			"name": "Ty'Gokor", "aliases": ["tygokor", "ty gokor", "tie gokor"], "x": 122, "y": 46, "power": "Klingon", "star": "red",
+			"description": "A fortified asteroid, the headquarters of the Klingon Defence Force.",
+			"planets": [
+				{ "name": "Ty'Gokor", "class": "D" }
+			]
+		},
+		{
+			"name": "Archanis", "aliases": ["archanis system", "archanis four"], "x": 68, "y": 46, "power": "Klingon", "star": "yellow",
+			"description": "A system on the border, long disputed between the Federation and the Klingons.",
+			"planets": [
+				{ "name": "Archanis IV", "class": "M" }
+			]
+		},
+		{
+			"name": "Organia", "aliases": ["organia system", "organian"], "x": 80, "y": 38, "power": "Independent", "star": "yellow",
+			"description": "Home of the Organians, beings of pure energy who imposed peace on the Federation and the Klingons.",
+			"planets": [
+				{ "name": "Organia", "class": "M" }
+			]
+		},
+		{
+			"name": "Krios", "aliases": ["krios system", "krios prime"], "x": 90, "y": 30, "power": "Klingon", "star": "yellow",
+			"description": "A Klingon colony system.",
+			"planets": [
+				{ "name": "Krios Prime", "class": "M" }
+			]
+		},
+		{
+			"name": "Bajor", "aliases": ["bajoran system", "bajor system", "deep space nine", "ds9", "ds nine"], "x": -37, "y": -37, "power": "Federation", "star": "yellow",
+			"description": "The home of the Bajorans, freed from Cardassian occupation in 2369. Deep Space 9 guards the wormhole to the Gamma Quadrant.",
+			"planets": [
+				{ "name": "Bajor", "class": "M" },
+				{ "name": "Derna", "class": "D", "moon": "Bajor" },
+				{ "name": "Jeraddo", "class": "M", "moon": "Bajor" },
+				{ "name": "Bajor VIII", "class": "K" },
+				{ "name": "Bajor IX", "class": "J" }
+			],
+			"stations": [
+				{ "name": "Deep Space 9", "kind": "starbase", "orbit": "Bajor", "aliases": ["deep space nine", "ds9", "ds nine", "terok nor"] }
+			]
+		},
+		{
+			"name": "Cardassia", "aliases": ["cardassian system", "cardassia prime", "cardassian homeworld", "cardassian union"], "x": -58, "y": -52, "power": "Cardassian", "star": "orange",
+			"description": "The capital of the Cardassian Union, a resource poor world ruled for years by its military.",
+			"main": "Cardassia Prime",
+			"planets": [
+				{ "name": "Cardassia I", "class": "B" },
+				{ "name": "Cardassia Prime", "class": "M" },
+				{ "name": "Cardassia III", "class": "K" },
+				{ "name": "Cardassia IV", "class": "J" },
+				{ "name": "Cardassia V", "class": "D" }
+			]
+		},
+		{
+			"name": "Chin'toka", "aliases": ["chintoka", "chin toka", "ar 558", "ar558"], "x": -68, "y": -40, "power": "Cardassian", "star": "orange",
+			"description": "A Cardassian system taken by the Federation in the Dominion War, after a long siege on AR-558.",
+			"planets": [
+				{ "name": "Chin'toka II", "class": "M" },
+				{ "name": "AR-558", "class": "K" }
+			]
+		},
+		{
+			"name": "Valo", "aliases": ["valo system", "valo two"], "x": -30, "y": -54, "power": "Federation", "star": "yellow",
+			"description": "A system where Bajoran refugees settled during the Cardassian occupation.",
+			"planets": [
+				{ "name": "Valo I", "class": "K" },
+				{ "name": "Valo II", "class": "M" }
+			]
+		},
+		{
+			"name": "Ferenginar", "aliases": ["ferenginar system", "ferengi homeworld", "ferengi alliance"], "x": -15, "y": -78, "power": "Ferengi", "star": "yellow",
+			"description": "The capital of the Ferengi Alliance, where it is always raining.",
+			"planets": [
+				{ "name": "Ferenginar", "class": "M" }
+			]
+		},
+		{
+			"name": "Breen", "aliases": ["breen system", "breen homeworld", "breen confederacy"], "x": -85, "y": -100, "power": "Breen", "star": "red",
+			"description": "The frozen homeworld of the Breen Confederacy, whose people are rarely seen without their suits.",
+			"planets": [
+				{ "name": "Breen", "class": "P" }
+			]
+		},
+		{
+			"name": "Tholia", "aliases": ["tholian", "tholian assembly", "tholian homeworld"], "x": 55, "y": -68, "power": "Tholian", "star": "white",
+			"description": "The searing home of the Tholian Assembly, who guard their borders fiercely.",
+			"planets": [
+				{ "name": "Tholia", "class": "Y" }
+			]
+		},
+		{
+			"name": "Gorn", "aliases": ["gorn system", "gorn homeworld", "gorn hegemony", "gorn prime"], "x": 95, "y": -50, "power": "Gorn", "star": "orange",
+			"description": "The heart of the Gorn Hegemony, a reptilian people who defend their space without warning.",
+			"planets": [
+				{ "name": "Gorn Prime", "class": "H" }
+			]
+		},
+		{
+			"name": "Tzenketh", "aliases": ["tzenketh system", "tzenkethi", "tzenkethi homeworld"], "x": -70, "y": -78, "power": "Independent", "star": "orange",
+			"description": "The home of the Tzenkethi, a coalition that has fought the Federation more than once.",
+			"planets": [
+				{ "name": "Tzenketh", "class": "M" }
+			]
+		}
+	]
+}

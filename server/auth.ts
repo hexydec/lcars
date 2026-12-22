@@ -89,11 +89,6 @@ export function locked(): boolean {
 	return Date.now() < lockedUntil;
 }
 
-// whether the user is giving an authorisation code, as in "computer, command authorisation Picard four seven alpha"
-export function isCodeAttempt(text: string): boolean {
-	return /^\W*(?:(?:hey\s+)?computer\b\W*)?(?:command\s+)?authori[sz](?:ation|e)\b/i.test(text);
-}
-
 // check an authorisation code against the stored hash, refusing while locked and locking access after too many failures
 export function check(text: string): Outcome {
 	const hashes = candidates(text).map(code => createHash("sha256").update(code).digest("hex"));

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { command } from "./command.ts";
 import { root } from "./memory.ts";
 
 const days = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
@@ -118,3 +119,16 @@ export function locate(query: string, now: Date = new Date()): string | null {
 	}
 	return null;
 }
+
+// where crew members are: "where is the captain", "who is on the bridge", "where is everyone";
+// "who is" asks after a place, as "who is the captain" asks who they are, which the language model answers
+export const crew = command("locate_crew", said => {
+	const [, asked = "", query = ""] = /^(where|who)(?: is| are|s) (.+)$/.exec(said.words) ?? [];
+	const found = query && (asked === "where" || !isCrew(query)) ? locate(query) : null;
+	if (found) {
+		return reply => {
+			reply.push(found);
+		};
+	}
+	return null;
+});

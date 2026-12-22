@@ -1,0 +1,141 @@
+import { existsSync, readFileSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import config from "../config.ts";
+import { edgeOf, findPlace, findSystem, placeSpot, systemName, type Position } from "../starmap.ts";
+import { along, type Leg } from "../../shared/motion.ts";
+
+// where the ship is bound: a system, and the planet to orbit or the station to dock at on arrival
+export type Destination = { system: string; planet: string | null; station: string | null };
+
+// how fast the ship goes: a warp factor between systems, or a fraction of full impulse within one
+export type Speed = { warp: number } | { impulse: number };
+
+// a leg of a journey under way, at a warp factor to another system or on a hop within one, or within a system at a fraction of full
+// impulse when the warp factor is 0: where the journey began, as said, how much of it was done when the leg began and how much the
+// leg covers, from 0 to 1, how long the rest of the journey takes after it, in milliseconds, where on the chart the leg set off from,
+// the system it set off from and its place in it, if any, and where in the system it is bound for it ends, at the planet or station
+// at impulse, or where it drops out of warp; it is timed, as the main viewer shows it, in milliseconds, by when it was set and the
+// ship begins to turn to its heading, when it begins to move, when it jumps to warp, unless it is at warp already, and when it arrives
+export type Course = Destination & {
+	leaving: string;
+	done: number;
+	share: number;
+	after: number;
+	from: Position;
+	origin: string | null;
+	start: Position | null;
+	end: Position;
+	warp: number;
+	impulse: number;
+	departs: number;
+	moves: number;
+	jumps: number | null;
+	arrives: number;
+};
+
+// the ship: where it is, or where it is going, and its systems; it is in no system at warp or in deep space,
+// and at the edge of a system when it has dropped out of warp there with nowhere in it to go; its heading is the direction of its
+// last course, in radians anticlockwise from east on the chart, or within a system, and in a system it is at a place within it,
+// in the system's own units from its star
+export type Ship = {
+	system: string | null;
+	position: Position;
+	local: Position | null;
+	edge: boolean;
+	heading: number;
+	orbit: string | null;
+	docked: string | null;
+	helm: { destination: Destination | null; speed: Speed | null };
+	course: Course | null;
+	shields: boolean;
+	hull: number;
+	breaches: number[];
+	repairing: boolean;
+	weapons: boolean;
+	viewer: boolean;
+	magnify: number;
+};
+
+const file = path.resolve(import.meta.dirname, "..", "..", config.ship.file);
+
+// a new ship, docked where the config says
+export function launch(): Ship {
+	const place = findPlace(config.ship.start)!;
+	return {
+		system: place.system.name,
+		position: { x: place.system.x, y: place.system.y },
+		local: placeSpot(place),
+		edge: false,
+		heading: 0,
+		orbit: place.station?.orbit ?? place.planet?.name ?? null,
+		docked: place.station?.name ?? null,
+		helm: { destination: null, speed: null },
+		course: null,
+		shields: false,
+		hull: 100,
+		breaches: [],
+		repairing: false,
+		weapons: true,
+		viewer: true,
+		magnify: 1
+	};
+}
+
+// where a ship saved before ships had a place within their system is: at the edge it came in at, behind the star on its heading,
+// or at the station it is docked at or the planet it orbits
+function placed(saved: Partial<Ship>): Position | null {
+	const system = saved.system ? findSystem(saved.system) : null;
+	const heading = saved.heading ?? 0;
+	if (system && saved.edge) {
+		return { x: -Math.cos(heading) * edgeOf(system), y: -Math.sin(heading) * edgeOf(system) };
+	} else if (system) {
+		return placeSpot({ system, planet: system.planets.find(planet => planet.name === saved.orbit) ?? null, station: system.stations?.find(station => station.name === saved.docked) ?? null });
+	}
+	return null;
+}
+
+// the saved ship, over a new one so anything the file lacks takes its starting value, with the main viewer on as the computer
+// starts, and its place in its system worked out when the file is from before ships had one
+const saved: Partial<Ship> = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+export const ship: Ship = { ...launch(), ...saved, viewer: true, ...existsSync(file) && !("local" in saved) ? { local: placed(saved) } : {} };
+let saving = Promise.resolve();
+
+export function save(): void {
+	const json = JSON.stringify(ship, null, "\t");
+	saving = saving.then(async () => {
+		await mkdir(path.dirname(file), { recursive: true });
+		await writeFile(file, json);
+	}).catch((error: Error) => console.error(`Unable to save the ship: ${error.message}`));
+}
+
+// a course's times in seconds
+export function legOf(course: Course): Leg {
+	return { warp: course.warp, departs: course.departs / 1000, moves: course.moves / 1000, jumps: course.jumps === null ? null : course.jumps / 1000, arrives: course.arrives / 1000 };
+}
+
+// how far along its course the ship is now, from 0 to 1, as the main viewer shows it
+export function progress(course: Course): number {
+	return along(legOf(course), Date.now() / 1000);
+}
+
+// where the ship is now, part way along its course at warp
+export function here(): Position {
+	const course = ship.course;
+	if (course && course.warp) {
+		const target = findSystem(course.system)!;
+		const done = progress(course);
+		return { x: course.from.x + (target.x - course.from.x) * done, y: course.from.y + (target.y - course.from.y) * done };
+	}
+	return ship.position;
+}
+
+// the weapons are ready unless a mission has knocked them out or the hull is too badly damaged
+export function weaponsReady(): boolean {
+	return ship.weapons && ship.hull >= config.ship.weaponsMinimum;
+}
+
+// a destination as said: the station, the planet, or the system
+export function destinationName(destination: Destination): string {
+	return destination.station ?? destination.planet ?? systemName(findSystem(destination.system)!);
+}

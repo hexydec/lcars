@@ -3,7 +3,7 @@
 		"target": "ES2023",
 		"module": "NodeNext",
 		"moduleResolution": "NodeNext",
-		"lib": ["ES2023", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+		"lib": ["ES2023", "ESNext.Iterator", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
 		"types": ["node"],
 		"strict": true,
 		"noEmit": true,
@@ -13,5 +13,5 @@
 		"resolveJsonModule": true,
 		"skipLibCheck": true
 	},
-	"include": ["server", "src", "scripts", "vite.config.ts"]
+	"include": ["server", "shared", "src", "scripts", "training", "vite.config.ts"]
 }

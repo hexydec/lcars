@@ -5,11 +5,13 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "concurrently -k -n server,web -c yellow,magenta \"node --watch-path=server --watch-path=config.json --watch-path=config.local.json --watch-path=scenarios server/index.ts\" \"vite\"",
+		"dev": "concurrently -k -n server,web -c yellow,magenta \"node --watch-path=server --watch-path=config.json --watch-path=config.local.json --watch-path=missions server/index.ts\" \"vite\"",
 		"build": "tsc && vite build",
 		"start": "node server/index.ts",
 		"sounds": "node scripts/sounds.ts",
-		"fetch": "node scripts/fetch.ts"
+		"fetch": "node scripts/fetch.ts",
+		"train:data": "node training/generate.ts && node training/eval-cases.ts",
+		"test": "node --import ./test/setup.ts --test --test-force-exit \"test/*.test.ts\""
 	},
 	"dependencies": {
 		"marked": "^15.0.0",

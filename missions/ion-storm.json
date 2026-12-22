@@ -1,0 +1,84 @@
+{
+	"title": "Ion Storm",
+	"description": "A short test: chart the Kaelon system and ride out an ion storm.",
+	"start": "orders",
+	"systems": [
+		{
+			"name": "Kaelon", "aliases": ["kaelon system"], "x": -12, "y": -27, "power": "Federation", "star": "white",
+			"description": "An uncharted system on the edge of Federation space, known for its ion storms.",
+			"main": "Kaelon II",
+			"planets": [
+				{ "name": "Kaelon I", "class": "D" },
+				{ "name": "Kaelon II", "class": "L" },
+				{ "name": "Kaelon III", "class": "J" }
+			]
+		}
+	],
+	"aliases": {
+		"kaelon": ["(?!clean\\b)[ck]\\w{0,3}l[aeiouy]{1,2}n", "ka(?:le|y) (?:on|lon|an|and)"]
+	},
+	"values": {},
+	"stages": {
+		"orders": {
+			"enter": [
+				{
+					"after": 2,
+					"do": [{ "message": { "from": "Starfleet Command", "voice": "admiral", "text": "Captain, Starfleet needs the Kaelon system charted. Take your ship there when you are ready, and report what you find. Starfleet out." } }]
+				}
+			],
+			"watch": [
+				{ "when": { "is": { "destination": "Kaelon" } }, "do": [{ "stage": "en route" }] },
+				{ "when": { "is": { "system": "Kaelon" } }, "do": [{ "stage": "arrived" }] }
+			],
+			"hints": ["Play the message from Starfleet Command, then set a course for the Kaelon system, give a warp speed, and engage."]
+		},
+		"en route": {
+			"watch": [
+				{ "when": { "is": { "system": "Kaelon" } }, "do": [{ "stage": "arrived" }] }
+			],
+			"hints": ["We are on our way to the Kaelon system. Wait until we arrive."]
+		},
+		"arrived": {
+			"enter": [
+				{ "say": "Beginning charting." },
+				{ "after": 10, "do": [{ "stage": "storm" }] }
+			],
+			"commands": [
+				{
+					"heard": ["scan(?: .*)?", "(?:run|perform|begin) (?:a )?(?:sensor )?(?:scan|sweep)(?: .*)?"],
+					"do": [{ "say": "Sensors detect an ion storm approaching at high speed. Recommend raising shields." }]
+				}
+			],
+			"hints": ["Try a sensor scan of the system, or put it on screen and magnify."]
+		},
+		"storm": {
+			"enter": [
+				{ "alert": "yellow" },
+				{ "screen": "storm" },
+				{ "sound": "warning" },
+				{ "say": "Warning: the ion storm is upon us." },
+				{ "after": 24, "do": [{ "stage": "clear" }] }
+			],
+			"every": [
+				{ "seconds": 4, "when": { "is": { "shields": false } }, "do": [{ "add": { "hull": -20 } }, { "if": { "above": { "hull": 50 } }, "then": [{ "say": "Hull integrity at {hull} percent." }] }] }
+			],
+			"commands": [
+				{
+					"heard": ["scan(?: .*)?", "(?:run|perform|begin) (?:a )?(?:sensor )?(?:scan|sweep)(?: .*)?"],
+					"do": [{ "say": "The ion storm surrounds the ship. It will pass in a few moments." }]
+				}
+			],
+			"hints": ["The storm is damaging the hull. Raise the shields."]
+		},
+		"clear": {
+			"enter": [
+				{ "alert": "normal" },
+				{ "screen": "ship" },
+				{ "say": "We are clear of the ion storm. Hull integrity at {hull} percent." },
+				{ "if": { "above": { "hull": 50 } }, "then": [{ "say": "Charting of the Kaelon system is complete." }], "else": [{ "say": "The ship is badly damaged, but charting is complete." }] },
+				{ "message": { "from": "Starfleet Command", "voice": "admiral", "text": "Well done. Your charts of the Kaelon system will be of great use to the fleet. Return to a starbase at your convenience. Starfleet out." } },
+				{ "after": 2, "do": [{ "end": "won" }] }
+			]
+		}
+	}
+}

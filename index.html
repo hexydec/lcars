@@ -10,12 +10,30 @@
 		<div class="lcars">
 			<div class="lcars__elbow lcars__elbow--top">LCARS 47391</div>
 			<header class="lcars__top">
-				<h1 class="lcars__title">USS Arundel</h1>
+				<div class="lcars__top-row">
+					<div class="lcars__controls">
+						<button class="lcars__control lcars__control--comms" type="button" data-action="comms" data-unread="0" aria-pressed="false">Comms</button>
+						<button class="lcars__control lcars__control--listen" type="button" data-action="listen">Start</button>
+						<button class="lcars__control lcars__control--peach" type="button" data-action="mute">Mute</button>
+						<button class="lcars__control lcars__control--red" type="button" data-action="cancel">Cancel</button>
+					</div>
+					<div class="lcars__journey" hidden>
+						<span class="lcars__journey-place lcars__journey-from"></span>
+						<span class="lcars__journey-track"><span class="lcars__journey-done"></span><span class="lcars__journey-ship"></span></span>
+						<span class="lcars__journey-place lcars__journey-to"></span>
+						<span class="lcars__journey-speed"></span>
+						<span class="lcars__journey-eta"></span>
+					</div>
+					<h1 class="lcars__title">USS Arundel</h1>
+				</div>
 				<div class="lcars__bar">
 					<span class="lcars__bar-block lcars__bar-block--wide"></span>
 					<span class="lcars__bar-block lcars__bar-block--lilac lcars__condition"></span>
-					<span class="lcars__bar-block lcars__indicator lcars__shields" hidden>Shields up</span>
-					<span class="lcars__bar-block lcars__indicator lcars__simulation" hidden></span>
+					<span class="lcars__bar-block lcars__indicator lcars__mission" hidden></span>
+					<span class="lcars__bar-block lcars__indicator lcars__speed">All stop</span>
+					<button class="lcars__bar-block lcars__indicator lcars__shields" type="button" data-action="shields" title="Raise or lower the shields">Shields down</button>
+					<span class="lcars__bar-block lcars__indicator lcars__weapons">Weapons ready</span>
+					<span class="lcars__bar-block lcars__indicator lcars__operational">Operational 100%</span>
 					<span class="lcars__meter" title="Microphone level"><span class="lcars__meter-level"></span></span>
 					<span class="lcars__status" data-state="offline">Offline</span>
 					<span class="lcars__bar-block lcars__bar-block--blue"></span>
@@ -23,13 +41,11 @@
 			</header>
 
 			<nav class="lcars__sidebar">
-				<button class="lcars__button lcars__button--listen" type="button" data-action="listen">Start</button>
-				<button class="lcars__button lcars__button--peach" type="button" data-action="mute">Mute</button>
-				<button class="lcars__button lcars__button--red" type="button" data-action="cancel">Cancel</button>
-				<button class="lcars__button lcars__button--blue" type="button" data-action="log" aria-pressed="true">Log</button>
+				<button class="lcars__button lcars__button--peach" type="button" data-action="viewscreen" aria-pressed="true">Viewscreen</button>
+				<button class="lcars__button lcars__button--blue" type="button" data-action="log" aria-pressed="false">Log</button>
+				<button class="lcars__button lcars__button--blue" type="button" data-action="chart" aria-pressed="false">Star chart</button>
 				<button class="lcars__button lcars__button--lilac" type="button" data-action="memory" aria-pressed="false">Memory</button>
 				<button class="lcars__button lcars__button--peach" type="button" data-action="music" aria-pressed="false">Audio</button>
-				<button class="lcars__button lcars__button--red" type="button" data-action="clear">Clear</button>
 				<div class="lcars__sidebar-fill">03-<span class="lcars__counter">000</span></div>
 			</nav>
 
@@ -39,8 +55,23 @@
 					<span class="lcars__viewer-label">Main viewer</span>
 					<span class="lcars__viewer-zoom"></span>
 				</section>
-				<section class="lcars__panel lcars__panel--log">
+				<section class="lcars__panel lcars__panel--log" hidden>
+					<div class="lcars__panel-tools">
+						<button class="lcars__control lcars__control--red" type="button" data-action="clear">Clear log</button>
+					</div>
 					<ol class="lcars__log"></ol>
+				</section>
+				<section class="lcars__panel lcars__panel--chart" hidden>
+					<canvas class="lcars__chart"></canvas>
+					<ul class="lcars__chart-legend"></ul>
+					<div class="lcars__chart-info" hidden></div>
+					<button class="lcars__pill lcars__chart-centre" type="button">Centre on ship</button>
+				</section>
+				<section class="lcars__panel lcars__panel--comms" hidden>
+					<div class="lcars__panel-tools">
+						<button class="lcars__control lcars__control--red" type="button" data-action="clear-messages">Clear messages</button>
+					</div>
+					<ol class="lcars__messages"></ol>
 				</section>
 				<section class="lcars__panel lcars__panel--memory" hidden>
 					<ul class="lcars__tree"></ul>

@@ -3,12 +3,16 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import path from "node:path";
 import config from "./config.ts";
 import { subscribe } from "./events.ts";
-import { release, warm, type Turn } from "./llm.ts";
+import type { Turn } from "./command.ts";
+import { warm } from "./llm.ts";
 import { isClassifiedPath, readMemory, tree } from "./memory.ts";
 import { controlMusic, playIndex, playMusic, serveTrack } from "./music.ts";
 import { respond } from "./pipeline.ts";
-import { clip, prepareSimulations } from "./simulation.ts";
+import { clearMessages, playMessage } from "./comms.ts";
+import { clip, prepareMissions } from "./mission.ts";
 import { phrase, prepareVoice } from "./speech.ts";
+import { release } from "./state.ts";
+import { chart } from "./starmap.ts";
 
 const dist = path.resolve(import.meta.dirname, "..", "dist");
 
@@ -64,7 +68,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
 	// answer a question, streaming the reply and its speech
 	if (key === "POST /api/ask") {
 		const data = await body(req);
-		if (typeof data.question === "string" && isHistory(data.history) && typeof data.speak === "boolean") {
+		if (typeof data.question === "string" && data.question.trim() !== "" && isHistory(data.history) && typeof data.speak === "boolean") {
 			await respond(res, data.history.slice(-config.historyLength), data.question, data.speak);
 			prepare();
 		} else {
@@ -85,8 +89,8 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
 			send(res, 404, "text/plain", "Not found");
 		}
 
-	// audio clips played in simulations
-	} else if (key === "GET /api/simulation/clip") {
+	// audio clips played in missions
+	} else if (key === "GET /api/mission/clip") {
 		const name = url.searchParams.get("name") ?? "";
 		const audio = await clip(name);
 		if (audio) {
@@ -94,6 +98,22 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
 		} else {
 			send(res, 404, "text/plain", "Not found");
 		}
+
+	// comms: play a message, or clear them all
+	} else if (key === "POST /api/comms/play") {
+		const data = await body(req);
+		if (typeof data.id === "number" && playMessage(data.id)) {
+			json(res, 200, {});
+		} else {
+			json(res, 404, { error: "No such message" });
+		}
+	} else if (key === "POST /api/comms/clear") {
+		clearMessages();
+		json(res, 200, {});
+
+	// the star chart
+	} else if (key === "GET /api/starmap") {
+		json(res, 200, chart());
 
 	// memory browser
 	} else if (key === "GET /api/memory/tree") {
@@ -150,5 +170,5 @@ createServer((req, res) => {
 }).listen(config.port, "127.0.0.1", () => {
 	console.log(`Computer core online at http://127.0.0.1:${config.port}`);
 	prepare();
-	prepareVoice().then(prepareSimulations).catch((error: Error) => console.error(`Voicing stock phrases failed: ${error.message}`));
+	prepareVoice().then(prepareMissions).catch((error: Error) => console.error(`Voicing stock phrases failed: ${error.message}`));
 });

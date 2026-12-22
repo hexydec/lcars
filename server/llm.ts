@@ -1,14 +1,11 @@
-import { check, locked } from "./auth.ts";
+import { locked } from "./auth.ts";
+import { withhold } from "./authorise.ts";
+import type { Command, Event } from "./command.ts";
 import config from "./config.ts";
 import { isClassifiedPath } from "./memory.ts";
 import { systemPrompt, withContext } from "./prompt.ts";
 import { recall } from "./search.ts";
-import { definitions, isDirect, runTool } from "./tools.ts";
-
-export type Turn = {
-	role: "user" | "assistant";
-	content: string;
-};
+import { changesMemory, definitions, isDirect, runTool } from "./tools.ts";
 
 type ToolCall = {
 	id: string;
@@ -37,13 +34,6 @@ type Delta = {
 		};
 	}[];
 };
-
-export type Event =
-	| { type: "action"; text: string; direct: boolean }
-	| { type: "text"; text: string }
-	| { type: "secret" }
-	| { type: "model" }
-	| { type: "log"; question: string };
 
 // stream a chat completion from the OpenAI-compatible server, yielding each delta
 async function* complete(messages: Message[], model: string, tools: boolean): AsyncGenerator<Delta> {
@@ -127,23 +117,6 @@ export async function warm(): Promise<boolean> {
 	return false;
 }
 
-// a request waiting for the user's authorisation code, carried on by resume once the code is accepted
-type Held = {
-	question: string;
-	at: number;
-	resume: () => AsyncGenerator<Event>;
-};
-
-const holdFor = 60000;
-let held: Held | null = null;
-
-// hold a request until the user gives their authorisation code
-export function* withhold(question: string, resume: () => AsyncGenerator<Event>): Generator<Event> {
-	held = { question, at: Date.now(), resume };
-	yield { type: "secret" };
-	yield { type: "text", text: "Authorisation required." };
-}
-
 // carry on with held tool calls, then with the model if they need it, with the request authorised throughout
 async function* resumeCalls(messages: Message[], calls: ToolCall[], round: number, question: string): AsyncGenerator<Event> {
 	if (yield* runCalls(messages, calls, round, question, true)) {
@@ -168,7 +141,7 @@ async function* runCalls(messages: Message[], calls: ToolCall[], round: number, 
 			yield* withhold(question, () => resumeCalls(messages, calls.slice(i), round, question));
 			return false;
 		}
-		yield { type: "action", text: `${call.function.name} ${args?.path ?? args?.query ?? ""}`.trim(), direct };
+		yield { type: "action", text: `${call.function.name} ${args?.path ?? args?.query ?? ""}`.trim(), confirm: direct || changesMemory(call.function.name) ? "executed" : null };
 		const result = !args
 			? "Error: the arguments were not valid JSON"
 			: needsCode
@@ -214,51 +187,17 @@ async function* converse(messages: Message[], first: number, question: string, g
 	yield { type: "text", text: " Unable to comply. The request exceeded the processing limit." };
 }
 
-// answer a question
-export async function* answer(history: Turn[], question: string): AsyncGenerator<Event> {
-	cached = await systemPrompt();
-	held = null;
-	yield { type: "log", question };
-	yield { type: "model" };
-	yield* converse([
-		{ role: "system", content: cached },
-		...history,
-		{ role: "user", content: withContext(question, await recall(question)) }
-	], 0, question, false);
-}
-
-// drop a request waiting for authorisation, when the user cancels
-export function release(): void {
-	held = null;
-}
-
-// whether the next thing the user says is an authorisation code
-export function awaitingCode(): boolean {
-	return held !== null && Date.now() - held.at < holdFor;
-}
-
-// check the user's authorisation code, and on success carry on with the request waiting for it; each code authorises that one request only
-export async function* authorise(code: string): AsyncGenerator<Event> {
-	const pending = awaitingCode() ? held : null;
-	if (pending) {
-		const outcome = /^\W*(cancel|abort|belay|never ?mind)\b/i.test(code) ? "cancelled" : check(code);
-		if (outcome === "granted") {
-			held = null;
-			yield { type: "log", question: pending.question };
-			yield { type: "text", text: "Authorisation accepted. " };
-			yield* pending.resume();
-		} else if (outcome === "rejected") {
-			pending.at = Date.now();
-			yield { type: "secret" };
-			yield { type: "text", text: "Authorisation code rejected." };
-		} else if (outcome === "locked") {
-			held = null;
-			yield { type: "text", text: "Authorisation failed. Restricted access is locked." };
-		} else {
-			held = null;
-			yield { type: "text", text: "Authorisation cancelled." };
-		}
-	} else {
-		yield { type: "text", text: "No request is awaiting authorisation." };
+// answer anything no other command recognised with the language model, which can use tools; any code given with it is left out
+export const model: Command = {
+	name: "model",
+	match: said => async function* () {
+		cached = await systemPrompt();
+		yield { type: "log", question: said.text };
+		yield { type: "model" };
+		yield* converse([
+			{ role: "system", content: cached },
+			...said.history,
+			{ role: "user", content: withContext(said.text, await recall(said.text)) }
+		], 0, said.text, false);
 	}
-}
+};
