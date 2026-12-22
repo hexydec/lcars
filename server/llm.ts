@@ -227,6 +227,11 @@ export async function* answer(history: Turn[], question: string): AsyncGenerator
 	], 0, question, false);
 }
 
+// drop a request waiting for authorisation, when the user cancels
+export function release(): void {
+	held = null;
+}
+
 // whether the next thing the user says is an authorisation code
 export function awaitingCode(): boolean {
 	return held !== null && Date.now() - held.at < holdFor;

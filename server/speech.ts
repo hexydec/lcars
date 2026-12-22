@@ -6,11 +6,18 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import config from "./config.ts";
-import { forSpeech } from "./spoken.ts";
+import { forSpeech, sentenceBreak } from "./spoken.ts";
 
 type Pending = {
 	resolve: () => void;
 	reject: (error: Error) => void;
+};
+
+// a Piper process for one voice, with the requests waiting for it, answered in order as it reports each finished file
+type Engine = {
+	model: string;
+	process: ChildProcessWithoutNullStreams | null;
+	pending: Pending[];
 };
 
 // Piper paths in the config are relative to the project folder
@@ -18,35 +25,41 @@ const project = path.resolve(import.meta.dirname, "..");
 const bin = path.resolve(project, config.piper.bin);
 const model = path.resolve(project, config.piper.model);
 
-// requests waiting for Piper, answered in order as it reports each finished file
-const pending: Pending[] = [];
-let piper: ChildProcessWithoutNullStreams | null = null;
+// the computer's voice, and the other voices in the config by name, such as a character in a simulation
+const engines = new Map<string, Engine>([["computer", { model, process: null, pending: [] }]]);
+Object.entries(config.piper.voices).forEach(([name, file]) => engines.set(name, { model: path.resolve(project, file), process: null, pending: [] }));
 
 // Piper stopped or could not start: fail everything waiting and start afresh next time
-function fail(error: Error): void {
-	piper = null;
-	pending.splice(0).forEach(request => request.reject(error));
+function fail(engine: Engine, error: Error): void {
+	engine.process = null;
+	engine.pending.splice(0).forEach(request => request.reject(error));
 }
 
-// start Piper once and keep the voice loaded, reading one JSON request per line
-function running(): ChildProcessWithoutNullStreams {
-	if (!piper) {
-		const child = spawn(bin, ["-m", model, "--json-input", "--quiet", ...config.piper.args]);
+// start Piper once for a voice and keep it loaded, reading one JSON request per line
+function running(engine: Engine): ChildProcessWithoutNullStreams {
+	if (!engine.process) {
+		const child = spawn(bin, ["-m", engine.model, "--json-input", "--quiet", ...config.piper.args]);
 		let stderr = "";
 		child.stderr.on("data", chunk => stderr += chunk);
-		createInterface({ input: child.stdout }).on("line", () => pending.shift()?.resolve());
-		child.on("error", error => fail(error));
-		child.on("exit", code => fail(new Error(`Piper exited with ${code}: ${stderr.trim()}`)));
-		piper = child;
+		createInterface({ input: child.stdout }).on("line", () => engine.pending.shift()?.resolve());
+		child.on("error", error => fail(engine, error));
+		child.on("exit", code => fail(engine, new Error(`Piper exited with ${code}: ${stderr.trim()}`)));
+		engine.process = child;
 	}
-	return piper;
+	return engine.process;
+}
+
+// whether a voice is set up, as scenarios name the voices they use
+export function hasVoice(name: string): boolean {
+	return engines.has(name);
 }
 
 // speak text into a temporary WAV file and return its bytes, with units and symbols written out as words
-export async function synthesise(text: string): Promise<Buffer> {
+export async function synthesise(text: string, voiceName: string = "computer"): Promise<Buffer> {
+	const engine = engines.get(voiceName)!;
 	const file = path.join(tmpdir(), `computer-${randomUUID()}.wav`);
-	const done = new Promise<void>((resolve, reject) => pending.push({ resolve, reject }));
-	running().stdin.write(JSON.stringify({ text: forSpeech(text).replace(/\s+/g, " "), output_file: file }) + "\n");
+	const done = new Promise<void>((resolve, reject) => engine.pending.push({ resolve, reject }));
+	running(engine).stdin.write(JSON.stringify({ text: forSpeech(text).replace(/\s+/g, " "), output_file: file }) + "\n");
 	await done;
 	const wav = await readFile(file);
 	await unlink(file);
@@ -54,7 +67,7 @@ export async function synthesise(text: string): Promise<Buffer> {
 }
 
 export function piperRunning(): boolean {
-	return piper !== null;
+	return engines.get("computer")!.process !== null;
 }
 
 // sentences the computer says often, voiced once and kept on disk, so they play without waiting for Piper
@@ -63,42 +76,71 @@ const stock = [
 	"Authorisation required.", "Authorisation accepted.", "Authorisation code rejected.", "Authorisation cancelled.", "Authorisation failed.", "Restricted access is locked.", "No request is awaiting authorisation.", "Self-destruct sequence has been terminated.", "Unable to comply. Self-destruct sequence in progress.", "No self-destruct sequence is active.",
 	"Recording.", "Personal log closed.",
 	"Playing audio.", "Audio paused.", "Resuming audio.", "Audio stopped.", "Next track.", "Previous track.", "No music is queued.",
-	"Red alert.", "Yellow alert.", "Blue alert.", "Standing down.",
+	"Red alert.", "Yellow alert.", "Blue alert.", "Standing down.", "Shields raised.", "Shields lowered.", "Shields are already raised.", "Shields are already lowered.",
+	"Simulation ended.", "Simulation complete.", "Simulation terminated.", "The ship was destroyed.", "No simulation is running.", "No suggestions at this time.", "On screen.", "Viewer off.", "Normal view.",
 	"Timer set.", "Reminder set.", "Timer cancelled.", "Reminder cancelled.", "Timer complete."
 ];
 
 // names the browser asks for fixed phrases by
 const named: Record<string, string> = { processing: "Processing.", warning: "Warning: the request could not be completed." };
 
+// lines that will be said again, such as a simulation's, kept on disk like the stock sentences, by voice
+const fixed = new Set<string>();
+
 // the stored files are tied to the voice and its settings, so changing either voices them afresh
-const voiceStamp = createHash("sha1").update(model + statSync(model + ".json").mtimeMs).digest("hex").slice(0, 10);
+const stamps = new Map<string, string>();
 const stockFolder = path.join(project, "cache", "voice");
 const kept = new Map<string, Promise<Buffer>>();
 
-async function stored(text: string): Promise<Buffer> {
-	const file = path.join(stockFolder, `${voiceStamp}-${createHash("sha1").update(text).digest("hex").slice(0, 16)}.wav`);
+function stamp(voiceName: string): string {
+	const file = engines.get(voiceName)!.model;
+	if (!stamps.has(voiceName)) {
+		stamps.set(voiceName, createHash("sha1").update(file + statSync(file + ".json").mtimeMs).digest("hex").slice(0, 10));
+	}
+	return stamps.get(voiceName)!;
+}
+
+// a line from the store, or voiced and stored
+async function stored(text: string, voiceName: string): Promise<Buffer> {
+	const file = path.join(stockFolder, `${stamp(voiceName)}-${createHash("sha1").update(text).digest("hex").slice(0, 16)}.wav`);
 	const saved = await readFile(file).catch(() => null);
 	if (saved) {
 		return saved;
+	} else {
+		const wav = await synthesise(text, voiceName);
+		await mkdir(stockFolder, { recursive: true });
+		await writeFile(file, wav);
+		return wav;
 	}
-	const wav = await synthesise(text);
-	await mkdir(stockFolder, { recursive: true });
-	await writeFile(file, wav);
-	return wav;
 }
 
-// voice a sentence, from the store when it is a stock sentence
-export function voice(text: string): Promise<Buffer> {
-	if (stock.includes(text)) {
-		if (!kept.has(text)) {
-			kept.set(text, stored(text).catch((error: Error) => {
-				kept.delete(text);
+// voice a sentence, from the store when it is a stock sentence or a line kept to be said again
+export function voice(text: string, voiceName: string = "computer"): Promise<Buffer> {
+	const key = `${voiceName}\n${text}`;
+	if ((voiceName === "computer" && stock.includes(text)) || fixed.has(key)) {
+		if (!kept.has(key)) {
+			kept.set(key, stored(text, voiceName).catch((error: Error) => {
+				kept.delete(key);
 				throw error;
 			}));
 		}
-		return kept.get(text)!;
+		return kept.get(key)!;
 	}
-	return synthesise(text);
+	return synthesise(text, voiceName);
+}
+
+// keep a line to be said again, whole as it is pushed to the browser and by sentence as replies are voiced, returning them
+export function keep(text: string, voiceName: string = "computer"): string[] {
+	const lines = [...new Set([text.trim(), ...text.split(sentenceBreak).map(line => line.trim())])].filter(line => /[\p{L}\p{N}]/u.test(line));
+	lines.forEach(line => fixed.add(`${voiceName}\n${line}`));
+	return lines;
+}
+
+// keep a line and voice it ahead of time, one sentence after another, so live speech waits for one at most
+export async function prepareLine(text: string, voiceName: string = "computer"): Promise<void> {
+	for (const line of keep(text, voiceName)) {
+		await voice(line, voiceName);
+	}
 }
 
 // a fixed phrase by name, for the browser

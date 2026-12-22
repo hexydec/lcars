@@ -3,10 +3,11 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import path from "node:path";
 import config from "./config.ts";
 import { subscribe } from "./events.ts";
-import { warm, type Turn } from "./llm.ts";
+import { release, warm, type Turn } from "./llm.ts";
 import { isClassifiedPath, readMemory, tree } from "./memory.ts";
 import { controlMusic, playIndex, playMusic, serveTrack } from "./music.ts";
 import { respond } from "./pipeline.ts";
+import { clip, prepareSimulations } from "./simulation.ts";
 import { phrase, prepareVoice } from "./speech.ts";
 
 const dist = path.resolve(import.meta.dirname, "..", "dist");
@@ -70,7 +71,12 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
 			json(res, 400, { error: "Expected question, history and speak" });
 		}
 
-	// memory browser
+	// the user cancelled: drop any request waiting for authorisation
+	} else if (key === "POST /api/cancel") {
+		release();
+		json(res, 200, {});
+
+	// fixed phrases in the computer's voice
 	} else if (key === "GET /api/phrase") {
 		const wav = phrase(url.searchParams.get("name") ?? "");
 		if (wav) {
@@ -79,6 +85,17 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
 			send(res, 404, "text/plain", "Not found");
 		}
 
+	// audio clips played in simulations
+	} else if (key === "GET /api/simulation/clip") {
+		const name = url.searchParams.get("name") ?? "";
+		const audio = await clip(name);
+		if (audio) {
+			send(res, 200, name.endsWith(".mp3") ? "audio/mpeg" : name.endsWith(".ogg") ? "audio/ogg" : "audio/wav", audio);
+		} else {
+			send(res, 404, "text/plain", "Not found");
+		}
+
+	// memory browser
 	} else if (key === "GET /api/memory/tree") {
 		json(res, 200, await tree());
 	} else if (key === "GET /api/memory/file" && isClassifiedPath(url.searchParams.get("path") ?? "")) {
@@ -133,5 +150,5 @@ createServer((req, res) => {
 }).listen(config.port, "127.0.0.1", () => {
 	console.log(`Computer core online at http://127.0.0.1:${config.port}`);
 	prepare();
-	prepareVoice().catch((error: Error) => console.error(`Voicing stock phrases failed: ${error.message}`));
+	prepareVoice().then(prepareSimulations).catch((error: Error) => console.error(`Voicing stock phrases failed: ${error.message}`));
 });

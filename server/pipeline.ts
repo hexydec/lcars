@@ -5,8 +5,10 @@ import { answer, authorise, awaitingCode, type Event as AnswerEvent, type Turn }
 import { destructCommand, refuse } from "./destruct.ts";
 import { appendMemory } from "./memory.ts";
 import { quickCommand } from "./quick.ts";
+import { simulationCommand } from "./simulation.ts";
 import { stardate } from "./prompt.ts";
 import { voice } from "./speech.ts";
+import { sentenceBreak } from "./spoken.ts";
 
 export type Event =
 	| { type: "action"; text: string; direct: boolean }
@@ -26,9 +28,9 @@ function plain(text: string): string {
 		.trim();
 }
 
-// take complete sentences off the front of the buffer: ending punctuation followed by a space, or a line break
+// take complete sentences off the front of the buffer
 function sentences(buffer: string): { complete: string[]; rest: string } {
-	const parts = buffer.split(/(?<=[.!?]["')\]]?)\s+|\n+/);
+	const parts = buffer.split(sentenceBreak);
 	return { complete: parts.slice(0, -1), rest: parts.at(-1)! };
 }
 
@@ -59,6 +61,7 @@ async function* dictate(utterance: string): AsyncGenerator<AnswerEvent> {
 export function handler(history: Turn[], question: string): AsyncGenerator<AnswerEvent> {
 	const destruct = destructCommand(question);
 	const quick = quickCommand(question);
+	const simulation = simulationCommand(question);
 	if (destruct) {
 		return destruct();
 	} else if (isCodeAttempt(question) || awaitingCode()) {
@@ -67,6 +70,8 @@ export function handler(history: Turn[], question: string): AsyncGenerator<Answe
 		return refuse();
 	} else if (state.mode === "dictation") {
 		return dictate(question);
+	} else if (simulation) {
+		return simulation();
 	} else if (quick) {
 		return quick();
 	} else {
@@ -93,7 +98,7 @@ export async function respond(res: ServerResponse, history: Turn[], question: st
 			if (speak) {
 				audio = audio
 					.then(async () => {
-						if (!failure) {
+						if (!failure && !res.destroyed) {
 							send({ type: "audio", wav: (await voice(text)).toString("base64") });
 						}
 					})
@@ -106,7 +111,11 @@ export async function respond(res: ServerResponse, history: Turn[], question: st
 
 	try {
 		for await (const event of handler(history, question)) {
-			if (event.type === "action" || event.type === "secret" || event.type === "model") {
+
+			// the browser cancelled the command and hung up: stop working on it
+			if (res.destroyed) {
+				break;
+			} else if (event.type === "action" || event.type === "secret" || event.type === "model") {
 				send(event);
 			} else if (event.type === "log") {
 				logAs = event.question;

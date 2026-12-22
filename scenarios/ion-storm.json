@@ -1,0 +1,123 @@
+{
+	"title": "Ion Storm",
+	"description": "A short test: chart the Kaelon system and ride out an ion storm.",
+	"start": "orders",
+	"screen": "stars+starbase",
+	"aliases": {
+		"kaelon": ["(?!clean\\b)[ck]\\w{0,3}l[aeiouy]{1,2}n", "ka(?:le|y) (?:on|lon|an|and)"]
+	},
+	"values": {
+		"hull": 100,
+		"shields": false,
+		"location": "at the starbase"
+	},
+	"commands": [
+		{
+			"heard": ["(?:raise|activate|energise|energize|engage) (?:our )?shields", "shields (?:up|on)", "(?:raise|activate) deflectors"],
+			"when": { "is": { "shields": false } },
+			"do": [{ "set": { "shields": true } }, { "say": "Shields raised." }]
+		},
+		{
+			"heard": ["(?:raise|activate|energise|energize|engage) (?:our )?shields", "shields (?:up|on)", "(?:raise|activate) deflectors"],
+			"do": [{ "say": "Shields are already raised." }]
+		},
+		{
+			"heard": ["(?:lower|drop|deactivate|disengage) (?:our )?shields", "shields (?:down|off)"],
+			"when": { "is": { "shields": true } },
+			"do": [{ "set": { "shields": false } }, { "say": "Shields lowered." }]
+		},
+		{
+			"heard": ["(?:lower|drop|deactivate|disengage) (?:our )?shields", "shields (?:down|off)"],
+			"do": [{ "say": "Shields are already lowered." }]
+		},
+		{
+			"heard": ["damage report", "status report", "(?:ship|hull) status", "report", "how (?:is|are) (?:ship|hull|we)(?: doing)?"],
+			"do": [
+				{ "say": "Hull integrity at {hull} percent." },
+				{ "if": { "is": { "shields": true } }, "then": [{ "say": "Shields are up." }], "else": [{ "say": "Shields are down." }] }
+			]
+		},
+		{
+			"heard": ["where are we", "what is our (?:location|position)", "whats our (?:location|position)", "our (?:location|position)"],
+			"do": [{ "say": "We are {location}." }]
+		},
+		{
+			"heard": ["set course (?:for|to) .+", "take us to .+", "go to .+"],
+			"do": [{ "say": "Unable to comply. That destination is not in the navigational database." }]
+		}
+	],
+	"stages": {
+		"orders": {
+			"enter": [
+				{ "say": "This is a test of the simulation system. Starfleet has ordered us to chart the Kaelon system, 14 light years from here. Set a course when ready." }
+			],
+			"commands": [
+				{
+					"heard": [
+						"set course (?:for|to) kaelon(?: system)?(?:(?: at)? (.*warp.*?))?(?: engage)?",
+						"take us to kaelon(?: system)?(?:(?: at)? (.*warp.*?))?(?: engage)?",
+						"go to kaelon(?: system)?(?:(?: at)? (.*warp.*?))?(?: engage)?"
+					],
+					"do": [
+						{ "travel": { "to": "the Kaelon system", "lightYears": 14, "warp": "{1}", "depart": [{ "stage": "en route" }], "arrive": [{ "stage": "arrived" }] } }
+					]
+				}
+			],
+			"hints": ["Set a course for the Kaelon system. You can give a warp factor, or ask for maximum warp."]
+		},
+		"en route": {
+			"enter": [{ "set": { "location": "at warp, en route to the Kaelon system" } }],
+			"commands": [
+				{ "heard": ["scan", "(?:run|perform|begin) (?:a )?(?:sensor )?(?:scan|sweep)", "scan (?:area|system|space)"], "do": [{ "say": "Sensors show nothing of note while at warp." }] }
+			],
+			"hints": ["We are at warp. Wait until we arrive."]
+		},
+		"arrived": {
+			"enter": [
+				{ "set": { "location": "in the Kaelon system" } },
+				{ "screen": "stars+planet" },
+				{ "say": "We have arrived in the Kaelon system. Beginning charting." },
+				{ "after": 10, "do": [{ "stage": "storm" }] }
+			],
+			"commands": [
+				{
+					"heard": ["scan", "(?:run|perform|begin) (?:a )?(?:sensor )?(?:scan|sweep)", "scan (?:area|system|space)"],
+					"do": [{ "say": "Sensors detect an ion storm approaching at high speed. Recommend raising shields." }]
+				}
+			],
+			"hints": ["Try a sensor scan of the system, or put it on screen and magnify."]
+		},
+		"storm": {
+			"enter": [
+				{ "alert": "yellow" },
+				{ "screen": "storm" },
+				{ "sound": "warning" },
+				{ "say": "Warning: the ion storm is upon us." },
+				{ "after": 24, "do": [{ "stage": "clear" }] }
+			],
+			"every": [
+				{ "seconds": 4, "when": { "is": { "shields": false } }, "do": [{ "add": { "hull": -20 } }, { "say": "Hull integrity at {hull} percent." }] }
+			],
+			"watch": [
+				{ "when": { "below": { "hull": 1 } }, "do": [{ "say": "Warning: hull breach. Hull integrity has failed." }, { "end": "lost" }] }
+			],
+			"commands": [
+				{
+					"heard": ["scan", "(?:run|perform|begin) (?:a )?(?:sensor )?(?:scan|sweep)", "scan (?:area|system|space)"],
+					"do": [{ "say": "The ion storm surrounds the ship. It will pass in a few moments." }]
+				}
+			],
+			"hints": ["The storm is damaging the hull. Raise the shields."]
+		},
+		"clear": {
+			"enter": [
+				{ "alert": "normal" },
+				{ "screen": "stars+planet" },
+				{ "say": "We are clear of the ion storm. Hull integrity at {hull} percent." },
+				{ "if": { "above": { "hull": 50 } }, "then": [{ "say": "Charting of the Kaelon system is complete." }], "else": [{ "say": "The ship is badly damaged, but charting is complete." }] },
+				{ "message": { "from": "Starfleet Command", "voice": "admiral", "text": "Well done. Your charts of the Kaelon system will be of great use to the fleet. Return to the starbase at your convenience." } },
+				{ "after": 2, "do": [{ "end": "won" }] }
+			]
+		}
+	}
+}

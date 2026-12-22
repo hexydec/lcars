@@ -186,6 +186,28 @@ button, input {
 	color: var(--black);
 }
 
+/* shields and simulation, shown in the top bar while active */
+.lcars__indicator {
+	flex-basis: auto;
+	padding: 0 8px;
+	font-size: 0.95rem;
+	line-height: var(--bar);
+	text-transform: uppercase;
+	color: var(--black);
+}
+
+.lcars__indicator[hidden] {
+	display: none;
+}
+
+.lcars__shields {
+	background: var(--sky);
+}
+
+.lcars__simulation {
+	background: var(--peach);
+}
+
 .lcars__bar-block--blue {
 	background: var(--blue);
 	border-radius: 0 calc(var(--bar) / 2) calc(var(--bar) / 2) 0;
@@ -317,6 +339,52 @@ button, input {
 }
 
 .lcars__panel[hidden] {
+	display: none;
+}
+
+/* the main viewer in a simulation, above the log */
+.lcars__viewer {
+	position: relative;
+	flex: 0 0 55%;
+	min-height: 0;
+	border: 3px solid var(--blue);
+	border-radius: 18px;
+	overflow: hidden;
+	background: #000;
+}
+
+.lcars__viewer[hidden] {
+	display: none;
+}
+
+.lcars__screen {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+
+.lcars__viewer-label, .lcars__viewer-zoom {
+	position: absolute;
+	top: 10px;
+	padding: 0 12px;
+	border-radius: 11px;
+	font-size: 0.95rem;
+	line-height: 22px;
+	text-transform: uppercase;
+	color: var(--black);
+}
+
+.lcars__viewer-label {
+	left: 12px;
+	background: var(--blue);
+}
+
+.lcars__viewer-zoom {
+	right: 12px;
+	background: var(--peach);
+}
+
+.lcars__viewer-zoom:empty {
 	display: none;
 }
 

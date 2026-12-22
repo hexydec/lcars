@@ -3,6 +3,7 @@
 - Decks: 4
 - Crew complement: 4, plus the ship's cat, Nova
 - Built: stardate 2365.112
+- Maximum speed: warp 9.2
 
 ## Rooms
 - Bridge

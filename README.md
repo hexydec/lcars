@@ -50,6 +50,8 @@ Open the Vite URL in Firefox. Click **Start** to switch on the microphone, then:
 
 You can also type commands into the box at the bottom. They work without the microphone.
 
+To cancel, press **Cancel** or Escape. This stops the command being carried out and anything being said. It also drops a request waiting for the authorisation code. While the computer is listening, you can say "cancel", "never mind", "belay that", "disregard" or "forget it" instead. The microphone is off while the computer works and speaks, so use the button or Escape then. Anything the command already did, such as writing to memory, stays done.
+
 For production, run `npm run build` then `npm start`. The server then serves `dist/` on the port set in `config.json`.
 
 ## Memory
@@ -133,13 +135,17 @@ The **Audio** panel shows what's playing. It has a position bar, transport butto
 
 ### Crew locations
 
-"Where is Remy?", "Where's the captain?", "Who is on the bridge?" and "Where is everyone?" are answered from `memory/core/crew/schedule.json`, without the model. Each crew member has a name, other names they go by (such as a first name or rank), their quarters, and rules. A rule puts them in a place from one time to another, on the days given or every day. A rule that passes midnight belongs to the day it starts on.
+"Where is Nova?", "Where's the captain?", "Who is on the bridge?" and "Where is everyone?" are answered from `memory/core/crew/schedule.json`, without the model. Each crew member has a name, other names they go by (such as a first name or rank), their quarters, and rules. A rule puts them in a place from one time to another, on the days given or every day. A rule that passes midnight belongs to the day it starts on.
 
 Each person's own rules are checked first, in order, then the `common` rules everyone shares, such as sleep and meals. Set `"shared": false` on anyone who keeps to their own rules, such as the ship's cat. A name said in a question picks the person who goes by it; when several do, as "cats" might, they are all given, and the longest name said wins. Outside every rule, a place is picked from the person's `free` list, or the shared one. The pick is random but held for the hour, so asking twice gives the same answer. List a place more than once to make it likelier. `quarters` means the person's own quarters. The file is read on every request, so edits apply at once. See `memory-sample/core/crew/schedule.json` for an example.
 
 ### Self-destruct
 
 "Computer, initiate self-destruct sequence, command authorisation <code>" starts it. It always needs the authorisation code. Give the code in the same command ("..., command authorisation Picard four seven alpha"), or wait for "Authorisation required." and give it then. The music stops, the red alert klaxon sounds, and the computer warns once that the sequence has begun. The interface then locks to a countdown of `selfDestruct.minutes` (5 by default). Every other command is refused until "Computer, cancel self-destruct", which needs the code again. If the countdown runs out, the screen goes dead for 15 seconds and the computer returns to normal.
+
+### Shields
+
+"Raise shields", "shields up", "lower shields" and "shields down" work at any time, without the model. The top bar shows "Shields up" while they are raised.
 
 ### Authorisation
 
@@ -158,9 +164,71 @@ The code is checked against `auth.codeHashes` in `config.local.json`, a list of 
 node -e "console.log(require('crypto').createHash('sha256').update(process.argv[1]).digest('hex'))" picardalpha1
 ```
 
-Numbers can be said or recognised in any mix of words and digits, such as "3 hundred and 86". Speech recognition may drop or mishear words it doesn't know, such as surnames, so the code is also tried without its first word. Add that shorter form as a second entry in the list to accept it.
+Numbers can be said or recognised in any mix of words and digits, such as "2 hundred and 47". Speech recognition may drop or mishear words it doesn't know, such as surnames, so the code is also tried without its first word. Add that shorter form as a second entry in the list to accept it.
 
 This is for fun, not security. Anyone with access to the machine can read the files.
+
+## Simulations
+
+"What simulations are there?" lists the scenarios in `scenarios/`. "Begin simulation Ion Storm" starts one (the name can be run together, as speech recognition sometimes does), and "end simulation" stops it. While one runs, the top bar shows its title and hull integrity. The scenario's own commands are answered first, and anything it doesn't know goes on as normal. "Options" or "what should we do?" gives a hint for the current stage. Events in the scenario, such as arriving somewhere or taking damage, are spoken when the computer is free, and you can answer without the wake word.
+
+A scenario is a JSON file of stages. Each stage can have:
+
+- `enter`: actions run when the stage begins.
+- `commands`: what it understands. Each has `heard`, a list of patterns over the words said, and `do`, its actions. The words are lower case, with the wake word, punctuation, "the", "a" and "please" taken out. Commands are tried in order, the stage's then the scenario's own, and the first whose pattern matches and whose `when` test passes is used. What a pattern captures can be used as `{1}`, `{2}` and so on.
+- `every`: actions repeated every so many seconds, while a test passes.
+- `watch`: actions run once when a test starts to pass, such as the hull failing.
+- `hints`: what "options" says.
+
+Speech recognition often misspells made-up names, such as "kalon" or "klon" for Kaelon. A scenario's `aliases` give the other spellings of each name as patterns over whole words. These are put right before commands are matched, so the patterns only need the real name.
+
+A scenario's fixed lines are voiced when the server starts and kept in `cache/voice`, so they play without waiting for Piper. Lines that include values are kept the first time they are said.
+
+The scenario's `values` hold its state, such as `hull` and `shields`, and text can include them in braces: "Hull integrity at {hull} percent." Tests compare values with `is`, `below` and `above`.
+
+The actions are:
+
+- **`say`:** speak.
+- **`message`:** an incoming transmission, `from` someone, in a `voice` set up in `piper.voices`.
+- **`sound`:** play one of the sounds in `src/sounds.ts`.
+- **`play`:** play an audio clip by its file name, from `scenarios/`. Clips are kept out of git, as they're usually the show's own audio, so anyone running the scenario needs to add them.
+- **`set` and `add`:** change values.
+- **`stage`:** move to another stage. Anything still due from the stage before is dropped.
+- **`after`:** do something in so many seconds.
+- **`if`:** do `then` or `else` depending on a test.
+- **`alert`:** set the alert condition.
+- **`screen`:** change what is ahead of the ship, as the main viewer shows it. It also resets the magnification.
+- **`viewer`:** `true` or `false`, to turn the main viewer on or off for the crew.
+- **`travel`:** set off at warp, `to` a place so many `lightYears` away, at the `warp` asked for. It refuses more than `simulation.maxWarp`, runs `depart` once under way, and `arrive` on arrival. Journeys are spoken in ship time and take `simulation.secondsPerDay` seconds for each day. The viewer shows warp on departure, and stars on arrival, before `arrive` runs.
+- **`end`:** `won` or `lost`. Losing destroys the ship.
+
+`scenarios/ion-storm.json` is a short example.
+
+### Main viewer
+
+Every simulation has a main viewer above the log. "On screen" turns it on and "off screen" turns it off. "Magnify" doubles the magnification, "magnify factor four" sets it, "zoom out" halves it and "normal view" resets it, up to `simulation.maxMagnify`. Magnifying brings the subject to the middle of the view. A scenario can have its own commands for these, and those come first.
+
+The view is drawn in code from layers, named in the scene with `+` between them and drawn in that order. The scenario sets the starting scene with `screen` at the top level, `stars` if it does not, and changes it with the `screen` action:
+
+| Layer | Shows |
+| --- | --- |
+| `stars` | Stars drifting past |
+| `warp` | Stars streaking past at warp |
+| `starbase` | A space station |
+| `planet`, `borg-planet` | A distant planet, or one the Borg have assimilated |
+| `orbit`, `borg-orbit` | The same seen from orbit |
+| `anomaly` | An energy distortion |
+| `wormhole` | An open wormhole |
+| `conduit` | Inside a wormhole or conduit |
+| `storm` | An ion storm |
+| `borg-ship` | A Borg ship, closing in over twenty seconds |
+| `beacon` | A flashing warning beacon |
+
+For example, `"stars+borg-orbit+borg-ship"`. When hull integrity falls, the viewer shakes, with a blue shimmer if the shields took the hit or a burst of fire if they didn't.
+
+### Other voices
+
+Characters in a simulation can have their own Piper voice. Add each to `piper.voices` in `config.local.json` by name, such as `"voices": { "admiral": "models/my-voice.onnx" }`, with its `.onnx.json` file next to it. Transmissions are played through a comms channel filter rather than the computer's. Extra voices in `models/` are kept out of git. A voice that isn't set up falls back to the computer's.
 
 ## Sounds
 

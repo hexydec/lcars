@@ -1,10 +1,11 @@
-import { ask, listen, memoryFile, memoryTree, type Mode, type PushEvent, type Turn } from "./api.ts";
-import { context, setMuted } from "./audio.ts";
+import { ask, cancelRequest, listen, memoryFile, memoryTree, type Mode, type PushEvent, type Turn } from "./api.ts";
+import { context, load, play, setMuted, silence } from "./audio.ts";
 import { hasCode, Listener, maskCode, prepare, supported, wake } from "./listener.ts";
 import { duck, setErrorHandler, update as updatePlayer } from "./player.ts";
-import { chirp, loop, preload, repeat } from "./sounds.ts";
-import { addEntry, appendAction, appendText, clearLog, dom, renderTree, setCondition, setCountdown, setLevel, setState, showDestruct, showDetonation, showDoc, showPanel, type Entry, type State } from "./ui.ts";
-import { decode, phrase, speak } from "./voice.ts";
+import { chirp, isSound, loop, preload, repeat } from "./sounds.ts";
+import { addEntry, appendAction, appendText, clearLog, dom, renderTree, setCondition, setCountdown, setLevel, setShields, setSimulation, setState, showDestruct, showDetonation, showDoc, showPanel, type Entry, type State } from "./ui.ts";
+import { hit, showScreen } from "./viewscreen.ts";
+import { decode, phrase, speak, transmit } from "./voice.ts";
 
 const history: Turn[] = [];
 const awaitTimeout = 8000;
@@ -15,8 +16,14 @@ const followUpTimeout = 8000;
 
 // replies that refuse or reject an entry, which sound the entry error beep first
 const refusal = /^(?:Unable to comply|Authorisation (?:code rejected|failed)|No music matches|No music is queued|Unable to locate|No place called|There is no)/;
+
+// words that cancel whatever the computer is doing
+const cancels = /^\W*(?:cancel(?: that| command| request)?|never ?mind|belay that(?: order)?|disregard(?: that)?|forget (?:it|that)|scratch that|abort)\W*$/i;
 let state: State = "offline";
 let mode: Mode = "command";
+
+// the command being carried out, so it can be cancelled
+let current: AbortController | null = null;
 let awaitTimer = 0;
 let muted = false;
 
@@ -30,6 +37,17 @@ let connectedOnce = false;
 // the self-destruct countdown while it runs
 let countdown = 0;
 
+// the ship's shields, and a running simulation's, which are shown in their place while it runs
+let shieldsRaised = false;
+let simulationShields: boolean | null = null;
+
+// a running simulation's hull integrity, to show a hit on the viewer when it falls
+let hull: number | null = null;
+
+// speech pushed by the computer core, such as a simulation's events, played in turn when the computer is free
+let narration = Promise.resolve();
+let waiting: (() => void)[] = [];
+
 const listener = supported ? new Listener(heard, hearing, listenerFailed, setLevel) : null;
 
 // music is turned down whenever the computer is busy with a command
@@ -37,6 +55,39 @@ function changeState(next: State): void {
 	state = next;
 	setState(next);
 	duck(next === "awaiting" || next === "thinking" || next === "speaking");
+	if (isFree()) {
+		waiting.forEach(resolve => resolve());
+		waiting = [];
+	}
+}
+
+// resolve once the computer is not busy with a command
+function whenFree(): Promise<void> {
+	return isFree() ? Promise.resolve() : new Promise(resolve => waiting.push(resolve));
+}
+
+// play pushed speech once the computer is free, after its sound, then take a reply without the wake word
+function narrate(text: string, wav: string, sound: string | null, voice: string | null, clip: string | null): void {
+	narration = narration.then(async () => {
+		await whenFree();
+		changeState("speaking");
+		listener?.pause();
+		if (text) {
+			addEntry("computer", text);
+		}
+		if (sound && isSound(sound)) {
+			await chirp(sound);
+		}
+		if (clip) {
+			await play(await load(`/api/simulation/clip?name=${encodeURIComponent(clip)}`));
+		}
+		if (wav) {
+			const buffer = await decode(wav);
+			await (voice ? transmit(buffer) : speak(buffer));
+		}
+		listener?.resume();
+		awaitFollowUp();
+	});
 }
 
 function isFree(): boolean {
@@ -91,7 +142,12 @@ function awaitCode(): void {
 	secret = true;
 	dom.input.type = "password";
 	clearTimeout(awaitTimer);
-	awaitTimer = window.setTimeout(endTransmission, codeTimeout);
+	awaitTimer = window.setTimeout(cancel, codeTimeout);
+}
+
+// whether a command cancels, rather than going to the computer core; an awaited code's cancel goes to the core, which says so
+function cancelling(command: string): boolean {
+	return !secret && mode === "command" && cancels.test(command);
 }
 
 // handle a phrase from speech recognition: while recording a log every phrase is taken down, otherwise only those after the wake word,
@@ -101,6 +157,8 @@ function heard(transcript: string): void {
 	const command = state === "awaiting" ? wake(transcript) ?? transcript.trim() : wake(transcript);
 	if (state === "recording") {
 		execute(transcript.trim());
+	} else if (listening && command && cancelling(command)) {
+		cancel();
 	} else if (listening && command) {
 		clearTimeout(awaitTimer);
 		execute(command);
@@ -118,6 +176,8 @@ async function execute(command: string): Promise<void> {
 	const said = addEntry(dictating && !code ? "log" : "user", prompted ? "Authorisation code: ••••••••" : maskCode(command));
 	let entry: Entry | null = null;
 	const reply = () => entry ??= addEntry("computer", "");
+	const controller = new AbortController();
+	current = controller;
 	changeState("thinking");
 	listener?.pause();
 	let speaking = false;
@@ -127,15 +187,25 @@ async function execute(command: string): Promise<void> {
 	let executed = false;
 	let denied = false;
 	let modelled = false;
+	let failure: Error | null = null;
+
+	// play sounds and speech in turn, skipping the rest once the command is cancelled
+	const then = (next: () => Promise<void>) => {
+		playing = playing.then(async () => {
+			if (!controller.signal.aborted) {
+				await next();
+			}
+		});
+	};
 	try {
-		for await (const event of ask(command, history, !muted)) {
+		for await (const event of ask(command, history, !muted, controller.signal)) {
 
 			// show sentences and memory actions as they arrive
 			if (event.type === "sentence") {
 				appendText(reply(), event.text);
 				if (!denied && !dictating && refusal.test(event.text)) {
 					denied = true;
-					playing = playing.then(() => chirp("denied"));
+					then(() => chirp("denied"));
 				}
 			} else if (event.type === "action") {
 				appendAction(dictating ? said : reply(), event.text);
@@ -144,23 +214,23 @@ async function execute(command: string): Promise<void> {
 				// the self-destruct klaxon sounds in place of the beep, before the warning
 				if (event.text === "self_destruct") {
 					executed = true;
-					playing = playing.then(() => repeat("redAlert", 3));
+					then(() => repeat("redAlert", 3));
 				}
 
 				// a command that changed something: beep once before the confirmation is spoken
 				if (!executed && !dictating && (event.direct || /^(write|append|edit)_memory/.test(event.text))) {
 					executed = true;
-					playing = playing.then(() => chirp("executed"));
+					then(() => chirp("executed"));
 				}
 			} else if (event.type === "secret") {
 				codeNext = true;
 			} else if (event.type === "model") {
 				modelled = true;
-				playing = playing.then(async () => speak(await phrase("processing")));
+				then(async () => speak(await phrase("processing")));
 
 			// play each sentence's audio in turn
 			} else if (event.type === "audio") {
-				playing = playing.then(async () => {
+				then(async () => {
 					const buffer = await decode(event.wav);
 					if (!speaking) {
 						speaking = true;
@@ -185,7 +255,14 @@ async function execute(command: string): Promise<void> {
 		}
 		await playing;
 	} catch (error) {
-		addEntry("error", (error as Error).message);
+		failure = error as Error;
+	}
+	current = null;
+	if (controller.signal.aborted) {
+		addEntry("computer", "Command cancelled.");
+		await chirp("transmissionEnd");
+	} else if (failure) {
+		addEntry("error", failure.message);
 		await chirp("warning");
 		await speak(await phrase("warning"));
 	}
@@ -193,10 +270,24 @@ async function execute(command: string): Promise<void> {
 		refreshMemory();
 	}
 	listener?.resume();
-	if (codeNext) {
+	if (controller.signal.aborted) {
+		rest();
+	} else if (codeNext) {
 		awaitCode();
 	} else {
 		awaitFollowUp();
+	}
+}
+
+// stop the command being carried out and anything being said, or close a listening window,
+// and drop any request waiting for authorisation
+function cancel(): void {
+	current?.abort();
+	silence();
+	clearTimeout(awaitTimer);
+	cancelRequest();
+	if (isFree()) {
+		endTransmission();
 	}
 }
 
@@ -224,6 +315,21 @@ function pushed(event: PushEvent): void {
 		updatePlayer(event.player);
 	} else if (event.type === "destruct") {
 		destruct(event.remaining, event.detonated);
+	} else if (event.type === "shields") {
+		shieldsRaised = event.raised;
+		setShields(simulationShields ?? shieldsRaised);
+	} else if (event.type === "simulation") {
+		simulationShields = event.title === null ? null : event.values.shields === true;
+		const integrity = event.title !== null && typeof event.values.hull === "number" ? event.values.hull : null;
+		if (integrity !== null && hull !== null && integrity < hull) {
+			hit(simulationShields === true);
+		}
+		hull = integrity;
+		setSimulation(event.title, integrity);
+		setShields(simulationShields ?? shieldsRaised);
+		showScreen(event.screen);
+	} else if (event.type === "speech") {
+		narrate(event.text, event.wav, event.sound, event.voice, event.clip);
 	} else if (event.type === "mode") {
 		mode = event.mode;
 		if (isFree()) {
@@ -253,7 +359,7 @@ function destruct(remaining: number | null, detonated: boolean): void {
 	}
 	showDestruct(remaining !== null);
 	if (detonated) {
-		showDetonation();
+		narration = narration.then(() => showDetonation());
 	}
 }
 
@@ -305,11 +411,24 @@ dom.form.addEventListener("submit", async event => {
 		await context.resume();
 		clearTimeout(awaitTimer);
 		dom.input.value = "";
-		execute(secret || mode === "dictation" ? text : wake(text) || text);
+		const command = secret || mode === "dictation" ? text : wake(text) || text;
+		if (cancelling(command)) {
+			cancel();
+		} else {
+			execute(command);
+		}
 	}
 });
 
-// sidebar controls
+// sidebar controls, with Escape to cancel too
+dom.buttons.cancel.addEventListener("click", cancel);
+
+document.addEventListener("keydown", event => {
+	if (event.key === "Escape") {
+		cancel();
+	}
+});
+
 dom.buttons.mute.addEventListener("click", () => {
 	muted = !muted;
 	setMuted(muted);

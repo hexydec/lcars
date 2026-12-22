@@ -16,7 +16,8 @@
 		"bin": "piper/piper.exe",
 		"model": "models/en_US-fedcomp-medium.onnx",
 		"args": [],
-		"pronounce": {}
+		"pronounce": {},
+		"voices": {}
 	},
 	"search": {
 		"url": "http://127.0.0.1:11434",
@@ -62,6 +63,13 @@
 	"music": {
 		"root": "",
 		"queue": 200
+	},
+	"simulation": {
+		"folder": "scenarios",
+		"maxWarp": 9.2,
+		"cruisingWarp": 6,
+		"secondsPerDay": 5,
+		"maxMagnify": 16
 	},
 	"selfDestruct": {
 		"minutes": 5,

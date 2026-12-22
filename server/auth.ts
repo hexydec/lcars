@@ -26,8 +26,8 @@ function room(value: number): number {
 const misheardEight = new Set(["a", "ate"]);
 
 // turn runs of spoken numbers into digits, in words, digits or a mix of both:
-// "three eight six", "three eighty six", "three hundred and eighty six" and "3 hundred and 86" all give 386,
-// as do the mishearings "three a six" and "three hundred and eight six", where the "-ty" was lost
+// "four eight two", "four eighty two", "four hundred and eighty two" and "4 hundred and 82" all give 482,
+// as do the mishearings "four a two" and "four hundred and eight two", where the "-ty" was lost
 function digits(words: string[]): string[] {
 	const output: string[] = [];
 	let current: number | null = null;

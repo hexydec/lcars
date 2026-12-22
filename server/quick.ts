@@ -1,7 +1,7 @@
 import { locked } from "./auth.ts";
 import config from "./config.ts";
 import { isCrew, locate } from "./crew.ts";
-import { setCondition, type Condition } from "./events.ts";
+import { setCondition, setShields, type Condition } from "./events.ts";
 import { findPlace, forecast, home } from "./info.ts";
 import { withhold, type Event } from "./llm.ts";
 import { controlMusic, musicPlayer, playMusic } from "./music.ts";
@@ -38,7 +38,7 @@ const weatherPattern = /^(.*?)(?: in ((?:(?!today\b|tomorrow\b|now\b)\S+ ?)+?))?
 const playPattern = /^(play|shuffle|put on)\s+(?:me\s+)?(.+?)(\s+(?:on shuffle|shuffled|at random|in random order|randomly))?$/i;
 
 // the words of a command alone: no wake word, politeness or punctuation
-function bare(text: string): string {
+export function bare(text: string): string {
 	return text.toLowerCase()
 		.replace(/^\W*(?:hey\s+)?computer\b/, "")
 		.replace(/['’]/g, "")
@@ -95,13 +95,23 @@ function statusCommand(words: string): Command | null {
 	return null;
 }
 
-// where crew members are: "where is Remy", "who is on the bridge", "where is everyone";
+// where crew members are: "where is the captain", "who is on the bridge", "where is everyone";
 // "who is" asks after a place, as "who is the captain" asks who they are, which the model answers
 function crewCommand(words: string): Command | null {
 	const [, asked = "", query = ""] = /^(where|who)(?: is| are|s) (.+)$/.exec(words) ?? [];
 	const found = query && (asked === "where" || !isCrew(query)) ? locate(query) : null;
 	if (found) {
 		return { tool: "locate_crew", run: () => found };
+	}
+	return null;
+}
+
+// shields: "raise shields", "shields up", "lower the shields", "drop shields"
+function shieldsCommand(words: string): Command | null {
+	const raise = /^(?:raise|activate|energise|energize|engage) shields$|^shields (?:up|on)$/.test(words);
+	const lower = /^(?:lower|drop|deactivate|disengage) shields$|^shields (?:down|off)$/.test(words);
+	if (raise || lower) {
+		return { tool: "shields", run: () => setShields(raise) };
 	}
 	return null;
 }
@@ -126,7 +136,7 @@ function playCommand(question: string): Command | null {
 export function quickCommand(question: string): (() => AsyncGenerator<Event>) | null {
 	const words = bare(question);
 	const short = words.split(" ").length <= maxWords && !questions.test(words);
-	const command = weatherCommand(words) ?? crewCommand(words) ?? playCommand(question) ?? (short ? alertCommand(words) ?? statusCommand(words) ?? musicCommand(words) : null);
+	const command = weatherCommand(words) ?? crewCommand(words) ?? playCommand(question) ?? (short ? alertCommand(words) ?? shieldsCommand(words) ?? statusCommand(words) ?? musicCommand(words) : null);
 	if (command) {
 		const run = async function* (): AsyncGenerator<Event> {
 			yield { type: "log", question };

@@ -33,7 +33,13 @@ export type PushEvent =
 	| { type: "mode"; mode: Mode }
 	| { type: "alert"; kind: "timer" | "reminder"; text: string; wav: string | null }
 	| { type: "music"; player: Player }
-	| { type: "destruct"; remaining: number | null; detonated: boolean };
+	| { type: "destruct"; remaining: number | null; detonated: boolean }
+	| { type: "shields"; raised: boolean }
+	| { type: "simulation"; title: string | null; values: Record<string, number | boolean | string>; screen: Screen | null }
+	| { type: "speech"; text: string; wav: string; sound: string | null; voice: string | null; clip: string | null };
+
+// what the main viewer shows in a simulation: its scene's layers, such as "stars+planet", and magnification
+export type Screen = { scene: string; magnify: number };
 
 export type MemoryNode = {
 	name: string;
@@ -52,9 +58,10 @@ export async function request(url: string, init?: RequestInit): Promise<Response
 }
 
 // ask a question, yielding each event of the streamed answer as it arrives
-export async function* ask(question: string, history: Turn[], speak: boolean): AsyncGenerator<AnswerEvent> {
+export async function* ask(question: string, history: Turn[], speak: boolean, signal: AbortSignal): AsyncGenerator<AnswerEvent> {
 	const response = await request("/api/ask", {
 		method: "POST",
+		signal,
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({ question, history, speak })
 	});
@@ -67,6 +74,11 @@ export async function* ask(question: string, history: Turn[], speak: boolean): A
 			yield JSON.parse(line);
 		}
 	}
+}
+
+// tell the computer core the user cancelled, dropping any request waiting for authorisation
+export async function cancelRequest(): Promise<void> {
+	await request("/api/cancel", { method: "POST" });
 }
 
 export async function memoryTree(): Promise<MemoryNode[]> {

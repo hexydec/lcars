@@ -27,7 +27,7 @@ if (existsSync(localFile)) {
 // the accepted code hashes and the pronunciations are empty in the base file, so their types are given here
 type Config = Omit<typeof base, "auth" | "piper"> & {
 	auth: Omit<typeof base.auth, "codeHashes"> & { codeHashes: string[] };
-	piper: Omit<typeof base.piper, "pronounce"> & { pronounce: Record<string, string> };
+	piper: Omit<typeof base.piper, "pronounce" | "voices"> & { pronounce: Record<string, string>; voices: Record<string, string> };
 };
 
 export default base as Config;

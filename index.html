@@ -14,6 +14,8 @@
 				<div class="lcars__bar">
 					<span class="lcars__bar-block lcars__bar-block--wide"></span>
 					<span class="lcars__bar-block lcars__bar-block--lilac lcars__condition"></span>
+					<span class="lcars__bar-block lcars__indicator lcars__shields" hidden>Shields up</span>
+					<span class="lcars__bar-block lcars__indicator lcars__simulation" hidden></span>
 					<span class="lcars__meter" title="Microphone level"><span class="lcars__meter-level"></span></span>
 					<span class="lcars__status" data-state="offline">Offline</span>
 					<span class="lcars__bar-block lcars__bar-block--blue"></span>
@@ -23,6 +25,7 @@
 			<nav class="lcars__sidebar">
 				<button class="lcars__button lcars__button--listen" type="button" data-action="listen">Start</button>
 				<button class="lcars__button lcars__button--peach" type="button" data-action="mute">Mute</button>
+				<button class="lcars__button lcars__button--red" type="button" data-action="cancel">Cancel</button>
 				<button class="lcars__button lcars__button--blue" type="button" data-action="log" aria-pressed="true">Log</button>
 				<button class="lcars__button lcars__button--lilac" type="button" data-action="memory" aria-pressed="false">Memory</button>
 				<button class="lcars__button lcars__button--peach" type="button" data-action="music" aria-pressed="false">Audio</button>
@@ -31,6 +34,11 @@
 			</nav>
 
 			<main class="lcars__main">
+				<section class="lcars__viewer" hidden>
+					<canvas class="lcars__screen"></canvas>
+					<span class="lcars__viewer-label">Main viewer</span>
+					<span class="lcars__viewer-zoom"></span>
+				</section>
 				<section class="lcars__panel lcars__panel--log">
 					<ol class="lcars__log"></ol>
 				</section>

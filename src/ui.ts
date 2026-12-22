@@ -31,6 +31,11 @@ function element<T extends HTMLElement>(selector: string): T {
 export const dom = {
 	status: element(".lcars__status"),
 	condition: element(".lcars__condition"),
+	shields: element(".lcars__shields"),
+	simulation: element(".lcars__simulation"),
+	viewer: element(".lcars__viewer"),
+	screen: element<HTMLCanvasElement>(".lcars__screen"),
+	viewerZoom: element(".lcars__viewer-zoom"),
 	meter: element(".lcars__meter-level"),
 	counter: element(".lcars__counter"),
 	log: element<HTMLOListElement>(".lcars__log"),
@@ -47,6 +52,7 @@ export const dom = {
 	buttons: {
 		listen: element<HTMLButtonElement>("[data-action=listen]"),
 		mute: element<HTMLButtonElement>("[data-action=mute]"),
+		cancel: element<HTMLButtonElement>("[data-action=cancel]"),
 		log: element<HTMLButtonElement>("[data-action=log]"),
 		memory: element<HTMLButtonElement>("[data-action=memory]"),
 		music: element<HTMLButtonElement>("[data-action=music]"),
@@ -68,6 +74,16 @@ export function setLevel(level: number): void {
 export function setCondition(condition: Condition): void {
 	document.body.dataset.condition = condition;
 	dom.condition.textContent = conditions[condition];
+}
+
+export function setShields(raised: boolean): void {
+	dom.shields.hidden = !raised;
+}
+
+// show the running simulation's title and hull integrity, or hide it when none is running
+export function setSimulation(title: string | null, hull: number | null): void {
+	dom.simulation.hidden = title === null;
+	dom.simulation.textContent = title === null ? "" : `Simulation: ${title}${hull === null ? "" : ` · Hull ${Math.max(0, Math.round(hull))}%`}`;
 }
 
 // add a line to the conversation log

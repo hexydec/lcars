@@ -24,6 +24,11 @@ const files = {
 
 export type Sound = keyof typeof files;
 
+// whether a name from the computer core is one of the sounds, as scenarios name them
+export function isSound(name: string): name is Sound {
+	return Object.hasOwn(files, name);
+}
+
 const buffers = new Map<string, Promise<AudioBuffer>>();
 
 function buffer(file: string): Promise<AudioBuffer> {

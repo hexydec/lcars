@@ -60,3 +60,6 @@ export function forSpeech(text: string): string {
 		.replace(/\s*&\s*/g, " and ");
 	return respellings.reduce((spoken, [word, spelling]) => spoken.replace(word, spelling), written);
 }
+
+// where a reply breaks into sentences, each voiced in turn: ending punctuation followed by a space, or a line break
+export const sentenceBreak = /(?<=[.!?]["')\]]?)\s+|\n+/;
