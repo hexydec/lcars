@@ -5,7 +5,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"dev": "concurrently -k -n server,web -c yellow,magenta \"node --watch server/index.ts\" \"vite\"",
+		"dev": "concurrently -k -n server,web -c yellow,magenta \"node --watch-path=server --watch-path=config.json --watch-path=config.local.json server/index.ts\" \"vite\"",
 		"build": "tsc && vite build",
 		"start": "node server/index.ts",
 		"sounds": "node scripts/sounds.ts",

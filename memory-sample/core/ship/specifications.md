@@ -5,14 +5,17 @@
 - Built: stardate 2365.112
 
 ## Rooms
+- Bridge
 - Quarters: 5
 - Dining hall
 - Ten Forward
 - Galley
 - Engineering
+- Astrometrics
+- The cat's quarters
 
 ## Deck layout
-- Deck 1: Engineering and the galley.
+- Deck 1: The bridge, engineering, the galley and the cat's quarters.
 - Deck 2: Ten Forward and the dining hall.
 - Deck 3: The captain's quarters and the first officer's quarters.
-- Deck 4: The other quarters.
+- Deck 4: Astrometrics and the other quarters.

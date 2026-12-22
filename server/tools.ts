@@ -1,4 +1,5 @@
 import { calculate } from "./calculate.ts";
+import { locate } from "./crew.ts";
 import config from "./config.ts";
 import { setCondition, setMode, type Condition } from "./events.ts";
 import { getCalendar, getDaylight, getHeadlines, getSea, getWeather, wikipedia } from "./info.ts";
@@ -180,6 +181,15 @@ const tools: Record<string, Tool> = {
 		required: [],
 		direct: true,
 		run: () => statusReport()
+	},
+	locate_crew: {
+		description: "Find where crew members are now, from the crew schedule: one person by name or rank, everyone, or who is in a place such as engineering.",
+		parameters: {
+			query: { type: "string", description: "A crew member's name or rank, a place on the ship, or empty for everyone" }
+		},
+		required: [],
+		direct: true,
+		run: ({ query = "" }) => Promise.resolve(locate(query) ?? `No crew member or place called ${query} is on the crew schedule.`)
 	},
 	start_personal_log: {
 		description: "Begin recording a personal log. Everything the user says next is recorded word for word until they say end log.",

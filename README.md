@@ -131,6 +131,12 @@ Set `music.root` in `config.local.json` to your music folder. The server lists e
 
 The **Audio** panel shows what's playing. It has a position bar, transport buttons, volume, a search box (**Play** or **Shuffle**) and the queue. Click a track to jump to it. Music plays in the browser, streamed from `/api/music/file`. It is turned down while the computer waits for a command or speaks. Every open browser follows the same player.
 
+### Crew locations
+
+"Where is Remy?", "Where's the captain?", "Who is on the bridge?" and "Where is everyone?" are answered from `memory/core/crew/schedule.json`, without the model. Each crew member has a name, other names they go by (such as a first name or rank), their quarters, and rules. A rule puts them in a place from one time to another, on the days given or every day. A rule that passes midnight belongs to the day it starts on.
+
+Each person's own rules are checked first, in order, then the `common` rules everyone shares, such as sleep and meals. Set `"shared": false` on anyone who keeps to their own rules, such as the ship's cat. A name said in a question picks the person who goes by it; when several do, as "cats" might, they are all given, and the longest name said wins. Outside every rule, a place is picked from the person's `free` list, or the shared one. The pick is random but held for the hour, so asking twice gives the same answer. List a place more than once to make it likelier. `quarters` means the person's own quarters. The file is read on every request, so edits apply at once. See `memory-sample/core/crew/schedule.json` for an example.
+
 ### Self-destruct
 
 "Computer, initiate self-destruct sequence, command authorisation <code>" starts it. It always needs the authorisation code. Give the code in the same command ("..., command authorisation Picard four seven alpha"), or wait for "Authorisation required." and give it then. The music stops, the red alert klaxon sounds, and the computer warns once that the sequence has begun. The interface then locks to a countdown of `selfDestruct.minutes` (5 by default). Every other command is refused until "Computer, cancel self-destruct", which needs the code again. If the countdown runs out, the screen goes dead for 15 seconds and the computer returns to normal.

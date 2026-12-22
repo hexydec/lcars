@@ -1,5 +1,6 @@
 import { locked } from "./auth.ts";
 import config from "./config.ts";
+import { isCrew, locate } from "./crew.ts";
 import { setCondition, type Condition } from "./events.ts";
 import { findPlace, forecast, home } from "./info.ts";
 import { withhold, type Event } from "./llm.ts";
@@ -94,6 +95,17 @@ function statusCommand(words: string): Command | null {
 	return null;
 }
 
+// where crew members are: "where is Remy", "who is on the bridge", "where is everyone";
+// "who is" asks after a place, as "who is the captain" asks who they are, which the model answers
+function crewCommand(words: string): Command | null {
+	const [, asked = "", query = ""] = /^(where|who)(?: is| are|s) (.+)$/.exec(words) ?? [];
+	const found = query && (asked === "where" || !isCrew(query)) ? locate(query) : null;
+	if (found) {
+		return { tool: "locate_crew", run: () => found };
+	}
+	return null;
+}
+
 // play music: "play the prodigy", "shuffle drum and bass", "play some music", "play destination unknown on shuffle"
 function playCommand(question: string): Command | null {
 	const text = question
@@ -114,7 +126,7 @@ function playCommand(question: string): Command | null {
 export function quickCommand(question: string): (() => AsyncGenerator<Event>) | null {
 	const words = bare(question);
 	const short = words.split(" ").length <= maxWords && !questions.test(words);
-	const command = weatherCommand(words) ?? playCommand(question) ?? (short ? alertCommand(words) ?? statusCommand(words) ?? musicCommand(words) : null);
+	const command = weatherCommand(words) ?? crewCommand(words) ?? playCommand(question) ?? (short ? alertCommand(words) ?? statusCommand(words) ?? musicCommand(words) : null);
 	if (command) {
 		const run = async function* (): AsyncGenerator<Event> {
 			yield { type: "log", question };
