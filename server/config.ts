@@ -24,7 +24,10 @@ if (existsSync(localFile)) {
 	merge(base, JSON.parse(readFileSync(localFile, "utf8")));
 }
 
-// the accepted code hashes are empty in the base file, so their type is given here
-type Config = Omit<typeof base, "auth"> & { auth: Omit<typeof base.auth, "codeHashes"> & { codeHashes: string[] } };
+// the accepted code hashes and the pronunciations are empty in the base file, so their types are given here
+type Config = Omit<typeof base, "auth" | "piper"> & {
+	auth: Omit<typeof base.auth, "codeHashes"> & { codeHashes: string[] };
+	piper: Omit<typeof base.piper, "pronounce"> & { pronounce: Record<string, string> };
+};
 
 export default base as Config;

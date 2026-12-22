@@ -149,20 +149,23 @@ export async function searchMemory(query: string): Promise<string> {
 }
 
 // memory recalled automatically for a request, leaving out the logs and the files already in the system prompt:
-// the closest lines, except that a short file is given whole, so the model sees all of a list rather than a few of its lines
+// the closest lines, except that a short file is given whole, so the model sees all of a list rather than a few of its lines;
+// the limit counts what is recalled, so several close lines from one short file do not crowd out the next file
 export async function recall(query: string): Promise<string[]> {
 	const hits = (await rank(query))
-		.filter(hit => hit.score >= config.search.recallScore && !promptFiles.includes(hit.file) && !hit.file.startsWith(logFolder))
-		.slice(0, config.search.recall);
+		.filter(hit => hit.score >= config.search.recallScore && !promptFiles.includes(hit.file) && !hit.file.startsWith(logFolder));
 	const recalled: string[] = [];
 	const whole = new Set<string>();
-	for (const hit of hits) {
-		const content = await readMemory(hit.file);
-		if (content.length <= config.search.wholeFile && !whole.has(hit.file)) {
-			whole.add(hit.file);
-			recalled.push(`${hit.file}:\n${content.trim()}`);
-		} else if (!whole.has(hit.file)) {
-			recalled.push(`${hit.file}: ${hit.text}`);
+	for (let i = 0; i < hits.length && recalled.length < config.search.recall; i++) {
+		const hit = hits[i];
+		if (!whole.has(hit.file)) {
+			const content = await readMemory(hit.file);
+			if (content.length <= config.search.wholeFile) {
+				whole.add(hit.file);
+				recalled.push(`${hit.file}:\n${content.trim()}`);
+			} else {
+				recalled.push(`${hit.file}: ${hit.text}`);
+			}
 		}
 	}
 	return recalled;

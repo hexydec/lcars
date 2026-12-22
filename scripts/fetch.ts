@@ -5,7 +5,6 @@ import { createWriteStream, existsSync } from "node:fs";
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import config from "../server/config.ts";
 
@@ -23,7 +22,7 @@ const voiceModel = path.join(project, config.piper.model);
 async function download(url: string, file: string): Promise<void> {
 	const response = await fetch(url, { headers });
 	if (response.ok && response.body) {
-		await pipeline(Readable.fromWeb(response.body), createWriteStream(file));
+		await pipeline(response.body, createWriteStream(file));
 	} else {
 		throw new Error(`${url} returned ${response.status}`);
 	}

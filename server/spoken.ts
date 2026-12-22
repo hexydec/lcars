@@ -1,3 +1,5 @@
+import config from "./config.ts";
+
 // units written after a number, and how to say them: singular and plural
 const units: [string, string, string][] = [
 	["TB", "terabyte", "terabytes"],
@@ -42,9 +44,12 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 const pattern = new RegExp(`(\\d[\\d,]*(?:\\.\\d+)?)\\s*(${units.map(([unit]) => escape(unit)).sort((a, b) => b.length - a.length).join("|")})(?![\\p{L}\\d])`, "gu");
 const names = new Map(units.map(([unit, one, many]) => [unit, { one, many }]));
 
-// rewrite text so the speech synthesiser says it as words: units spelled out, and colons outside times dropped
+// words the voice says wrongly, each matched whole and in any case, with a spelling it says rightly
+const respellings = Object.entries(config.piper.pronounce).map(([word, spelling]) => [new RegExp(`\\b${escape(word)}\\b`, "gi"), spelling] as const);
+
+// rewrite text so the speech synthesiser says it as words: units spelled out, colons outside times dropped, and words respelled
 export function forSpeech(text: string): string {
-	return text
+	const written = text
 		.replace(pattern, (match, number: string, unit: string) => {
 			const name = names.get(unit)!;
 			return `${number} ${number === "1" ? name.one : name.many}`;
@@ -53,4 +58,5 @@ export function forSpeech(text: string): string {
 		.replace(/°F\b/g, "degrees Fahrenheit")
 		.replace(/(?<!\d):|:(?!\d)/g, ",")
 		.replace(/\s*&\s*/g, " and ");
+	return respellings.reduce((spoken, [word, spelling]) => spoken.replace(word, spelling), written);
 }

@@ -15,7 +15,8 @@
 	"piper": {
 		"bin": "piper/piper.exe",
 		"model": "models/en_US-fedcomp-medium.onnx",
-		"args": []
+		"args": [],
+		"pronounce": {}
 	},
 	"search": {
 		"url": "http://127.0.0.1:11434",
