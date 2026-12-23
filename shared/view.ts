@@ -23,8 +23,9 @@ export type Layout = {
 // set, telling one leg from the next, the planet or station it is bound for, where the journey began, as said, how much of it was done
 // when the leg began and how much the leg covers, from 0 to 1, and how long the rest of the journey takes after the leg, in
 // milliseconds, where on the chart the leg runs from and to, where in space it starts and ends, its speed, and when the ship sets off,
-// begins to move, jumps to warp, unless it is at warp already, and arrives, in milliseconds from now; its systems, and what the main
-// viewer shows
+// begins to move, jumps to warp, unless it is at warp already, and arrives, in milliseconds from now; the course laid in at the helm,
+// waiting to be engaged: where it would set off from and go to, at what speed, and how long it would take, in milliseconds, unless it
+// cannot be done at that speed; its systems, and what the main viewer shows
 export type ShipView = {
 	system: string | null;
 	position: Position;
@@ -57,6 +58,7 @@ export type ShipView = {
 		jumps: number | null;
 		arrives: number;
 	} | null;
+	laidIn: { leaving: string; to: string; warp: number; impulse: number; takes: number | null } | null;
 	shields: boolean;
 	hull: number;
 	breaches: number[];

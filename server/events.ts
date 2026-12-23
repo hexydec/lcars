@@ -47,8 +47,14 @@ export function onConnect(handler: (send: Send) => void): void {
 }
 
 // open a server-sent event stream to a browser
+// how soon the browser connects again when the stream drops, as when the computer core restarts, in milliseconds
+const retry = 1000;
+
 export function subscribe(res: ServerResponse): void {
 	res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
+	res.write(`retry: ${retry}
+
+`);
 	clients.add(res);
 	res.on("close", () => clients.delete(res));
 	connectHandlers.forEach(handler => handler(event => write(res, event)));

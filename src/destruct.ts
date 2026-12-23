@@ -8,7 +8,7 @@ const time = element(".lcars__destruct-time");
 const detonation = element(".lcars__detonation");
 
 // the controls locked while the sequence runs: the panels, the log and messages, and the shields
-const locked = document.querySelectorAll<HTMLButtonElement>(".lcars__sidebar [data-action], [data-action=comms], [data-action=clear], [data-action=clear-messages], [data-action=shields]");
+const locked = document.querySelectorAll<HTMLButtonElement>(".lcars__sidebar [data-action], [data-action=clear], [data-action=clear-messages], [data-action=shields]");
 
 let countdown = 0;
 let active = false;

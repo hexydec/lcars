@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
 import { ship } from "../server/ship/model.ts";
+import { laidInCourse } from "../server/ship/navigation.ts";
 import { distance, edgeOf, findPlace, findSystem, spot, stationSpot, type Position } from "../server/starmap.ts";
 import { asking } from "../server/state.ts";
 import { route, run } from "./helpers.ts";
@@ -32,11 +33,21 @@ describe("navigation", () => {
 		const { reply } = await run("set a course for the Rigel system");
 		assert.match(reply, /^Course laid in for the Rigel system, [\d.]+ light years away\.$/);
 		assert.equal(ship.course, null);
+		const laidIn = laidInCourse()!;
+		assert.deepEqual({ ...laidIn, takes: null }, { leaving: "Earth Spacedock", to: "the Rigel system", warp: 6, impulse: 0, takes: null });
+		assert.ok(laidIn.takes! > 0);
+	});
+
+	it("shows a course laid in at impulse for another system as beyond impulse range", async () => {
+		await run("half impulse");
+		assert.equal(laidInCourse()!.takes, null);
+		await run("warp 6");
 	});
 
 	it("engages at cruising warp when no speed is given, turning and gathering speed before jumping to warp", async () => {
 		const { reply } = await run("engage");
 		assert.match(reply, /^Releasing docking clamps\. Engaging at warp 6\./);
+		assert.equal(laidInCourse(), null);
 		assert.equal(ship.course?.warp, 6);
 		assert.ok(ship.course!.moves > ship.course!.departs);
 		assert.equal(ship.course!.jumps, ship.course!.moves + 1400);
@@ -57,19 +68,21 @@ describe("navigation", () => {
 		assert.equal((await run("where are we")).reply, "We are at the edge of the Rigel system.");
 	});
 
-	it("takes the planet by its place in the list, turning from the edge it came in at towards it", async () => {
+	it("takes the planet by its place in the list, turning from the edge it came in at towards it, on a warp hop", async () => {
 		const rigel = findSystem("Rigel")!;
 		const edge = ship.local!;
 		assert.equal(route("the second planet"), "helm");
 		const { reply } = await run("the second planet");
-		assert.equal(reply, "Moving to Rigel IV at full impulse.");
+		assert.equal(reply, "Moving to Rigel IV at warp 1.");
 		assert.ok(ship.course!.moves > ship.course!.departs);
 		assert.equal(asking(), null);
 		assert.equal(ship.course?.planet, "Rigel IV");
 		assert.equal(ship.heading, towards(edge, spot(rigel, "Rigel IV")));
 	});
 
-	it("enters orbit at the end of the impulse journey", () => {
+	it("drops out of the hop short of the planet, and enters orbit at full impulse", () => {
+		arrive();
+		assert.equal(ship.course?.warp, 0);
 		arrive();
 		assert.equal(ship.orbit, "Rigel IV");
 		assert.equal(ship.edge, false);
@@ -92,11 +105,12 @@ describe("navigation", () => {
 		assert.equal(ship.orbit, "Vulcan");
 	});
 
-	it("moves within a system at full impulse when no speed is given, heading from the planet it leaves", async () => {
+	it("hops at warp 1 within a system when no speed is given, heading from the planet it leaves", async () => {
 		const vulcan = findSystem("Vulcan")!;
 		await run("set course for T'Khut");
-		assert.equal((await run("engage")).reply, "Breaking orbit. Moving to T'Khut at full impulse.");
+		assert.equal((await run("engage")).reply, "Breaking orbit. Moving to T'Khut at warp 1.");
 		assert.equal(ship.heading, towards(spot(vulcan, "Vulcan"), spot(vulcan, "T'Khut")));
+		arrive();
 		arrive();
 		assert.equal(ship.orbit, "T'Khut");
 	});
@@ -106,7 +120,7 @@ describe("navigation", () => {
 		arrive();
 		await run("shields up");
 		assert.equal(route("Andoria"), "helm");
-		assert.equal((await run("Andoria")).reply, "Moving to Andoria at full impulse.");
+		assert.equal((await run("Andoria")).reply, "Moving to Andoria at warp 1.");
 		assert.equal(asking(), null);
 		await run("set course for the Rigel system, maximum warp, engage");
 		arrive();
@@ -129,12 +143,12 @@ describe("navigation", () => {
 		const bajor = findSystem("Bajor")!;
 		const from = ship.local!;
 		const to = spot(bajor, "Bajor IX");
-		await run("set course for Bajor IX and engage");
+		await run("set course for Bajor IX, full impulse, engage");
 		mock.timers.tick(ship.course!.moves - ship.course!.departs + (ship.course!.arrives - ship.course!.moves) / 2);
 		await run("all stop");
 		assert.equal(ship.system, "Bajor");
 		assert.ok(distance(ship.local!, { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }) < 1e-6);
-		await run("set course for Bajor IX and engage");
+		await run("set course for Bajor IX, full impulse, engage");
 		assert.equal(ship.heading, towards(ship.local!, to));
 		arrive();
 		assert.equal(ship.orbit, "Bajor IX");
@@ -159,11 +173,17 @@ describe("navigation", () => {
 		assert.equal(ship.orbit, "Bajor");
 	});
 
+	it("goes somewhere near at full impulse when no speed is given", async () => {
+		assert.equal((await run("dock at Deep Space 9")).reply, "Breaking orbit. Moving to Deep Space 9 at full impulse.");
+		arrive();
+		assert.equal(ship.docked, "Deep Space 9");
+	});
+
 	it("changes speed at impulse at once, going on from where it is", async () => {
 		const bajor = findSystem("Bajor")!;
 		const from = ship.local!;
 		const to = spot(bajor, "Bajor IX");
-		await run("set course for Bajor IX and engage");
+		await run("set course for Bajor IX, full impulse, engage");
 		mock.timers.tick(ship.course!.moves - ship.course!.departs + (ship.course!.arrives - ship.course!.moves) / 2);
 		assert.equal((await run("half impulse")).reply, "Moving to Bajor IX at half impulse.");
 		assert.equal(ship.course?.impulse, 0.5);

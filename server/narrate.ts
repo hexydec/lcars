@@ -1,5 +1,5 @@
 import { broadcast, connected } from "./events.ts";
-import { hasVoice, keep, voice } from "./speech.ts";
+import { hasVoice, keep, prepareLater, voice } from "./speech.ts";
 
 // speech pushed to the browser in order, as each takes a moment to voice
 let pushing = Promise.resolve();
@@ -14,6 +14,13 @@ export function push(text: string, sound: string | null = null, speaker: string 
 			const wav = text ? (await voice(text, named ?? "computer")).toString("base64") : "";
 			broadcast({ type: "speech", text, wav, sound, voice: named, clip, from });
 		}).catch((error: Error) => console.error(`Pushed speech failed: ${error.message}`));
+	}
+}
+
+// voice speech ahead of time that will be pushed later in the computer's voice, such as on arriving somewhere, while a browser listens
+export function prepare(text: string): void {
+	if (connected()) {
+		prepareLater(text);
 	}
 }
 

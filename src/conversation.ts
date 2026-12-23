@@ -4,6 +4,7 @@ import { element } from "./dom.ts";
 import { on, signal } from "./events.ts";
 import { Listener, prepare, supported } from "./listener.ts";
 import { addEntry, appendAction, appendText, clearLog, type Entry } from "./log.ts";
+import { quieten } from "./engine.ts";
 import { duck } from "./player.ts";
 import { chirp, isSound, repeat } from "./sounds.ts";
 import { decode, phrase, speak, transmit } from "./voice.ts";
@@ -71,12 +72,15 @@ let waiting: (() => void)[] = [];
 
 const listener = supported ? new Listener(heard, hearing, listenerFailed, setLevel) : null;
 
-// move to a state, turning music down whenever the computer is busy with a command, and letting pushed speech play once it is free
+// move to a state, turning music and the engines down whenever the computer is busy with a command, and letting pushed speech play
+// once it is free
 function changeState(next: State): void {
+	const busy = next === "awaiting" || next === "thinking" || next === "speaking";
 	state = next;
 	dom.status.dataset.state = next;
 	dom.status.textContent = labels[next];
-	duck(next === "awaiting" || next === "thinking" || next === "speaking");
+	duck(busy);
+	quieten(busy);
 	if (isFree()) {
 		waiting.forEach(resolve => resolve());
 		waiting = [];

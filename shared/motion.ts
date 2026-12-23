@@ -1,5 +1,5 @@
 // how the ship moves, the same on the computer core and the main viewer: how long it takes to turn, how it gathers speed and jumps to
-// warp, how it speeds up and slows down at impulse, and how it slows from warp as it drops out
+// warp, building up to warp speed, how it speeds up and slows down at impulse, and how it slows from warp as it drops out
 
 // a leg of a journey, timed in seconds on one clock: at a warp factor, or at impulse when that is 0, when it was set and the ship
 // begins to turn, when it begins to move, when it jumps to warp, if it does rather than being at warp already, and when it arrives
@@ -13,11 +13,17 @@ export const gatherFor = 1.4;
 // how far the ship goes gathering speed for warp, in a system's units after so many seconds squared
 const gathering = 0.2;
 
-// how long the ship takes at most to speed up to impulse and to slow from it, and to slow from warp as it drops out, in seconds, and
-// how quickly its speed falls away as it drops out, as a share of that
+// how long the ship takes at most to speed up to impulse and to slow from it, and to build up to warp speed as it jumps, and how long
+// it takes to shed most of its speed as it drops out of warp, a factor of e, in seconds
 const ramp = 1.5;
-const braking = 3;
-const falling = 0.1;
+const rising = 1.5;
+const shedding = 0.8;
+
+// how many times as fast as full impulse the ship goes at a warp factor: four times at warp 1, the speed of light, rising with the
+// warp factor to the power of ten thirds
+export function timesImpulse(warp: number): number {
+	return 4 * warp ** (10 / 3);
+}
 
 // an angle as the shortest turn, between minus and plus half a circle
 export function shortest(angle: number): number {
@@ -51,34 +57,45 @@ function cruise(q: number, seconds: number): number {
 	return q;
 }
 
-// how far along a leg at warp the ship is a share of the way through its time, and how fast it is going then, in shares of the leg
-// each second: steady at warp, then slowing steeply over its last few seconds to all but stop as it drops out, or there at once when
-// the leg takes no time
-function warping(q: number, seconds: number): { done: number; speed: number } {
-	const brake = Math.min(braking, seconds / 2);
-	const fall = brake * falling;
-	const steady = seconds - brake;
-	const speed = 1 / (steady + fall * (1 - Math.exp(-brake / fall)));
-	const slowed = q * seconds - steady;
-	if (seconds > 0 && slowed > 0) {
-		return { done: speed * steady + speed * fall * (1 - Math.exp(-slowed / fall)), speed: speed * Math.exp(-slowed / fall) };
-	} else if (seconds > 0) {
-		return { done: speed * q * seconds, speed };
-	}
-	return { done: q, speed: 0 };
-}
-
 // when the ship begins to cover the leg: as it jumps to warp, or as it begins to move at impulse or already at warp
 function starts(leg: Leg): number {
 	return leg.jumps ?? leg.moves;
 }
 
-// how far along its leg the ship is at a moment, from 0 to 1: at warp steadily, then slowing to drop out, and at impulse speeding up,
-// cruising and slowing down
+// how far along a leg at warp the ship is at a moment, from 0 to 1, and how fast it is going then, in shares of the leg each second:
+// when it jumps, building up from impulse to warp speed over its first second or so, so what is near rushes away, rather than being at
+// warp already; steady at warp; then shedding speed at a steady rate down to impulse as it drops out, which takes longer the faster it
+// was going, so what it is bound for comes into view and grows over its last few seconds; on a short leg it builds up and sheds speed
+// faster; or it is there at once when the leg takes no time
+function warping(leg: Leg, time: number): { done: number; speed: number } {
+	const seconds = leg.arrives - starts(leg);
+	const gone = through(time, starts(leg), leg.arrives) * seconds;
+	const ratio = timesImpulse(leg.warp);
+	const falls = Math.log(ratio);
+	const rise = leg.jumps === null ? 0 : Math.min(rising, seconds / 4);
+	const brake = Math.min(shedding * falls, seconds / 2);
+	const steady = seconds - rise - brake;
+	const kept = (1 - 1 / ratio) / falls;
+	const top = 1 / ((rise + brake) * kept + steady);
+	const slowed = gone - rise - steady;
+	if (seconds > 0 && gone < rise) {
+		const speed = Math.exp((gone - rise) * falls / rise);
+		return { done: top * rise / falls * (speed - 1 / ratio), speed: top * speed };
+	} else if (seconds > 0 && slowed > 0) {
+		const speed = Math.exp(-slowed * falls / brake);
+		return { done: top * (rise * kept + steady + brake / falls * (1 - speed)), speed: top * speed };
+	} else if (seconds > 0) {
+		return { done: top * (rise * kept + gone - rise), speed: top };
+	}
+	return { done: through(time, starts(leg), leg.arrives), speed: 0 };
+}
+
+// how far along its leg the ship is at a moment, from 0 to 1: at warp building up to warp speed, steadily, then slowing to drop out, and
+// at impulse speeding up, cruising and slowing down
 export function along(leg: Leg, time: number): number {
 	const seconds = leg.arrives - starts(leg);
 	const q = through(time, starts(leg), leg.arrives);
-	return leg.warp ? warping(q, seconds).done : cruise(q, seconds);
+	return leg.warp ? warping(leg, time).done : cruise(q, seconds);
 }
 
 // how much of a leg's way, its span in units, the ship goes gathering speed before it jumps to warp, as a share of it
@@ -98,7 +115,7 @@ export function way(leg: Leg, span: number, time: number): number {
 
 // how fast the ship covers a leg's way, its span in units, at warp at a moment, in units each second
 export function warpingOn(leg: Leg, span: number, time: number): number {
-	return (1 - gatheredOn(leg, span)) * span * warping(through(time, starts(leg), leg.arrives), leg.arrives - starts(leg)).speed;
+	return (1 - gatheredOn(leg, span)) * span * warping(leg, time).speed;
 }
 
 // whether the ship is at warp at a moment of a leg: on a leg at warp, once it has jumped, or from the start when it was at warp already

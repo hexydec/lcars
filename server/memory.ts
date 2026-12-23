@@ -43,7 +43,7 @@ export function isProtected(full: string): boolean {
 
 const classified = config.memory.classified.toLowerCase();
 
-// classified files need authorisation, and are left out of listings, search and the memory browser
+// classified files need authorisation, and are left out of listings and search
 export function isClassified(full: string): boolean {
 	const rel = relative(full).toLowerCase();
 	return rel === classified || rel.startsWith(classified + "/");

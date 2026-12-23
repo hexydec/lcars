@@ -1,7 +1,7 @@
 import type { Command } from "../command.ts";
 import config from "../config.ts";
 import { broadcast } from "../events.ts";
-import { push } from "../narrate.ts";
+import { prepare, push } from "../narrate.ts";
 import { distance, edgeOf, findPlace, findSystem, nearest, nearestStarbase, placeSpot, systemName, type Place, type Position, type System } from "../starmap.ts";
 import { ask, release } from "../state.ts";
 import { numberWords } from "../words.ts";
@@ -13,6 +13,10 @@ import { shipCommand, update } from "./view.ts";
 
 // how far short of a planet or station the ship drops out of warp, in the system's units, or half way on a shorter warp hop
 const approach = 1;
+
+// how near a place in the system has to be for the ship to go there at full impulse when no speed is given, rather than on a warp hop,
+// in the system's units
+const nearby = 0.5;
 
 // how long the computer waits to be told where to go on arriving at the edge of a system
 const chooseFor = 120000;
@@ -125,11 +129,16 @@ function doneBy(previous: Course | null): number {
 	return previous ? previous.done + previous.share * progress(previous) : 0;
 }
 
-// set the ship on its way from where it is, as the main viewer shows it: turning to face where it is going, then at impulse moving
-// within the system, or at warp gathering speed and jumping to warp, unless it is at warp already, to another system or on a hop
-// within this one; each leg takes as long as its distance at its speed; a new leg of the same journey, such as at a new speed or on
-// from where it dropped out of warp, keeps where the journey began and how much of it is done
-function setOff(destination: Destination, warp: number, impulse: number, carried: Course | null = null): void {
+// where a journey begins, as said: the station or planet the ship is at, the system it is in, or deep space
+function whereFrom(): string {
+	return ship.docked ?? ship.orbit ?? (ship.system ? systemName(findSystem(ship.system)!) : "deep space");
+}
+
+// the course from where the ship is, and its heading, as the main viewer shows it: turning to face where it is going, then at impulse moving within
+// the system, or at warp gathering speed and jumping to warp, unless it is at warp already, to another system or on a hop within this
+// one; each leg takes as long as its distance at its speed; a new leg of the same journey, such as at a new speed or on from where it
+// dropped out of warp, keeps where the journey began and how much of it is done
+function plot(destination: Destination, warp: number, impulse: number, carried: Course | null): { course: Course; heading: number } {
 	const now = whereNow();
 	const previous = carried ?? (ship.course && same(ship.course, destination) ? ship.course : null);
 	const within = now.system === destination.system ? now.local : null;
@@ -143,9 +152,9 @@ function setOff(destination: Destination, warp: number, impulse: number, carried
 	const departs = Date.now();
 	const moves = departs + turnFor(ship.heading, heading) * 1000;
 	const jumps = warp && !(ship.course && warped(ship.course)) ? moves + gatherFor * 1000 : null;
-	ship.course = {
+	const course: Course = {
 		...destination,
-		leaving: previous?.leaving ?? ship.docked ?? ship.orbit ?? (ship.system ? systemName(findSystem(ship.system)!) : "deep space"),
+		leaving: previous?.leaving ?? whereFrom(),
 		done,
 		share: left > 0 ? (1 - done) * Math.min(1, span / left) : 1 - done,
 		after: warp && (destination.planet || destination.station) ? distance(end, spotOf(destination)) / impulseSpeed(1) * 1000 : 0,
@@ -160,7 +169,15 @@ function setOff(destination: Destination, warp: number, impulse: number, carried
 		jumps,
 		arrives: (jumps ?? moves) + span / (warp ? warpSpeed(warp) : impulseSpeed(impulse)) * 1000
 	};
-	ship.heading = heading;
+	return { course, heading };
+}
+
+// set the ship on its way from where it is, with what will be said on arriving voiced ahead of time
+function setOff(destination: Destination, warp: number, impulse: number, carried: Course | null = null): void {
+	const now = whereNow();
+	const plotted = plot(destination, warp, impulse, carried);
+	ship.course = plotted.course;
+	ship.heading = plotted.heading;
 	ship.position = ship.course.from;
 	ship.local = now.local;
 	ship.edge = false;
@@ -169,6 +186,7 @@ function setOff(destination: Destination, warp: number, impulse: number, carried
 	ship.helm = { destination: null, speed: null };
 	ship.magnify = 1;
 	schedule();
+	prepareArrival(ship.course);
 }
 
 // the places in a system the ship can go to: its planets, then its stations
@@ -195,9 +213,32 @@ function choosing(system: System): Command {
 		const chosen = place && place.system === system && (place.planet || place.station) ? place : options[index] ?? null;
 		return chosen && ship.edge && ship.system === system.name ? reply => {
 			release();
-			depart(destinationOf(chosen), { impulse: 1 }, reply);
+			depart(destinationOf(chosen), speedFor(destinationOf(chosen), null), reply);
 		} : null;
 	});
+}
+
+// what the computer says at the end of a course: at warp, dropping out short of the planet or station asked for to go on to it at
+// full impulse, at the edge of the system asking which when none was, or in the system when it has nowhere to go; within a system,
+// in orbit of the planet or docked at the station
+function arrivalSpeech(course: Course): string {
+	const system = findSystem(course.system)!;
+	const options = choices(system);
+	const onward = destinationName(course);
+	return course.warp && (course.planet || course.station) && course.origin === course.system ? `Dropping out of warp. Proceeding to ${onward} at full impulse.`
+		: course.warp && (course.planet || course.station) ? `We have arrived at ${systemName(system)}. Proceeding to ${onward} at full impulse.`
+		: course.warp && options.length ? `We have arrived at the edge of ${systemName(system)}. Which ${system.stations?.length ? "destination" : "planet"}? ${spokenList(options.map(placeName), "disjunction")}.`
+		: course.warp ? `We have arrived at ${systemName(system)}.`
+		: `We have arrived at ${onward}.${course.station ? " Docking complete." : " We are in standard orbit."}`;
+}
+
+// voice ahead of time what the computer will say at the end of a course, and at the end of the leg at impulse after it when it drops
+// out of warp short of a planet or station, so it is said at once on arriving
+function prepareArrival(course: Course): void {
+	prepare(arrivalSpeech(course));
+	if (course.warp && (course.planet || course.station)) {
+		prepare(arrivalSpeech({ ...course, warp: 0 }));
+	}
 }
 
 // arrive at the end of a course: at warp, short of the planet or station asked for, going straight on to it at full impulse, or at the
@@ -217,18 +258,14 @@ function arrive(): void {
 	}
 	if (course.warp && (course.planet || course.station)) {
 		setOff(onward, 0, 1, course);
-		push(course.origin === course.system ? `Dropping out of warp. Proceeding to ${destinationName(onward)} at full impulse.` : `We have arrived at ${systemName(system)}. Proceeding to ${destinationName(onward)} at full impulse.`);
 	} else if (course.warp && options.length) {
 		ask(choosing(system), chooseFor);
-		push(`We have arrived at the edge of ${systemName(system)}. Which ${system.stations?.length ? "destination" : "planet"}? ${spokenList(options.map(placeName), "disjunction")}.`);
-	} else if (course.warp) {
-		push(`We have arrived at ${systemName(system)}.`);
-	} else {
+	} else if (!course.warp) {
 		const station = system.stations?.find(item => item.name === course.station);
 		ship.orbit = station ? station.orbit ?? null : course.planet;
 		ship.docked = course.station;
-		push(`We have arrived at ${destinationName(course)}.${course.station ? " Docking complete." : " We are in standard orbit."}`);
 	}
+	push(arrivalSpeech(course));
 	update();
 }
 
@@ -275,9 +312,33 @@ function laidIn(course: boolean, speed: boolean): string[] {
 	].filter(Boolean);
 }
 
-// helm orders, given together or one at a time: a destination, a speed, and "engage", which sets off at the speed given,
-// or at full impulse within the system and cruising warp beyond it; under way, a new speed alone takes effect at once on the course,
-// from where the ship is, unless another course has been laid in
+// the speed to go at: the one given, or else full impulse to somewhere near in the system, a warp hop to anywhere further in it, and
+// cruising warp to another system
+export function speedFor(destination: Destination, speed: Speed | null): Speed {
+	const now = whereNow();
+	const within = now.system === destination.system ? now.local : null;
+	return speed ?? (within && distance(within, spotOf(destination)) < nearby ? { impulse: 1 }
+		: within ? { warp: config.ship.systemWarp }
+		: { warp: config.ship.cruisingWarp });
+}
+
+// the course laid in at the helm, before it is engaged: where it would set off from and go to, at what speed, and how long it would
+// take, in milliseconds, or null when it cannot be done at that speed, as at impulse to another system
+export function laidInCourse(): { leaving: string; to: string; warp: number; impulse: number; takes: number | null } | null {
+	const destination = ship.helm.destination;
+	const speed = destination ? speedFor(destination, ship.helm.speed) : null;
+	if (destination && speed) {
+		const warp = "warp" in speed ? speed.warp : 0;
+		const impulse = "impulse" in speed ? speed.impulse : 0;
+		const course = warp || destination.system === ship.system ? plot(destination, warp, impulse, null).course : null;
+		return { leaving: course?.leaving ?? whereFrom(), to: destinationName(destination), warp, impulse, takes: course ? course.arrives - course.departs + course.after : null };
+	}
+	return null;
+}
+
+// helm orders, given together or one at a time: a destination, a speed, and "engage", which sets off at the speed given, or else as
+// the helm chooses; under way, a new speed alone takes effect at once on the course, from where the ship is, unless another course
+// has been laid in
 export function helm(destination: Destination | null, speed: Speed | null, engage: boolean, reply: string[]): void {
 	if (speed && "warp" in speed && speed.warp > config.ship.maxWarp) {
 		reply.push(`Unable to comply. Maximum warp is ${config.ship.maxWarp}.`);
@@ -291,7 +352,7 @@ export function helm(destination: Destination | null, speed: Speed | null, engag
 		ship.helm = { destination: destination ?? ship.helm.destination ?? underway, speed: speed ?? ship.helm.speed };
 		const set = ship.helm;
 		if (go && set.destination) {
-			depart(set.destination, set.speed ?? (set.destination.system === ship.system ? { impulse: 1 } : { warp: config.ship.cruisingWarp }), reply);
+			depart(set.destination, speedFor(set.destination, set.speed), reply);
 		} else if (engage) {
 			reply.push(...laidIn(false, speed !== null), "Please specify a destination.");
 		} else {

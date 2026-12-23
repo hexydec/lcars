@@ -123,12 +123,12 @@
 		},
 		{
 			"name": "Regula", "aliases": ["regula system", "regula one", "regula 1"], "x": -18, "y": 22, "power": "Federation", "star": "orange",
-			"description": "A lifeless planetoid, orbited by the Regula I science station.",
+			"description": "A lifeless planetoid, orbited by the Regula 1 science station.",
 			"planets": [
 				{ "name": "Regula", "class": "D" }
 			],
 			"stations": [
-				{ "name": "Regula I", "kind": "station", "orbit": "Regula", "aliases": ["regula one station", "regula station"] }
+				{ "name": "Regula 1", "kind": "station", "orbit": "Regula", "aliases": ["regula one station", "regula station"] }
 			]
 		},
 		{
@@ -241,7 +241,7 @@
 			"description": "Talos IV is home to powerful telepaths. Under General Order 7, no ship may visit it.",
 			"main": "Talos IV",
 			"planets": [
-				{ "name": "Talos I", "class": "B" },
+				{ "name": "Talos 1", "class": "B" },
 				{ "name": "Talos II", "class": "H" },
 				{ "name": "Talos III", "class": "K" },
 				{ "name": "Talos IV", "class": "M" },
@@ -342,7 +342,7 @@
 			"description": "A system in the Romulan Neutral Zone.",
 			"main": "Nelvana III",
 			"planets": [
-				{ "name": "Nelvana I", "class": "B" },
+				{ "name": "Nelvana 1", "class": "B" },
 				{ "name": "Nelvana II", "class": "H" },
 				{ "name": "Nelvana III", "class": "M" },
 				{ "name": "Nelvana IV", "class": "J" },
@@ -415,7 +415,7 @@
 			"description": "Rura Penthe, a frozen penal asteroid, where the Klingons send prisoners to mine dilithium.",
 			"main": "Rura Penthe",
 			"planets": [
-				{ "name": "Beta Penthe I", "class": "B" },
+				{ "name": "Beta Penthe 1", "class": "B" },
 				{ "name": "Beta Penthe II", "class": "H" },
 				{ "name": "Beta Penthe III", "class": "J" },
 				{ "name": "Rura Penthe", "class": "P" }
@@ -468,7 +468,7 @@
 			"description": "The capital of the Cardassian Union, a resource poor world ruled for years by its military.",
 			"main": "Cardassia Prime",
 			"planets": [
-				{ "name": "Cardassia I", "class": "B" },
+				{ "name": "Cardassia 1", "class": "B" },
 				{ "name": "Cardassia Prime", "class": "M" },
 				{ "name": "Cardassia III", "class": "K" },
 				{ "name": "Cardassia IV", "class": "J" },
@@ -487,7 +487,7 @@
 			"name": "Valo", "aliases": ["valo system", "valo two"], "x": -30, "y": -54, "power": "Federation", "star": "yellow",
 			"description": "A system where Bajoran refugees settled during the Cardassian occupation.",
 			"planets": [
-				{ "name": "Valo I", "class": "K" },
+				{ "name": "Valo 1", "class": "K" },
 				{ "name": "Valo II", "class": "M" }
 			]
 		},

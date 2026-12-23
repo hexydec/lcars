@@ -4,7 +4,7 @@ import { hear, type Command, type Confirm, type Event, type Run, type Said, type
 import { commands } from "./commands.ts";
 import config from "./config.ts";
 import { appendMemory } from "./memory.ts";
-import { voice } from "./speech.ts";
+import { replyStarted, voice } from "./speech.ts";
 import { sentenceBreak } from "./spoken.ts";
 
 // what the browser is sent as the reply streams: the actions taken, notice that the code is wanted or that the model is working,
@@ -61,6 +61,7 @@ export function handler(history: Turn[], question: string): AsyncGenerator<Event
 // stream an answer as newline-delimited JSON: sentences as they complete, then their audio, in order
 export async function respond(res: ServerResponse, history: Turn[], question: string, speak: boolean): Promise<void> {
 	res.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-cache" });
+	const replied = replyStarted();
 	const send = (event: Reply) => res.write(JSON.stringify(event) + "\n");
 	const spoken: string[] = [];
 	let audio = Promise.resolve();
@@ -131,7 +132,8 @@ export async function respond(res: ServerResponse, history: Turn[], question: st
 		send({ type: "error", text: (error as Error).message });
 	}
 
-	// let any voicing already under way finish writing before closing
+	// let any voicing already under way finish writing before closing, then voice what is waiting to be said later
 	await audio;
+	replied();
 	res.end();
 }

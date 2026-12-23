@@ -66,7 +66,6 @@ memory/
 - Every exchange is recorded in `data/logs/YYYY-MM-DD.md` by the server, without involving the model.
 - Put the computer's directives and the most important facts in `core/index.md`. List your other reference files there too, so the computer knows to look them up.
 - The protected folders are set by `memory.protected` in `config.json`. The memory tools refuse any write inside them, and any path outside `memory/`.
-- The Memory panel shows everything stored. Protected folders are marked Locked.
 - `data/logs/personal/YYYY-MM-DD.md` holds personal log entries (see below).
 - `data/classified/` needs your authorisation code (see below).
 - The computer can't replace a whole file. `write_memory` only creates new files, `append_memory` adds facts, and `edit_memory` replaces one exact passage. This stops small models from wiping a file by rewriting it.
@@ -147,11 +146,11 @@ Each person's own rules are checked first, in order, then the `common` rules eve
 
 The ship has a position on the star chart, a course, shields, a hull, and a main viewer. All of it is handled without the model, and saved in `cache/ship.json`, so it is where you left it when the computer restarts. A new ship starts docked at `ship.start` (Earth Spacedock). Delete the file to start again.
 
-**Navigation.** The helm needs a destination, a speed, and "engage". Give them together, "set a course for Vulcan, warp 8, engage", or one at a time: "set a course for Vulcan", then "warp 8", then "engage" (or "make it so"). The helm keeps what it has been given, so "engage" alone asks "Please specify a destination" or "Please specify a warp speed" for whatever is missing. A course can name a system, a planet or a station, and "take us home" heads for Earth Spacedock. Other names a place goes by, and the ways it is misheard or mistyped, such as "vlucan", are its `aliases` in the star map. "Engage" with no speed given goes at full impulse within a system, and at `ship.cruisingWarp` between systems.
+**Navigation.** The helm needs a destination, a speed, and "engage". Give them together, "set a course for Vulcan, warp 8, engage", or one at a time: "set a course for Vulcan", then "warp 8", then "engage" (or "make it so"). The helm keeps what it has been given, so "engage" alone asks "Please specify a destination" or "Please specify a warp speed" for whatever is missing. A course can name a system, a planet or a station, and "take us home" heads for Earth Spacedock. Other names a place goes by, and the ways it is misheard or mistyped, such as "vlucan", are its `aliases` in the star map. "Engage" with no speed given goes at `ship.cruisingWarp` (6) between systems, and on a hop at `ship.systemWarp` (1) within a system, or at full impulse to somewhere within half a unit, such as a station in orbit of the planet the ship is at. Orbiting, docking and choosing a planet at the edge of a system go the same way.
 
 If the course named a planet or station, the ship drops out of warp a little short of it, carries straight on at full impulse, and goes into orbit or docks when it gets there. If it named only the system, it drops out at the edge of the system, and the computer lists its planets and stations and asks "Which planet?" (or "Which destination?" where there are stations). Answer with a name, "the second one" or "planet 3", and the ship goes there at full impulse. The question stays open for two minutes while you give other orders, until you answer it, leave the system or say "cancel". "All stop" drops out of warp into deep space.
 
-Every journey runs to the same timeline on the computer core and the main viewer. The ship turns to its new heading first, taking longer the further it turns. At warp it then gathers speed for 1.4 seconds and jumps, and only then leaves the system, with the warp sound. "All stop" before the jump leaves the ship where it was.
+Every journey runs to the same timeline on the computer core and the main viewer. The ship turns to its new heading first, taking longer the further it turns. At warp it then gathers speed for 1.4 seconds and jumps, and only then leaves the system, with the warp sound. "All stop" before the jump leaves the ship where it was. The engines hum from the moment the ship engages until it arrives, quietly, and quieter still while the computer is busy with a command. The hum rises as the ship gathers speed and goes to warp, and falls as it drops out, in step with the stars on the viewscreen. It is generated in the browser, `src/hum.ts`, as noise shaped to the spectrum of TNG's engine sound.
 
 Between systems the speed is a warp factor, "warp 6", "warp nine point two" or "maximum warp", up to `ship.maxWarp`. It can be put many ways, such as "set speed to maximum warp", "go to warp 8" or "increase to warp 9". Under way, a new speed alone, such as "warp 9" or "half impulse", changes speed at once on the course, from where the ship is, with no need to engage again. Within a system it is "full impulse", "half impulse" or "one quarter impulse", for getting close to planets. A warp factor within a system makes a short hop: the ship jumps to warp, drops out a little short of the planet or station, and goes on at full impulse. Full impulse is `ship.impulseSpeed` (0.3) units of the system each second, half impulse half that, and one quarter impulse a quarter, so the further the planet, the longer it takes. Planets lie one unit apart, the first one unit from the star.
 
@@ -167,20 +166,20 @@ Travel takes `ship.secondsPerDay` (30) real seconds for each day of ship time, s
 
 If the hull fails, or the self-destruct countdown runs out, the ship is lost: the screen goes dead, and Starfleet Command sends word that a replacement is waiting at `ship.start`.
 
-**The journey.** While the ship is under way, the top row shows where the journey began, the ship along the way to where it is bound, its speed, and the time to arrival in ship time. The ship moves along as the main viewer does, through every leg, such as a warp hop and the approach at impulse after it, and a change of speed on the way carries on from where it is.
+**The journey.** Once a course is laid in, the top row shows where the journey begins, the way to where it is bound, the speed, and how long it will take in ship time, with an Engage button that engages it as the order would. Under way, the ship moves along the way and the time to arrival counts down. The ship moves along as the main viewer does, through every leg, such as a warp hop and the approach at impulse after it, and a change of speed on the way carries on from where it is.
 
 **The top bar** always shows the ship's speed, the shields, the weapons, and how operational the ship is, which is its hull integrity from 0 to 100 percent. Hover over it for any breached decks and repairs under way. The mission under way, if any, is shown there too.
 
 **Displays.** The main viewer fills the main panel when the computer starts, and the Log button shows the conversation instead. The Viewscreen button brings the viewer back, and the Star Chart button shows the chart. "Show star chart", "close star chart" and "viewscreen full screen" do the same by voice. "On screen", "off screen", "magnify", "magnify factor four", "zoom out" and "normal view" are described under [Main viewer](#main-viewer). The viewer is a camera on the front of the ship, moving through space as the ship does, at its real speed, over one field of stars that streak past at the ship's speed and sweep across as it turns. The streaks are longer the higher the warp factor. Every star, planet and station of the system the ship is in, has left or is bound for is where it really lies, at the size it really appears. So whatever you can see grows as the ship nears it and shrinks as it leaves, however fast it goes, and anything too far off to see comes into view once the ship is near enough. In orbit the planet is below, facing the way the ship came in, and when docked the station is alongside. A journey plays as one movement:
 - **Turning:** the ship swings round to its new heading first, with the stars sweeping across and whatever was ahead moving off to the side.
 - **Moving off:** anything near grows and passes under the camera as the ship leaves it behind.
-- **Going to warp:** the stars stretch into streaks as the ship gathers speed, and it jumps to warp with a flash. At warp 1 the system slips away behind; at maximum warp it is gone at once.
-- **Dropping out:** over its last few seconds at warp the ship slows steeply, and the streaks shorten with it until they are stars again. Planets come into view as it nears them, and the one it is bound for flies in as it slows, then grows on the way in at impulse.
+- **Going to warp:** the ship gathers speed and jumps to warp with a flash, then builds up from impulse to warp speed over a second or so. Anything near rushes away, and the stars stretch into streaks as it speeds up. At warp 1 the system slips away behind; at maximum warp it is gone in a moment.
+- **Dropping out:** the ship sheds speed at a steady rate down to impulse, which takes about a second from warp 1 and about seven from maximum warp, and the streaks shorten with it. Planets come into view over its last few seconds, and the one it is bound for grows steadily as it slows, and on into orbit at impulse.
 - **Arriving:** the planet or station grows as the ship comes in at impulse, and settles into orbit below, or alongside to dock.
 
 Each planet and station has its own place in its system, so a course within a system has a direction too.
 
-The star chart shows each power's territory, every system, with starbases boxed, the ship, and its course. Drag to move around, scroll to zoom, and click a system for its planets, stations and description. "Set course for the system" sends the ship to its edge, and the "Set course" button by each planet or station goes straight there. Both engage at once, at the default speed. "Centre on ship" brings the ship back into view.
+The star chart shows each power's territory, every system, with starbases boxed, the ship, and its course. Drag to move around, scroll to zoom, and click a system for its planets, stations and description. "Set course for the system" lays in a course to its edge, and the "Set course" button by each planet or station lays in a course straight there, as the order would. The course then waits in the top row for a speed, or the Engage button. "Centre on ship" brings the ship back into view.
 
 ### The star chart
 
@@ -201,7 +200,7 @@ Anything under `data/classified/` (`memory.classified`), and the tools listed in
 - **`auth.attempts` wrong codes:** access is locked for `auth.lockoutMinutes`.
 - **"Cancel":** drops the request.
 
-Classified files are left out of automatic recall, `search_memory`, listings of the wider memory and the Memory panel.
+Classified files are left out of automatic recall, `search_memory`, and listings of the wider memory.
 
 The code is checked against `auth.codeHashes` in `config.local.json`, a list of accepted codes. Each is the SHA-256 of the code in lower case, with spaces and punctuation removed and spoken numbers turned into digits. So "Picard Alpha 1" and "picard alpha one" both become `picardalpha1`. To set a new code:
 
@@ -215,7 +214,7 @@ This is for fun, not security. Anyone with access to the machine can read the fi
 
 ## Comms
 
-Messages arrive over comms, from Starfleet Command and the characters in a mission. When one arrives, the incoming message sound plays and the Comms control at the top lights up with the number waiting. Nothing is said until you choose to hear it: press Comms to open the list of messages and play the oldest one waiting, press it again for the next, or say "play messages". Each message in the list has a button to play it again. "Any messages" says how many are waiting and who from, "replay last message" plays the newest again, "show messages" opens the list, and "clear messages" (or the Clear Messages button) empties it.
+Messages arrive over comms, from Starfleet Command and the characters in a mission. When one arrives, the incoming message sound plays and the Comms button in the sidebar lights up with the number waiting. Nothing is said until you choose to hear it: press Comms to open the list of messages and play the oldest one waiting, press it again for the next, or say "play messages". Each message in the list has a button to play it again. "Any messages" says how many are waiting and who from, "replay last message" plays the newest again, "show messages" opens the list, and "clear messages" (or the Clear Messages button) empties it.
 
 Messages are spoken in their sender's voice, through a comms channel filter, and logged with who sent them. They are saved in `cache/comms.json`, keeping the last `comms.keep` (50).
 
@@ -340,6 +339,10 @@ The `trekcore/` files come from [TrekCore](https://www.trekcore.com/audio/), whe
 
 The voice is `models/en_US-fedcomp-medium.onnx`. To change it, point `piper.model` at a different Piper `.onnx` voice, with its `.onnx.json` file next to it.
 
-If the voice says a name wrongly, add a respelling to `piper.pronounce` in `config.local.json`, such as `"pronounce": { "Worf": "Wharf" }`. Each word is matched whole, in any case, and replaced just before it is spoken. Try spellings by piping a sentence to `piper/piper.exe --model models/en_US-fedcomp-medium.onnx --output_file test.wav`.
+If the voice says a name wrongly, add a respelling to `piper.pronounce` in `config.local.json`, such as `"pronounce": { "Worf": "Wharf" }`. It is merged with the project's own list in `config.json`. Each entry is matched whole and with the same capitals, and is replaced just before the text is spoken. A word joined to another by a hyphen or apostrophe is not matched, so `"X": "10"` changes "Rigel X" but not "X-ray". Try spellings by piping a sentence to `piper/piper.exe --model models/en_US-fedcomp-medium.onnx --output_file test.wav`.
+
+The project's list includes Roman numerals from II to XX, so "Rigel IV" is said "Rigel four" rather than "Rigel Roman four", and "Rigel V" rather than "Rigel vee". I isn't listed, as it would also catch the I in "Can I", so places numbered one are named with a 1 on the star chart, such as Talos 1.
+
+Sentences the computer says often, and what it will say on arriving at the end of a journey, are voiced ahead of time and kept in `cache/voice`, so they play without waiting for Piper. Arrival lines are voiced as the ship sets off, once any reply under way has been voiced, so they never hold one up.
 
 To change how fast it speaks, set `length_scale` under `inference` in the voice's `.onnx.json`: higher is slower. It is currently 1.2; above 1.3 the voice starts to sound bad. The filter and echo added in the browser are set in `src/voice.ts`.

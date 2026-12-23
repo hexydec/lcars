@@ -2,6 +2,10 @@
 	font-family: antonio;
 	src: url(/fonts/antonio-regular.woff2) format("woff2"), url(/fonts/antonio-regular.woff) format("woff");
 	font-display: block;
+
+	/* capitals 0.86em tall sit in the middle of the line */
+	ascent-override: 93%;
+	descent-override: 7%;
 }
 
 :root {
@@ -71,7 +75,7 @@ button, input {
 /* frame */
 .lcars {
 	display: grid;
-	grid-template-columns: var(--sidebar) 1fr;
+	grid-template-columns: var(--sidebar) minmax(0, 1fr);
 	grid-template-rows: 110px 1fr 70px;
 	column-gap: var(--gap);
 	row-gap: var(--gap);
@@ -95,7 +99,7 @@ button, input {
 	content: "";
 	position: absolute;
 	left: 100%;
-	width: calc(var(--fillet) + var(--gap));
+	width: var(--fillet);
 	height: var(--fillet);
 }
 
@@ -141,12 +145,12 @@ button, input {
 	margin-bottom: 8px;
 }
 
+/* a pill as tall as its text needs, rounded at each end however tall that is */
 .lcars__control {
 	min-width: 80px;
-	height: 28px;
-	padding: 0 14px;
+	padding: 2px 14px;
 	border: 0;
-	border-radius: 14px;
+	border-radius: 999px;
 	background: var(--orange);
 	color: var(--black);
 	font-size: 0.95rem;
@@ -178,16 +182,6 @@ button, input {
 
 .lcars__control--listen[aria-pressed="true"] {
 	background: var(--red);
-}
-
-/* comms lights up while a message waits to be played */
-.lcars__control--comms {
-	background: var(--blue);
-}
-
-.lcars__control--comms:not([data-unread="0"]) {
-	background: var(--sky);
-	animation: blink 1.2s steps(2) infinite;
 }
 
 /* comms messages */
@@ -250,7 +244,7 @@ button, input {
 	background: var(--black);
 }
 
-/* the journey under way: where it began, the ship along the way, where it is bound, its speed and when it arrives */
+/* the journey: a course laid in, waiting to be engaged, or under way */
 .lcars__journey {
 	flex: 1;
 	display: flex;
@@ -267,7 +261,21 @@ button, input {
 	display: none;
 }
 
+/* where the journey begins, the ship along the way, and where it is bound */
+.lcars__journey-way {
+	position: relative;
+	flex: 1;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+}
+
+/* the places shorten with an ellipsis when there is not room for their whole names */
 .lcars__journey-place {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
 	color: var(--orange);
 	white-space: nowrap;
 }
@@ -298,8 +306,30 @@ button, input {
 	background: var(--orange);
 }
 
-.lcars__journey-speed, .lcars__journey-eta {
+/* the speed and the time to arrival above each end of the way, out of the row, so the way along keeps its width as they change */
+.lcars__journey-note {
+	position: absolute;
+	bottom: 100%;
+	margin-bottom: 2px;
 	white-space: nowrap;
+	font-size: 0.85rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.lcars__journey-speed {
+	left: 0;
+}
+
+.lcars__journey-eta {
+	right: 0;
+}
+
+.lcars__journey-engage {
+	flex: none;
+}
+
+.lcars__journey-engage[hidden] {
+	display: none;
 }
 
 .lcars__title {
@@ -356,7 +386,6 @@ button, input {
 	min-width: 60px;
 	padding: 0 8px;
 	font-size: 0.95rem;
-	line-height: var(--bar);
 	text-transform: uppercase;
 	color: var(--black);
 }
@@ -366,7 +395,6 @@ button, input {
 	flex-basis: auto;
 	padding: 0 8px;
 	font-size: 0.95rem;
-	line-height: var(--bar);
 	text-transform: uppercase;
 	color: var(--black);
 }
@@ -424,7 +452,6 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	flex: 0 0 150px;
 	padding: 0 8px;
 	font-size: 0.95rem;
-	line-height: var(--bar);
 	text-align: right;
 	text-transform: uppercase;
 	color: var(--black);
@@ -510,6 +537,16 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	background: var(--sky);
 }
 
+/* comms lights up while a message waits to be played */
+.lcars__button--comms {
+	background: var(--lilac);
+}
+
+.lcars__button--comms:not([data-unread="0"]) {
+	background: var(--sky);
+	animation: blink 1.2s steps(2) infinite;
+}
+
 .lcars__sidebar-fill {
 	flex: 1 1 auto;
 	display: flex;
@@ -561,24 +598,16 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	height: 100%;
 }
 
-.lcars__viewer-label, .lcars__viewer-zoom {
+.lcars__viewer-zoom {
 	position: absolute;
 	top: 10px;
+	right: 12px;
 	padding: 0 12px;
 	border-radius: 11px;
 	font-size: 0.95rem;
 	line-height: 22px;
 	text-transform: uppercase;
 	color: var(--black);
-}
-
-.lcars__viewer-label {
-	left: 12px;
-	background: var(--blue);
-}
-
-.lcars__viewer-zoom {
-	right: 12px;
 	background: var(--peach);
 }
 
@@ -813,63 +842,6 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	font-size: 0.85rem;
 	text-transform: uppercase;
 	color: var(--lilac);
-}
-
-/* memory browser */
-.lcars__panel--memory {
-	display: grid;
-	grid-template-columns: minmax(200px, 1fr) 3fr;
-	gap: 20px;
-}
-
-.lcars__tree, .lcars__tree ul {
-	margin: 0;
-	padding: 0 0 0 14px;
-	list-style: none;
-}
-
-.lcars__tree {
-	padding: 0;
-	overflow-y: auto;
-}
-
-.lcars__tree-dir {
-	text-transform: uppercase;
-	color: var(--orange);
-}
-
-.lcars__tree-file {
-	padding: 0;
-	border: 0;
-	background: none;
-	color: var(--sky);
-	cursor: pointer;
-	text-align: left;
-}
-
-.lcars__tree-file:hover, .lcars__tree-file[aria-current="true"] {
-	color: var(--peach);
-}
-
-.lcars__lock {
-	margin-left: 6px;
-	padding: 0 6px;
-	border-radius: 8px;
-	font-size: 0.7rem;
-	vertical-align: middle;
-	color: var(--black);
-	background: var(--red);
-}
-
-.lcars__doc {
-	overflow-y: auto;
-	color: var(--peach);
-}
-
-.lcars__doc h1, .lcars__doc h2, .lcars__doc h3 {
-	font-weight: normal;
-	text-transform: uppercase;
-	color: var(--orange);
 }
 
 /* audio player */

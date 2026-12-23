@@ -1,0 +1,27 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { forSpeech } from "../server/spoken.ts";
+
+describe("speech", () => {
+	it("respells words from the pronunciation list", () => {
+		assert.equal(forSpeech("Set course for Qo'noS."), "Set course for Kronos.");
+	});
+
+	it("reads Roman numerals as numbers", () => {
+		assert.equal(forSpeech("Moving to Rigel IV at warp 1."), "Moving to Rigel 4 at warp 1.");
+		assert.equal(forSpeech("Bajor VIII, Rigel XII and Beta Penthe III."), "Bajor 8, Rigel 12 and Beta Penthe 3.");
+		assert.equal(forSpeech("Rigel V and Rigel X."), "Rigel 5 and Rigel 10.");
+	});
+
+	it("leaves I alone", () => {
+		assert.equal(forSpeech("Can I help? Then I will."), "Can I help? Then I will.");
+	});
+
+	it("respells only whole words, capitals and all", () => {
+		assert.equal(forSpeech("An X-ray of vi, xiv and IVs."), "An X-ray of vi, xiv and IVs.");
+	});
+
+	it("puts the text on one line", () => {
+		assert.equal(forSpeech("Course laid in.\n\nEngage  when ready."), "Course laid in. Engage when ready.");
+	});
+});

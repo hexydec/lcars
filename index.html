@@ -12,17 +12,19 @@
 			<header class="lcars__top">
 				<div class="lcars__top-row">
 					<div class="lcars__controls">
-						<button class="lcars__control lcars__control--comms" type="button" data-action="comms" data-unread="0" aria-pressed="false">Comms</button>
 						<button class="lcars__control lcars__control--listen" type="button" data-action="listen">Start</button>
 						<button class="lcars__control lcars__control--peach" type="button" data-action="mute">Mute</button>
 						<button class="lcars__control lcars__control--red" type="button" data-action="cancel">Cancel</button>
 					</div>
 					<div class="lcars__journey" hidden>
-						<span class="lcars__journey-place lcars__journey-from"></span>
-						<span class="lcars__journey-track"><span class="lcars__journey-done"></span><span class="lcars__journey-ship"></span></span>
-						<span class="lcars__journey-place lcars__journey-to"></span>
-						<span class="lcars__journey-speed"></span>
-						<span class="lcars__journey-eta"></span>
+						<div class="lcars__journey-way">
+							<span class="lcars__journey-note lcars__journey-speed"></span>
+							<span class="lcars__journey-note lcars__journey-eta"></span>
+							<span class="lcars__journey-place lcars__journey-from"></span>
+							<span class="lcars__journey-track"><span class="lcars__journey-done"></span><span class="lcars__journey-ship"></span></span>
+							<span class="lcars__journey-place lcars__journey-to"></span>
+						</div>
+						<button class="lcars__control lcars__journey-engage" type="button" hidden>Engage</button>
 					</div>
 					<h1 class="lcars__title">USS Arundel</h1>
 				</div>
@@ -42,17 +44,16 @@
 
 			<nav class="lcars__sidebar">
 				<button class="lcars__button lcars__button--peach" type="button" data-action="viewscreen" aria-pressed="true">Viewscreen</button>
-				<button class="lcars__button lcars__button--blue" type="button" data-action="log" aria-pressed="false">Log</button>
 				<button class="lcars__button lcars__button--blue" type="button" data-action="chart" aria-pressed="false">Star chart</button>
-				<button class="lcars__button lcars__button--lilac" type="button" data-action="memory" aria-pressed="false">Memory</button>
+				<button class="lcars__button lcars__button--comms" type="button" data-action="comms" data-unread="0" aria-pressed="false">Comms</button>
 				<button class="lcars__button lcars__button--peach" type="button" data-action="music" aria-pressed="false">Audio</button>
+				<button class="lcars__button lcars__button--blue" type="button" data-action="log" aria-pressed="false">Log</button>
 				<div class="lcars__sidebar-fill">03-<span class="lcars__counter">000</span></div>
 			</nav>
 
 			<main class="lcars__main">
 				<section class="lcars__viewer" hidden>
 					<canvas class="lcars__screen"></canvas>
-					<span class="lcars__viewer-label">Main viewer</span>
 					<span class="lcars__viewer-zoom"></span>
 				</section>
 				<section class="lcars__panel lcars__panel--log" hidden>
@@ -72,10 +73,6 @@
 						<button class="lcars__control lcars__control--red" type="button" data-action="clear-messages">Clear messages</button>
 					</div>
 					<ol class="lcars__messages"></ol>
-				</section>
-				<section class="lcars__panel lcars__panel--memory" hidden>
-					<ul class="lcars__tree"></ul>
-					<article class="lcars__doc"></article>
 				</section>
 				<section class="lcars__panel lcars__panel--music" hidden>
 					<div class="lcars__now">

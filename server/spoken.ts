@@ -44,12 +44,16 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 const pattern = new RegExp(`(\\d[\\d,]*(?:\\.\\d+)?)\\s*(${units.map(([unit]) => escape(unit)).sort((a, b) => b.length - a.length).join("|")})(?![\\p{L}\\d])`, "gu");
 const names = new Map(units.map(([unit, one, many]) => [unit, { one, many }]));
 
-// words the voice says wrongly, each matched whole and in any case, with a spelling it says rightly
-const respellings = Object.entries(config.piper.pronounce).map(([word, spelling]) => [new RegExp(`\\b${escape(word)}\\b`, "gi"), spelling] as const);
+// words the voice says wrongly, with a spelling it says rightly, the project's and the instance's own: each matched whole, capitals
+// and all, not as part of a longer word, a hyphenated one included, so Rigel V is respelled but not V-shaped
+const edge = "[\\p{L}\\p{N}'’-]";
+const respellings = Object.entries(config.piper.pronounce).map(([word, spelling]) => [new RegExp(`(?<!${edge})${escape(word)}(?!${edge})`, "gu"), spelling] as const);
 
-// rewrite text so the speech synthesiser says it as words: units spelled out, colons outside times dropped, and words respelled
+// rewrite text so the speech synthesiser says it as words, on one line: units spelled out, colons outside times dropped, and words
+// respelled
 export function forSpeech(text: string): string {
 	const written = text
+		.replace(/\s+/g, " ")
 		.replace(pattern, (match, number: string, unit: string) => {
 			const name = names.get(unit)!;
 			return `${number} ${number === "1" ? name.one : name.many}`;

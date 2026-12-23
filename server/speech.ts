@@ -41,7 +41,10 @@ function running(engine: Engine): ChildProcessWithoutNullStreams {
 		const child = spawn(bin, ["-m", engine.model, "--json-input", "--quiet", ...config.piper.args]);
 		let stderr = "";
 		child.stderr.on("data", chunk => stderr += chunk);
-		createInterface({ input: child.stdout }).on("line", () => engine.pending.shift()?.resolve());
+		createInterface({ input: child.stdout }).on("line", () => {
+			engine.pending.shift()?.resolve();
+			setImmediate(prepareNext);
+		});
 		child.on("error", error => fail(engine, error));
 		child.on("exit", code => fail(engine, new Error(`Piper exited with ${code}: ${stderr.trim()}`)));
 		engine.process = child;
@@ -59,7 +62,7 @@ export async function synthesise(text: string, voiceName: string = "computer"): 
 	const engine = engines.get(voiceName)!;
 	const file = path.join(tmpdir(), `computer-${randomUUID()}.wav`);
 	const done = new Promise<void>((resolve, reject) => engine.pending.push({ resolve, reject }));
-	running(engine).stdin.write(JSON.stringify({ text: forSpeech(text).replace(/\s+/g, " "), output_file: file }) + "\n");
+	running(engine).stdin.write(JSON.stringify({ text: forSpeech(text), output_file: file }) + "\n");
 	await done;
 	const wav = await readFile(file);
 	await unlink(file);
@@ -136,6 +139,44 @@ export function keep(text: string, voiceName: string = "computer"): string[] {
 	const lines = [...new Set([text.trim(), ...text.split(sentenceBreak).map(line => line.trim())])].filter(line => /[\p{L}\p{N}]/u.test(line));
 	lines.forEach(line => fixed.add(`${voiceName}\n${line}`));
 	return lines;
+}
+
+// lines to voice ahead of time, in order, each waiting until no reply is being given and its voice has nothing else to say, so they
+// never hold up what is said now
+const ahead: { text: string; voiceName: string }[] = [];
+let preparing = false;
+let replying = 0;
+
+// voice the next line ahead of time, once no reply is being given and its voice is free
+function prepareNext(): void {
+	const next = ahead[0];
+	if (!preparing && !replying && next && !engines.get(next.voiceName)!.pending.length) {
+		ahead.shift();
+		preparing = true;
+		voice(next.text, next.voiceName)
+			.catch((error: Error) => console.error(`Unable to voice a line ahead of time: ${error.message}`))
+			.finally(() => {
+				preparing = false;
+				setImmediate(prepareNext);
+			});
+	}
+}
+
+// hold back lines voiced ahead of time while a reply is given, until the returned function is called once it has been voiced
+export function replyStarted(): () => void {
+	replying++;
+	return () => {
+		replying--;
+		setImmediate(prepareNext);
+	};
+}
+
+// keep a line to be said later, such as on arriving somewhere, and voice it whole once the voice is free, behind anything said now, so
+// it plays at once when it is said
+export function prepareLater(text: string, voiceName: string = "computer"): void {
+	keep(text, voiceName);
+	ahead.push({ text, voiceName });
+	setImmediate(prepareNext);
 }
 
 // keep a line and voice it ahead of time, one sentence after another, so live speech waits for one at most

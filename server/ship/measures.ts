@@ -1,5 +1,6 @@
 import config from "../config.ts";
 import type { Position } from "../starmap.ts";
+import { timesImpulse } from "../../shared/motion.ts";
 
 // the ship time a journey takes at a warp factor, in hours, as the cube of the warp factor's power of ten thirds times light speed
 export function journeyHours(lightYears: number, warp: number): number {
@@ -17,10 +18,9 @@ export function impulseSpeed(impulse: number): number {
 	return config.ship.impulseSpeed * impulse;
 }
 
-// how fast the ship goes at a warp factor, in a system's units each real second: warp 1 is the speed of light, four times full
-// impulse, and speed rises with the warp factor to the power of ten thirds
+// how fast the ship goes at a warp factor, in a system's units each real second
 export function warpSpeed(warp: number): number {
-	return config.ship.impulseSpeed * 4 * warp ** (10 / 3);
+	return impulseSpeed(timesImpulse(warp));
 }
 
 // where something is in space, in a system's units: a place on the chart, in light years, such as a system or the ship in deep space,

@@ -67,14 +67,6 @@ export type StarChart = {
 	systems: Charted[];
 };
 
-export type MemoryNode = {
-	name: string;
-	path: string;
-	type: "dir" | "file";
-	protected: boolean;
-	children?: MemoryNode[];
-};
-
 export async function request(url: string, init?: RequestInit): Promise<Response> {
 	const response = await fetch(url, init);
 	if (response.ok) {
@@ -124,17 +116,19 @@ export async function clearMessages(): Promise<void> {
 	await request("/api/comms/clear", { method: "POST" });
 }
 
-export async function memoryTree(): Promise<MemoryNode[]> {
-	return (await request("/api/memory/tree")).json();
-}
+// how long to wait before connecting again to the computer core's events, when the browser has given up on them, in milliseconds
+const reconnectAfter = 1000;
 
-export async function memoryFile(path: string): Promise<string> {
-	return (await request("/api/memory/file?path=" + encodeURIComponent(path))).text();
-}
-
-// receive events pushed by the computer core, reconnecting automatically when it restarts
+// receive events pushed by the computer core: the browser reconnects by itself when the connection drops, but gives up when it is
+// answered with an error, as while the computer core restarts, so then connect again
 export function listen(onEvent: (event: PushEvent) => void): void {
-	new EventSource("/api/events").addEventListener("message", message => onEvent(JSON.parse(message.data)));
+	const source = new EventSource("/api/events");
+	source.addEventListener("message", message => onEvent(JSON.parse(message.data)));
+	source.addEventListener("error", () => {
+		if (source.readyState === EventSource.CLOSED) {
+			setTimeout(() => listen(onEvent), reconnectAfter);
+		}
+	});
 }
 
 // send a command to the music player: a search to play, a queue position, or an action such as pause

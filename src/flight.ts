@@ -38,7 +38,7 @@ const smallest = 0.0005;
 const glide = 3;
 const settle = 1;
 const flashRise = 0.12;
-const flashFor = 0.8;
+const flashFor = 0.5;
 
 // the radius of each kind of planet, a moon, a star and a station's size, in a system's units
 const radii: Record<string, number> = { J: 0.09, D: 0.022 };
@@ -134,7 +134,7 @@ function camera(time: number): Camera {
 
 // how fast the stars stream past: only at warp, faster as the ship's speed rises from warp 1 towards its highest warp factor, in
 // steps of the logarithm of its speed, so they slow with it as it drops out
-function pace(time: number): number {
+export function pace(time: number): number {
 	const speeds = ship!.speeds;
 	const speed = warpingOn(plan.leg, span(), time);
 	return atWarp(plan.leg, time) && time < plan.leg.arrives ? Math.max(0, paces.light + (paces.top - paces.light) * Math.log(speed / speeds.light) / Math.log(speeds.top / speeds.light)) : 0;

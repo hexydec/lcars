@@ -14,7 +14,6 @@
 		"test": "node --import ./test/setup.ts --test --test-force-exit \"test/*.test.ts\""
 	},
 	"dependencies": {
-		"marked": "^15.0.0",
 		"node-ical": "^0.27.7"
 	},
 	"devDependencies": {

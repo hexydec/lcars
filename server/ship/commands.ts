@@ -6,7 +6,7 @@ import { describeSystem, distance, findPlace, findSystem, mainPlanet, nearest, n
 import { digits } from "../words.ts";
 import { journeyHours, lightYears } from "./measures.ts";
 import { destinationName, here, ship, weaponsReady, type Destination, type Speed } from "./model.ts";
-import { depart, destinationOf, goWords, halt, helm, howFar, journey, location, lookUp, towards } from "./navigation.ts";
+import { depart, destinationOf, goWords, halt, helm, howFar, journey, location, lookUp, speedFor, towards } from "./navigation.ts";
 import { damageReport, decks } from "./systems.ts";
 import { shipCommand } from "./view.ts";
 
@@ -58,10 +58,10 @@ const helmOrders = shipCommand("helm", ({ words }) => {
 	return null;
 });
 
-// orbiting or docking within the system is done at once at full impulse; elsewhere it lays in a course for the helm
+// orbiting or docking within the system is done at once, at the speed the helm chooses; elsewhere it lays in a course for the helm
 function manoeuvre(destination: Destination, reply: string[]): void {
 	if (destination.system === ship.system) {
-		depart(destination, { impulse: 1 }, reply);
+		depart(destination, speedFor(destination, null), reply);
 	} else {
 		helm(destination, null, false, reply);
 	}

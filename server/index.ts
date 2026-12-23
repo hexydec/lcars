@@ -5,7 +5,6 @@ import config from "./config.ts";
 import { subscribe } from "./events.ts";
 import type { Turn } from "./command.ts";
 import { warm } from "./llm.ts";
-import { isClassifiedPath, readMemory, tree } from "./memory.ts";
 import { controlMusic, playIndex, playMusic, serveTrack } from "./music.ts";
 import { respond } from "./pipeline.ts";
 import { clearMessages, playMessage } from "./comms.ts";
@@ -114,14 +113,6 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
 	// the star chart
 	} else if (key === "GET /api/starmap") {
 		json(res, 200, chart());
-
-	// memory browser
-	} else if (key === "GET /api/memory/tree") {
-		json(res, 200, await tree());
-	} else if (key === "GET /api/memory/file" && isClassifiedPath(url.searchParams.get("path") ?? "")) {
-		json(res, 403, { error: "Classified files cannot be opened in the memory browser" });
-	} else if (key === "GET /api/memory/file") {
-		send(res, 200, "text/markdown; charset=utf-8", await readMemory(url.searchParams.get("path") ?? ""));
 
 	// music: the audio files, and the player's own buttons and search
 	} else if (key === "GET /api/music/file") {

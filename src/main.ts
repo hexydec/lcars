@@ -10,7 +10,6 @@ import "./ship.ts";
 import "./starchart.ts";
 import "./viewscreen.ts";
 import "./comms.ts";
-import "./memory.ts";
 import "./player.ts";
 import "./destruct.ts";
 

@@ -5,6 +5,7 @@ import { findSystem, spot, stationSpot } from "../starmap.ts";
 import type { Layout, ShipView } from "../../shared/view.ts";
 import { inSpace, warpSpeed } from "./measures.ts";
 import { destinationName, here, save, ship, weaponsReady } from "./model.ts";
+import { laidInCourse } from "./navigation.ts";
 
 // a mission's own scene on the viewer in place of the ship's, such as a wormhole
 let missionScene: string | null = null;
@@ -56,6 +57,7 @@ function view(): ShipView {
 			jumps: course.jumps === null ? null : course.jumps - now,
 			arrives: course.arrives - now
 		} : null,
+		laidIn: laidInCourse(),
 		shields: ship.shields,
 		hull: ship.hull,
 		breaches: ship.breaches,

@@ -245,10 +245,10 @@ function showInfo(system: Charted | null): void {
 			const item = document.createElement("li");
 			const label = document.createElement("span");
 			label.textContent = description;
-			item.append(label, orderButton("Set course", `Set course for ${name} and engage`));
+			item.append(label, orderButton("Set course", `Set course for ${name}`));
 			return item;
 		}));
-		dom.chartInfo.replaceChildren(heading, detail, orderButton("Set course for the system", `Set course for the ${system.name} system and engage`), places);
+		dom.chartInfo.replaceChildren(heading, detail, orderButton("Set course for the system", `Set course for the ${system.name} system`), places);
 	}
 }
 
