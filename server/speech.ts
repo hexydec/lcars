@@ -92,7 +92,8 @@ const named: Record<string, string> = { processing: "Processing.", warning: "War
 // lines that will be said again, such as a mission's, kept on disk like the stock sentences, by voice
 const fixed = new Set<string>();
 
-// the stored files are tied to the voice and its settings, so changing either voices them afresh
+// the stored files are tied to the voice's file name and its settings, so changing either voices them afresh, and the same voice
+// keeps its files however its path is written, such as with a lower case drive letter
 const stamps = new Map<string, string>();
 const stockFolder = path.join(project, "cache", "voice");
 const kept = new Map<string, Promise<Buffer>>();
@@ -100,7 +101,7 @@ const kept = new Map<string, Promise<Buffer>>();
 function stamp(voiceName: string): string {
 	const file = engines.get(voiceName)!.model;
 	if (!stamps.has(voiceName)) {
-		stamps.set(voiceName, createHash("sha1").update(file + statSync(file + ".json").mtimeMs).digest("hex").slice(0, 10));
+		stamps.set(voiceName, createHash("sha1").update(path.basename(file) + statSync(file + ".json").mtimeMs).digest("hex").slice(0, 10));
 	}
 	return stamps.get(voiceName)!;
 }
