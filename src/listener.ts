@@ -112,13 +112,6 @@ export class Listener {
 		});
 
 		this.onLevel = onLevel;
-
-		// TEMPORARY: log every recognition event to the console while diagnosing recognition
-		["start", "audiostart", "soundstart", "speechstart", "speechend", "soundend", "audioend", "result", "nomatch", "error", "end"].forEach(name => this.recognition.addEventListener(name, event => {
-			const { results, resultIndex, error, message } = event as RecognitionEvent & RecognitionErrorEvent;
-			const heard = results ? Array.from(results).slice(resultIndex).map(result => `${result.isFinal ? "final" : "interim"}: "${result[0].transcript}"`).join(", ") : "";
-			console.log(`[recognition] ${name}`, heard, error ?? "", message ?? "", `active=${this.active} paused=${this.paused} running=${this.running}`);
-		}));
 	}
 
 	// measure the microphone, so the interface can show whether it is hearing anything
