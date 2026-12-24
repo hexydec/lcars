@@ -1,5 +1,5 @@
-// the things the main viewer draws: planets of each class, stations and stars, where a pose puts them, and the field of stars
-// the ship flies through
+// the things the main viewer draws: planets of each class, stars, wormholes and sensor contacts, where a pose puts them, and the field
+// of stars the ship flies through; stations are in stations.ts
 
 // a frame of the viewer as something is drawn in it, measured against the smaller side, with the origin at the centre
 export type View = {
@@ -221,33 +221,6 @@ export function flasher(ctx: CanvasRenderingContext2D, x: number, y: number, r: 
 	if (time % period < 0.18) {
 		glow(ctx, x, y, r, [[0, "rgba(255, 255, 255, 1)"], [0.2, "rgba(255, 80, 60, 0.9)"], [1, "rgba(255, 40, 20, 0)"]]);
 	}
-}
-// a space station: a dome on a long spindle, with lit windows and a beacon on top
-export function station({ ctx, size, time }: View, at: Pose): void {
-	const s = size * 0.14 * at.r;
-	const x = size * at.x;
-	const y = size * at.y;
-	ctx.save();
-	const hull = ctx.createLinearGradient(x - s, 0, x + s, 0);
-	hull.addColorStop(0, "#9aa0a8");
-	hull.addColorStop(1, "#2a2e34");
-	ctx.fillStyle = hull;
-	ctx.fillRect(x - s * 0.16, y - s * 0.7, s * 0.32, s * 2.1);
-	ctx.beginPath();
-	ctx.ellipse(x, y - s * 0.6, s * 0.9, s * 0.55, 0, Math.PI, 0);
-	ctx.ellipse(x, y - s * 0.6, s * 0.9, s * 0.12, 0, 0, Math.PI);
-	ctx.fill();
-	ctx.beginPath();
-	ctx.ellipse(x, y + s * 1.4, s * 0.38, s * 0.2, 0, 0, Math.PI * 2);
-	ctx.fill();
-	ctx.fillStyle = "rgba(255, 230, 160, 0.85)";
-	for (let row = 0; row < 3; row++) {
-		for (let col = -6 + row; col <= 6 - row; col++) {
-			ctx.fillRect(x + col * s * 0.12, y - s * (0.68 + row * 0.13), Math.max(1, s * 0.03), Math.max(1, s * 0.02));
-		}
-	}
-	flasher(ctx, x, y - s * 1.18, s * 0.25, time, 1.5);
-	ctx.restore();
 }
 
 // a star: a bright core in a glow of its colour, gently twinkling

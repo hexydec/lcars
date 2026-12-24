@@ -1,7 +1,7 @@
 import { command, type Act, type Command, type Said } from "../command.ts";
 import config from "../config.ts";
 import { broadcast, onConnect } from "../events.ts";
-import { findSystem, spot, stationSpot, wormholeSpot, wormholesOf } from "../starmap.ts";
+import { bayHeading, findSystem, spot, stationLook, stationSpot, wormholeSpot, wormholesOf } from "../starmap.ts";
 import type { Layout, ShipView } from "../../shared/view.ts";
 import { contactsIn } from "./contacts.ts";
 import { inSpace, warpSpeed } from "./measures.ts";
@@ -22,7 +22,7 @@ function layout(name: string): Layout {
 		star: system.star,
 		...inSpace(system),
 		planets: system.planets.map(planet => ({ name: planet.name, class: planet.class, moon: Boolean(planet.moon), assimilated: Boolean(planet.assimilated), ...inSpace(system, spot(system, planet.name)) })),
-		stations: (system.stations ?? []).map(station => ({ name: station.name, ...inSpace(system, stationSpot(system, station)) })),
+		stations: (system.stations ?? []).map(station => ({ name: station.name, look: stationLook(station), bay: bayHeading(station), ...inSpace(system, stationSpot(system, station)) })),
 		wormholes: shown.map(wormhole => ({ name: wormhole.name, ...inSpace(system, wormholeSpot(system, wormhole)) })),
 		contacts: contactsIn(name).map(contact => ({ name: contact.name, ...inSpace(system, contact.at) }))
 	};
@@ -49,7 +49,9 @@ function view(): ShipView {
 			jumps: transit.enters - now,
 			arrives: transit.emerges - now,
 			drawn: false,
-			initial: 0
+			initial: 0,
+			clears: 0,
+			berths: 0
 		} : null,
 		position: here(),
 		edge: ship.edge,
@@ -84,7 +86,9 @@ function view(): ShipView {
 			jumps: course.jumps === null ? null : course.jumps - now,
 			arrives: course.arrives - now,
 			drawn: drawnIn(course),
-			initial: course.initial
+			initial: course.initial,
+			clears: course.clears,
+			berths: course.berths
 		} : null,
 		laidIn: laidInCourse(),
 		shields: ship.shields,

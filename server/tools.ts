@@ -42,7 +42,7 @@ function steer(args: Record<string, string>): Promise<string> {
 				orbit: () => orbit(target || null, reply),
 				break_orbit: () => breakOrbit(reply),
 				dock: () => dock(target || null, reply),
-				undock: () => undock(reply),
+				undock: () => undock(target || null, reply),
 				turn: () => turnBy(degrees, reply),
 				face: () => face(target, reply),
 				show: () => show(target, reply)

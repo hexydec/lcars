@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import data from "../starmap/systems.json" with { type: "json" };
+import { inBay } from "../shared/dock.ts";
 import config from "./config.ts";
 import { broadcast } from "./events.ts";
 import { bare } from "./words.ts";
@@ -10,8 +11,11 @@ import { bare } from "./words.ts";
 // the Borg have assimilated it
 export type Planet = { name: string; class: string; moon?: string; aliases?: string[]; assimilated?: boolean };
 
-// somewhere a ship can dock, in orbit of a planet or alone in space
-export type Station = { name: string; kind: "starbase" | "station" | "shipyard"; orbit?: string; aliases?: string[] };
+// somewhere a ship can dock, in orbit of a planet or alone in space, and how it looks on the main viewer, when not as its kind does
+export type Station = { name: string; kind: "starbase" | "station" | "shipyard"; orbit?: string; aliases?: string[]; look?: string };
+
+// how each kind of station looks on the main viewer, unless it has a look of its own
+const stationLooks: Record<Station["kind"], string> = { starbase: "spacedock", shipyard: "drydock", station: "regula" };
 
 // one mouth of a wormhole: the system its other mouth is in, which goes by the same name, how long the ship takes to pass through
 // from this mouth, in seconds, and whether the chart hides it until the ship finds it; while it is hidden, the sensors can detect it
@@ -169,6 +173,22 @@ export function stationSpot(system: System, station: Station): Position {
 	const around = station.orbit ? spot(system, station.orbit) : { x: 0, y: 0 };
 	const out = station.orbit ? 0.15 : edgeOf(system) / 2;
 	return { x: around.x + Math.cos(angle) * out, y: around.y + Math.sin(angle) * out };
+}
+
+// the way a station's docking bay runs, which a ship docked there faces: along its orbit, a quarter turn on from where it lies
+export function bayHeading(station: Station): number {
+	return angleOf(station.name) + Math.PI / 2;
+}
+
+// a point on the line down the middle of a station's docking bay within its system, a distance along it from the bay's middle, such
+// as the berth a docked ship lies in
+export function baySpot(system: System, station: Station, along: number): Position {
+	return inBay(stationSpot(system, station), bayHeading(station), along);
+}
+
+// how a station looks on the main viewer
+export function stationLook(station: Station): string {
+	return station.look ?? stationLooks[station.kind];
 }
 
 // where a wormhole's mouth lies within its system: out towards the edge, at an angle of its own

@@ -82,10 +82,14 @@ const showing = shipCommand("show", ({ words }) => {
 	return seen ? reply => show(shown![1], reply) : null;
 });
 
-// orbiting and docking: "standard orbit", "enter orbit around Mars", "break orbit", "dock at Deep Space 9", "undock"
+// orbiting and docking: "standard orbit", "enter orbit around Mars", "break orbit", "dock at Deep Space 9", "undock", and leaving a
+// station, "leave Spacedock", "depart Deep Space 9" or "undock from the station", only when what is left is a station
 const manoeuvres = shipCommand("manoeuvre", ({ words }) => {
 	const entered = /^(?:(?:enter|assume|establish|take us into|bring us into|get us into|put us in|move into|go into) )?(?:standard )?orbit(?: (?:around|of|over))?(?: (.+))?$/.exec(words),
-			docking = /^(?:dock|request docking|request permission to dock|docking request|take us in to dock)(?: (?:at|with) (.+))?$/.exec(words);
+			docking = /^(?:dock|request docking|request permission to dock|docking request|take us in to dock)(?: (?:at|with) (.+))?$/.exec(words),
+			leaving = /^(?:undock|leave|depart|exit|pull out of|back out of)(?: from)? (?:the )?(.+)$/.exec(words),
+			generic = leaving !== null && /^(?:dock|docking bay|bay|station|starbase|space ?dock)$/.test(leaving[1]),
+			station = leaving !== null && !generic && Boolean(lookUp(leaving[1])?.station);
 	if (entered) {
 		return reply => orbit(entered[1] ?? null, reply);
 	} else if (/^(?:break|leave) orbit$/.test(words)) {
@@ -93,7 +97,9 @@ const manoeuvres = shipCommand("manoeuvre", ({ words }) => {
 	} else if (docking) {
 		return reply => dock(docking[1] ?? null, reply);
 	} else if (/^(?:undock|release docking clamps|disengage docking clamps|leave dock|clear moorings)$/.test(words)) {
-		return undock;
+		return reply => undock(null, reply);
+	} else if (generic || station) {
+		return reply => undock(station ? leaving![1] : null, reply);
 	}
 	return null;
 });

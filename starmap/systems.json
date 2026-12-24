@@ -33,7 +33,7 @@
 			"stations": [
 				{ "name": "Earth Spacedock", "kind": "starbase", "orbit": "Earth", "aliases": ["spacedock", "space dock", "starbase 1", "starbase one", "home"] },
 				{ "name": "Utopia Planitia Fleet Yards", "kind": "shipyard", "orbit": "Mars", "aliases": ["utopia planitia", "the fleet yards"] },
-				{ "name": "Jupiter Station", "kind": "station", "orbit": "Jupiter" }
+				{ "name": "Jupiter Station", "kind": "station", "orbit": "Jupiter", "look": "jupiter" }
 			]
 		},
 		{
@@ -80,7 +80,7 @@
 				{ "name": "T'Khut", "class": "K" }
 			],
 			"stations": [
-				{ "name": "Vulcan Space Central", "kind": "station", "orbit": "Vulcan" }
+				{ "name": "Vulcan Space Central", "kind": "station", "orbit": "Vulcan", "look": "jupiter" }
 			]
 		},
 		{
@@ -271,7 +271,7 @@
 				{ "name": "Sherman's Planet", "class": "M" }
 			],
 			"stations": [
-				{ "name": "Deep Space Station K-7", "kind": "station", "aliases": ["k7", "k 7", "station k7", "deep space station k7"] }
+				{ "name": "Deep Space Station K-7", "kind": "station", "look": "k7", "aliases": ["k7", "k 7", "station k7", "deep space station k7"] }
 			]
 		},
 		{
@@ -305,7 +305,7 @@
 			"description": "A Starfleet base near Cardassian space, used as a fleet headquarters in time of war.",
 			"planets": [],
 			"stations": [
-				{ "name": "Starbase 234", "kind": "starbase", "aliases": ["starbase two three four", "starbase two thirty four"] }
+				{ "name": "Starbase 234", "kind": "starbase", "look": "drydock", "aliases": ["starbase two three four", "starbase two thirty four"] }
 			]
 		},
 		{
@@ -380,7 +380,7 @@
 				{ "name": "Praxis", "class": "D", "moon": "Qo'noS" }
 			],
 			"stations": [
-				{ "name": "First City orbital dock", "kind": "station", "orbit": "Qo'noS", "aliases": ["first city"] }
+				{ "name": "First City orbital dock", "kind": "station", "orbit": "Qo'noS", "look": "drydock", "aliases": ["first city"] }
 			]
 		},
 		{
@@ -461,7 +461,7 @@
 				{ "name": "Bajor IX", "class": "J" }
 			],
 			"stations": [
-				{ "name": "Deep Space 9", "kind": "starbase", "orbit": "Bajor", "aliases": ["deep space nine", "ds9", "ds nine", "terok nor"] }
+				{ "name": "Deep Space 9", "kind": "starbase", "orbit": "Bajor", "look": "ring", "aliases": ["deep space nine", "ds9", "ds nine", "terok nor"] }
 			],
 			"wormholes": [
 				{ "name": "Bajoran wormhole", "to": "Idran", "seconds": 10, "aliases": ["celestial temple", "gamma quadrant"] }

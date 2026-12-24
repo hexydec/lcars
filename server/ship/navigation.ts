@@ -3,14 +3,15 @@ import type { Command } from "../command.ts";
 import config from "../config.ts";
 import { broadcast } from "../events.ts";
 import { prepare, push } from "../narrate.ts";
-import { chartedName, describeSystem, discover, distance, edgeOf, findPlace, findSystem, findWormhole, known, mainPlanet, nearest, nearestStarbase, placeSpot, spot, systems, systemName, wormholeName, wormholeSpot, wormholesOf, type Place, type Position, type System, type Wormhole } from "../starmap.ts";
+import { baySpot, chartedName, describeSystem, discover, distance, edgeOf, findPlace, findSystem, findWormhole, known, mainPlanet, nearest, nearestStarbase, placeSpot, spot, systems, systemName, wormholeName, wormholeSpot, wormholesOf, type Place, type Position, type Station, type System, type Wormhole } from "../starmap.ts";
 import { ask, conditionReplies, release, state } from "../state.ts";
 import { digits, numberWords } from "../words.ts";
-import { atWarp, drawnFrom, drawnTime, gatherFor, reach, shortest, turnFor, way } from "../../shared/motion.ts";
+import { clearing, lineUp } from "../../shared/dock.ts";
+import { atWarp, berthing, drawnFrom, drawnTime, gatherFor, reach, shortest, turnFor, unberthing, way } from "../../shared/motion.ts";
 import { impulseName, shipTime, speedName, spokenList } from "../../shared/spoken.ts";
 import { contactsIn, findContact } from "./contacts.ts";
 import { impulseSpeed, inSpace, journeyHours, lightYears, warpSpeed } from "./measures.ts";
-import { destinationName, drawnIn, here, legOf, progress, ship, type Course, type Destination, type Speed } from "./model.ts";
+import { berth, destinationName, drawnIn, here, legOf, progress, ship, type Course, type Destination, type Speed } from "./model.ts";
 import { shipCommand, update } from "./view.ts";
 
 // how far short of a planet or station the ship drops out of warp, in the system's units, or half way on a shorter warp hop
@@ -18,6 +19,9 @@ const approach = 1;
 
 // how far short of a wormhole or a sensor contact the ship stops when it approaches one, in the system's units
 const standoff = 0.25;
+
+// the least time the ship takes to line up behind a station's docking bay before gliding in, however near it starts, in seconds
+const lineUpLeast = 5;
 
 // how far past a wormhole's far mouth the ship drops out of warp as it emerges, in the system's units
 const beyond = 0.25;
@@ -178,14 +182,17 @@ function bearing(destination: Destination, within: Position | null): number {
 	return from.x === to.x && from.y === to.y ? ship.heading : Math.atan2(to.y - from.y, to.x - from.x);
 }
 
-// where a course ends within the system it is bound for: at impulse, at the planet or station, or short of where it approaches; at
-// warp, short of it on the way in, or half way to it on a short hop from a place in the system, or at the edge of the system when
-// none is named
+// where a course ends within the system it is bound for: at impulse, lined up behind the docking bay of the station it docks at, at
+// the planet, or short of where it approaches; at warp, short of it on the way in, or half way to it on a short hop from a place in
+// the system, or at the edge of the system when none is named
 function endOf(destination: Destination, heading: number, warp: number, hop: Position | null, short: boolean): Position {
+	const system = findSystem(destination.system)!;
+	const station = !warp && !short ? system.stations?.find(item => item.name === destination.station) : undefined;
 	const spot = goalOf(destination, heading, short);
 	const gap = hop ? Math.min(approach, distance(hop, spot) / 2) : approach;
-	const edge = edgeOf(findSystem(destination.system)!);
-	return !warp ? spot
+	const edge = edgeOf(system);
+	return station ? baySpot(system, station, lineUp)
+		: !warp ? spot
 		: inSystem(destination) ? before(spot, heading, gap)
 		: { x: -Math.cos(heading) * edge, y: -Math.sin(heading) * edge };
 }
@@ -199,6 +206,19 @@ function doneBy(previous: Course | null): number {
 	return previous ? previous.done + previous.share * progress(previous) : 0;
 }
 
+// the station the ship is docked at, and its system, or null
+function dockedAt(): { system: System; station: Station } | null {
+	const system = ship.docked && ship.system ? findSystem(ship.system)! : null,
+			station = system?.stations?.find(item => item.name === ship.docked);
+	return system && station ? { system, station } : null;
+}
+
+// where a new course begins: clear of the front of the docking bay the ship is in, which it glides out of first, or where it is now
+function startOf(): { system: string | null; local: Position | null } {
+	const dock = dockedAt();
+	return dock ? { system: dock.system.name, local: baySpot(dock.system, dock.station, clearing) } : whereNow();
+}
+
 // where a journey begins, as said: the station or planet the ship is at, the system it is in, or deep space
 function whereFrom(): string {
 	return ship.docked ?? ship.orbit ?? (ship.system ? systemName(findSystem(ship.system)!) : "deep space");
@@ -207,9 +227,10 @@ function whereFrom(): string {
 // the course from where the ship is, and its heading, as the main viewer shows it: turning to face where it is going, then at impulse moving within
 // the system, or at warp gathering speed and jumping to warp, unless it is at warp already, to another system or on a hop within this
 // one; each leg takes as long as its distance at its speed; a new leg of the same journey, such as at a new speed or on from where it
-// dropped out of warp, keeps where the journey began and how much of it is done; approaching, it ends short of where it is bound
+// dropped out of warp, keeps where the journey began and how much of it is done; approaching, it ends short of where it is bound;
+// leaving a dock, the ship first clears the docking bay, and docking at impulse, it ends gliding into the station's bay
 function plot(destination: Destination, warp: number, impulse: number, carried: Course | null, short: boolean, pulled: boolean): { course: Course; heading: number } {
-	const now = whereNow();
+	const now = startOf();
 	const previous = carried ?? (ship.course && same(ship.course, destination) ? ship.course : null);
 	const within = now.system === destination.system ? now.local : null;
 	const heading = bearing(destination, within);
@@ -220,8 +241,10 @@ function plot(destination: Destination, warp: number, impulse: number, carried: 
 	const span = distance(from, inSpace(system, end));
 	const left = distance(from, inSpace(system, goal));
 	const done = doneBy(previous);
+	const clears = ship.docked ? unberthing * 1000 : 0,
+			berths = destination.station && !warp && !short ? berthing * 1000 : 0;
 	const departs = Date.now();
-	const moves = departs + (pulled ? 0 : turnFor(ship.heading, heading) * 1000);
+	const moves = departs + clears + (pulled ? 0 : turnFor(ship.heading, heading) * 1000);
 	const jumps = warp && !(ship.course && warped(ship.course)) ? moves + gatherFor * 1000 : null;
 	const course: Course = {
 		...destination,
@@ -241,7 +264,11 @@ function plot(destination: Destination, warp: number, impulse: number, carried: 
 		moves,
 		jumps,
 		initial: pulled && span > 0 ? Math.max(0, speedNow() * Math.cos(heading - ship.heading)) / span : 0,
-		arrives: (jumps ?? moves) + (drawnIn({ wormhole: destination.wormhole, warp, short }) ? drawnTime(span / impulseSpeed(impulse)) : span / (warp ? warpSpeed(warp) : impulseSpeed(impulse))) * 1000
+		clears,
+		berths,
+		arrives: (jumps ?? moves) + (drawnIn({ wormhole: destination.wormhole, warp, short }) ? drawnTime(span / impulseSpeed(impulse))
+			: berths ? Math.max(lineUpLeast, span / impulseSpeed(impulse))
+			: span / (warp ? warpSpeed(warp) : impulseSpeed(impulse))) * 1000 + berths
 	};
 	return { course, heading };
 }
@@ -249,7 +276,7 @@ function plot(destination: Destination, warp: number, impulse: number, carried: 
 // set the ship on its way from where it is, with what will be said on arriving voiced ahead of time, drawn in by a wormhole's pull
 // when it is
 function setOff(destination: Destination, warp: number, impulse: number, short: boolean, carried: Course | null = null, pulled = false): void {
-	const now = whereNow();
+	const now = startOf();
 	const plotted = plot(destination, warp, impulse, carried, short, pulled);
 	ship.course = plotted.course;
 	ship.heading = plotted.heading;
@@ -327,7 +354,7 @@ export function enterWormhole(system: System, wormhole: Wormhole): void {
 			mouth = wormholeSpot(far, far.wormholes!.find(item => item.name === wormhole.name)!),
 			warp = config.ship.maxWarp,
 			end = before(mouth, ship.heading, -beyond),
-			span = reach({ warp, departs: 0, moves: 0, jumps: 0, arrives: wormhole.seconds, drawn: false, initial: 0 }, warpSpeed(warp)),
+			span = reach({ warp, departs: 0, moves: 0, jumps: 0, arrives: wormhole.seconds, drawn: false, initial: 0, clears: 0, berths: 0 }, warpSpeed(warp)),
 			enters = Date.now();
 	ship.course = null;
 	ship.system = null;
@@ -437,6 +464,7 @@ function arrive(): void {
 		const station = system.stations?.find(item => item.name === course.station);
 		ship.orbit = station ? station.orbit ?? null : course.planet;
 		ship.docked = course.station;
+		Object.assign(ship, station ? berth(system, station) : {});
 	}
 	const said = arrivalSpeech(course);
 	if (said) {
@@ -708,13 +736,18 @@ export function dock(name: string | null, reply: string[]): void {
 	}
 }
 
-// release the docking clamps, staying where the ship is
-export function undock(reply: string[]): void {
-	if (ship.docked) {
-		reply.push(`Docking clamps released. We are clear of ${ship.docked}.`);
-		ship.docked = null;
-	} else {
+// release the docking clamps, gliding out clear of the front of the docking bay, facing the way it runs, unless the station named is
+// not the one the ship is docked at
+export function undock(name: string | null, reply: string[]): void {
+	const named = name ? lookUp(name)?.station?.name : undefined;
+	if (!ship.docked) {
 		reply.push("We are not docked.");
+	} else if (named && named !== ship.docked) {
+		reply.push(`Unable to comply. We are docked at ${ship.docked}.`);
+	} else {
+		reply.push(`Docking clamps released. We are clear of ${ship.docked}.`);
+		ship.local = startOf().local;
+		ship.docked = null;
 	}
 }
 

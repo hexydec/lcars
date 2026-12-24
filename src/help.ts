@@ -25,7 +25,7 @@ const sections: Section[] = [
 		about: "The helm needs a destination, a speed and \"engage\", together or one at a time. The ship flies there in real time, with the journey shown in the top row and on the main viewer.",
 		features: [
 			{ name: "Courses", commands: ["Set a course for Vulcan, warp 8, engage", "Set a course for Vulcan", "Warp 8", "Engage", "Make it so", "Take us home", "All stop"], note: "A new speed under way, such as \"maximum warp\", takes effect at once." },
-			{ name: "In a system", commands: ["Standard orbit", "Orbit Mars", "Break orbit", "Dock at Spacedock", "Undock", "Half impulse", "Set a course for the class M planet"] },
+			{ name: "In a system", commands: ["Standard orbit", "Orbit Mars", "Break orbit", "Dock at Spacedock", "Leave Spacedock", "Half impulse", "Set a course for the class M planet"] },
 			{ name: "Approaching", commands: ["Move closer", "Take us closer to Mars", "Approach Deep Space 9", "Investigate the anomaly", "Approach the anomaly at half impulse"], note: "The ship holds position a little short of a wormhole or a sensor contact." },
 			{ name: "Wormholes", commands: ["Set a course for the Bajoran wormhole", "Go through the wormhole", "Enter the conduit"], note: "Being drawn in puts the ship on yellow alert, which you stand down yourself." },
 			{ name: "Turning", commands: ["Turn to port", "Rotate 45 degrees to starboard", "Come about", "Turn to face Mars", "Point us at the anomaly"] },

@@ -1,11 +1,12 @@
 import { shortest } from "../shared/motion.ts";
 import type { Ship } from "./api.ts";
-import { anomaly, conduit, looks, planet, star, stars, station, walls, wormhole, type View } from "./bodies.ts";
+import { anomaly, conduit, looks, planet, star, stars, walls, wormhole, type View } from "./bodies.ts";
 import { element } from "./dom.ts";
 import { on } from "./events.ts";
 import { follow, frame as flight, type Sight } from "./flight.ts";
 import { register } from "./panels.ts";
 import { focuses, scenes } from "./scenery.ts";
+import { bay, station } from "./stations.ts";
 
 // the main viewer: the ship's view as navigation has it fly through the system it is in, over a field of stars that stream past at
 // the ship's speed and sweep across as it turns, with a mission's scene over it
@@ -86,7 +87,7 @@ function drawStars(width: number, height: number, size: number, dt: number, turn
 	ctx.lineCap = "butt";
 }
 
-// a star, planet, station, wormhole or sensor contact of the system as the ship sees it
+// a star, planet, station, docking bay, wormhole or sensor contact of the system as the ship sees it
 function sighted(view: View, sight: Sight): void {
 	const { pose, size } = { pose: sight.pose, size: view.size };
 	if (sight.kind === "star") {
@@ -97,8 +98,10 @@ function sighted(view: View, sight: Sight): void {
 		wormhole(view, pose);
 	} else if (sight.kind === "contact") {
 		anomaly(view, pose);
+	} else if (sight.bay) {
+		bay(view, sight.bay);
 	} else {
-		station(view, pose);
+		station(view, sight.look, pose);
 	}
 }
 

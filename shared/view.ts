@@ -7,14 +7,15 @@ export type Position = { x: number; y: number };
 export type Screen = { scene: string | null; magnify: number; on: boolean };
 
 // a system as the main viewer flies through it: its name, the colour of its star, and where its star, planets, moons, stations,
-// wormholes and the sensor contacts in it lie in space, with each planet's class and whether it is a moon or assimilated
+// wormholes and the sensor contacts in it lie in space, with each planet's class and whether it is a moon or assimilated, and how each
+// station looks and the way its docking bay runs
 export type Layout = {
 	name: string;
 	star: string;
 	x: number;
 	y: number;
 	planets: { name: string; class: string; moon: boolean; assimilated: boolean; x: number; y: number }[];
-	stations: { name: string; x: number; y: number }[];
+	stations: { name: string; look: string; bay: number; x: number; y: number }[];
 	wormholes: { name: string; x: number; y: number }[];
 	contacts: { name: string; x: number; y: number }[];
 };
@@ -30,13 +31,14 @@ export type Layout = {
 // when the leg began and how much the leg covers, from 0 to 1, and how long the rest of the journey takes after the leg, in
 // milliseconds, where on the chart the leg runs from and to, where in space it starts and ends, its speed, and when the ship sets off,
 // begins to move, jumps to warp, unless it is at warp already, and arrives, in milliseconds from now, and how fast it is going as it
-// begins, in shares of the leg each second; the course laid in at the helm,
+// begins, in shares of the leg each second, and how long it spends clearing a docking bay and gliding into one, in milliseconds; the
+// course laid in at the helm,
 // waiting to be engaged: where it would set off from and go to, at what speed, and how long it would take, in milliseconds, unless it
 // cannot be done at that speed; its systems, and what the main viewer shows
 export type ShipView = {
 	name: string;
 	system: string | null;
-	transit: { id: number; wormhole: string; start: Position; mouth: Position; end: Position; warp: number; departs: number; moves: number; jumps: number; arrives: number; drawn: boolean; initial: number } | null;
+	transit: { id: number; wormhole: string; start: Position; mouth: Position; end: Position; warp: number; departs: number; moves: number; jumps: number; arrives: number; drawn: boolean; initial: number; clears: number; berths: number } | null;
 	position: Position;
 	edge: boolean;
 	orbit: string | null;
@@ -71,6 +73,8 @@ export type ShipView = {
 		arrives: number;
 		drawn: boolean;
 		initial: number;
+		clears: number;
+		berths: number;
 	} | null;
 	laidIn: { leaving: string; to: string; warp: number; impulse: number; takes: number | null } | null;
 	shields: boolean;

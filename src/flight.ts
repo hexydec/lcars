@@ -1,4 +1,5 @@
-import { atWarp, drawnFrom, shortest, through, timed, turnFor, warpingOn, way, type Leg } from "../shared/motion.ts";
+import { bayAside, bayBack, berthAt, inBay } from "../shared/dock.ts";
+import { atWarp, drawnFrom, ends, shortest, through, timed, turnFor, unberthing, warpingOn, way, type Leg } from "../shared/motion.ts";
 import type { Layout, Ship } from "./api.ts";
 import type { Pose } from "./bodies.ts";
 
@@ -14,16 +15,22 @@ type Point = { x: number; y: number; h: number };
 // where the camera is, and the way it faces in radians anticlockwise from east
 type Camera = Point & { yaw: number };
 
-// a star, planet, station, wormhole or sensor contact: what it is, how it looks, its name, where it lies, and its radius, or a
-// station's size
-type Body = { kind: "star" | "planet" | "station" | "wormhole" | "contact"; look: string; name: string; x: number; y: number; r: number };
+// a star, planet, station, wormhole or sensor contact: what it is, how it looks, its name, where it lies, its radius, or a station's
+// size, and the way a station's docking bay runs
+type Body = { kind: "star" | "planet" | "station" | "wormhole" | "contact"; look: string; name: string; x: number; y: number; r: number; bay: number };
 
 // how the camera moves: from where it was, turning to a heading between two times, and moving to where it is going along a leg, on
-// the clock the frames are drawn by, as the ship does, or gliding there at impulse when it comes to rest somewhere new
-type Plan = { from: Camera; to: Camera; turn: [number, number]; leg: Leg };
+// the clock the frames are drawn by, as the ship does, or gliding there at impulse when it comes to rest somewhere new; leaving a dock
+// it first glides out of the bay from its berth, and docking it keeps the station ahead as it lines up, then glides on into the berth
+type Plan = { from: Camera; to: Camera; turn: [number, number]; leg: Leg; out: Camera | null; into: Camera | null; watch: { x: number; y: number } | null };
 
-// a body as the camera sees it this frame: what it is, its name, and where it is drawn
-export type Sight = { kind: Body["kind"]; look: string; name: string; pose: Pose };
+// a station's docking bay as the camera sees it: how far its middle is ahead of the camera, to the right and above, the way along it
+// and across it to its right, each as how far ahead and to the right a unit along it goes, and where its station is from its middle,
+// along and across it, in a system's units
+export type Bay = { forward: number; side: number; up: number; along: { f: number; s: number }; across: { f: number; s: number }; station: { along: number; across: number } };
+
+// a body as the camera sees it this frame: what it is, its name, and where it is drawn, or for a station's docking bay, how it lies
+export type Sight = { kind: Body["kind"] | "bay"; look: string; name: string; pose: Pose; bay: Bay | null };
 
 // what the ship's view shows this frame: the way the camera faces, what it sees from far to near, the subject magnification brings to
 // the middle, how fast the stars stream past, only at warp, how bright the flash of the jump to warp is, and, inside a wormhole, how far
@@ -51,6 +58,9 @@ const starRadius = 0.1;
 const stationSize = 0.012;
 const wormholeRadius = 0.03;
 const contactRadius = 0.15;
+
+// how near a station's docking bay is drawn, in a system's units
+const bayRange = 0.8;
 
 // how near the ship comes to a wormhole for it to open, in a system's units, and how long it takes to open, and to close once the
 // ship is further off, in seconds
@@ -82,23 +92,43 @@ function ease(t: number): number {
 
 // a leg at impulse between two moments, or none when they are the same
 function cruising(start: number, end: number): Leg {
-	return { warp: 0, departs: start, moves: start, jumps: null, arrives: end, drawn: false, initial: 0 };
+	return { warp: 0, departs: start, moves: start, jumps: null, arrives: end, drawn: false, initial: 0, clears: 0, berths: 0 };
 }
 
 // the camera staying where it is
 function still(at: Camera): Plan {
-	return { from: at, to: at, turn: [0, 0], leg: cruising(0, 0) };
+	return { from: at, to: at, turn: [0, 0], leg: cruising(0, 0), out: null, into: null, watch: null };
+}
+
+// the way from one place to another, or a way of its own when they are the same
+function towards(from: { x: number; y: number }, to: { x: number; y: number }, otherwise: number): number {
+	return Math.hypot(to.x - from.x, to.y - from.y) > 1e-9 ? Math.atan2(to.y - from.y, to.x - from.x) : otherwise;
 }
 
 // the stars, planets, moons, stations, wormholes and sensor contacts of the systems, with an assimilated planet looking the Borg's
 function layout(systems: Layout[]): Body[] {
 	return systems.flatMap(system => [
-		{ kind: "star", look: system.star, name: system.name, x: system.x, y: system.y, r: starRadius },
-		...system.planets.map((planet): Body => ({ kind: "planet", look: planet.assimilated ? "borg" : planet.class, name: planet.name, x: planet.x, y: planet.y, r: planet.moon ? moonRadius : radii[planet.class] ?? planetRadius })),
-		...system.stations.map((station): Body => ({ kind: "station", look: "", name: station.name, x: station.x, y: station.y, r: stationSize })),
-		...system.wormholes.map((wormhole): Body => ({ kind: "wormhole", look: "", name: wormhole.name, x: wormhole.x, y: wormhole.y, r: wormholeRadius })),
-		...system.contacts.map((contact): Body => ({ kind: "contact", look: "", name: contact.name, x: contact.x, y: contact.y, r: contactRadius }))
+		{ kind: "star", look: system.star, name: system.name, x: system.x, y: system.y, r: starRadius, bay: 0 },
+		...system.planets.map((planet): Body => ({ kind: "planet", look: planet.assimilated ? "borg" : planet.class, name: planet.name, x: planet.x, y: planet.y, r: planet.moon ? moonRadius : radii[planet.class] ?? planetRadius, bay: 0 })),
+		...system.stations.map((station): Body => ({ kind: "station", look: station.look, name: station.name, x: station.x, y: station.y, r: stationSize, bay: station.bay })),
+		...system.wormholes.map((wormhole): Body => ({ kind: "wormhole", look: "", name: wormhole.name, x: wormhole.x, y: wormhole.y, r: wormholeRadius, bay: 0 })),
+		...system.contacts.map((contact): Body => ({ kind: "contact", look: "", name: contact.name, x: contact.x, y: contact.y, r: contactRadius, bay: 0 }))
 	]);
+}
+
+// the way along a heading, and to its right
+function axes(yaw: number): { ahead: { x: number; y: number }; right: { x: number; y: number } } {
+	return { ahead: { x: Math.cos(yaw), y: Math.sin(yaw) }, right: { x: Math.sin(yaw), y: -Math.cos(yaw) } };
+}
+
+// the berth of a station's docking bay, facing the way it runs
+function berthed(station: Body): Camera {
+	return { ...inBay(station, station.bay, berthAt), h: 0, yaw: station.bay };
+}
+
+// the station a course docks at, at impulse, or none
+function docking(course: NonNullable<Ship["course"]>): Body | undefined {
+	return course.warp || course.short ? undefined : bodies.find(body => body.kind === "station" && body.name === course.station);
 }
 
 // how open a wormhole's mouth is, from 0 when closed to 1, as it opens smoothly or closes from where it was
@@ -119,37 +149,19 @@ function openness(body: Body, at: Camera, time: number): number {
 	return body.kind === "wormhole" ? level(mouths.get(key), time) : 1;
 }
 
-// where the camera rests at a body, facing along a heading: just inside a wormhole's mouth as it enters, so it fills the view; docked
-// beside a station, with it to the right; above and before a planet in orbit, so it fills the lower part of the view; or further off,
-// with the planet ahead and below
+// where the camera rests at a body, facing along a heading: just inside a wormhole's mouth as it enters, so it fills the view; above
+// and before a planet in orbit, so it fills the lower part of the view; or further off, with the planet ahead and below
 function restAt(body: Body, yaw: number, orbiting: boolean): Camera {
-	const ahead = { x: Math.cos(yaw), y: Math.sin(yaw) };
-	const right = { x: Math.sin(yaw), y: -Math.cos(yaw) };
-	if (body.kind === "wormhole") {
-		return { x: body.x - ahead.x * body.r * entering, y: body.y - ahead.y * body.r * entering, h: 0, yaw };
-	} else if (body.kind === "station") {
-		const back = body.r / 0.14;
-		return { x: body.x - ahead.x * back - right.x * 0.3 * back, y: body.y - ahead.y * back - right.y * 0.3 * back, h: 0, yaw };
-	}
-	const back = body.r / (orbiting ? 0.9 : 0.25);
-	return { x: body.x - ahead.x * back, y: body.y - ahead.y * back, h: body.r * 1.17, yaw };
+	const { ahead } = axes(yaw),
+			back = body.kind === "wormhole" ? body.r * entering : body.r / (orbiting ? 0.9 : 0.25);
+	return { x: body.x - ahead.x * back, y: body.y - ahead.y * back, h: body.kind === "wormhole" ? 0 : body.r * 1.17, yaw };
 }
 
-// where the ship's camera rests: docked at its station, in orbit of its planet, near the planet it stopped by, or where it is in its
-// system, or in deep space
+// where the ship's camera rests, facing its heading: off the planet it is at, in orbit or not, or where the ship is, such as in a
+// docking bay's berth or clear of its front, or in deep space
 function resting(next: Ship): Camera {
-	const at = next.at;
-	const station = bodies.find(body => body.kind === "station" && body.name === next.docked);
-	const orbiting = bodies.find(body => body.kind === "planet" && body.name === next.orbit);
-	const near = bodies.find(body => body.kind === "planet" && body.x === at.x && body.y === at.y);
-	if (station) {
-		return restAt(station, next.heading, true);
-	} else if (orbiting) {
-		return restAt(orbiting, next.heading, true);
-	} else if (near) {
-		return restAt(near, next.heading, false);
-	}
-	return { ...at, h: 0, yaw: next.heading };
+	const near = bodies.find(body => body.kind === "planet" && body.x === next.at.x && body.y === next.at.y);
+	return near ? restAt(near, next.heading, near.name === next.orbit) : { ...next.at, h: 0, yaw: next.heading };
 }
 
 // where a journey begins, as the viewer opens part way through it: where the ship set off, facing its heading
@@ -157,11 +169,14 @@ function setOff(next: Ship, course: NonNullable<Ship["course"]>): Camera {
 	return { ...course.start, h: 0, yaw: next.heading };
 }
 
-// where a journey ends: in orbit of its planet, docked at its station or entering its wormhole at impulse, or where it drops out of
-// warp or stops short of what it approached
+// where a journey ends: lined up behind its station's docking bay, facing the station, in orbit of its planet or entering its
+// wormhole at impulse, or where it drops out of warp or stops short of what it approached
 function ending(next: Ship, course: NonNullable<Ship["course"]>): Camera {
-	const target = bodies.find(body => body.kind === "station" ? body.name === course.station : body.kind === "wormhole" ? body.name === course.wormhole : body.kind === "planet" && body.name === course.planet);
-	return !course.warp && !course.short && target ? restAt(target, next.heading, true) : { ...course.end, h: 0, yaw: next.heading };
+	const station = docking(course),
+			target = bodies.find(body => body.kind === "wormhole" ? body.name === course.wormhole : body.kind === "planet" && body.name === course.planet);
+	return station ? { ...course.end, h: 0, yaw: towards(course.end, station, station.bay) }
+		: !course.warp && !course.short && target ? restAt(target, next.heading, true)
+		: { ...course.end, h: 0, yaw: next.heading };
 }
 
 // how far the camera's leg runs, from where it was to where it is going, in units
@@ -169,11 +184,26 @@ function span(): number {
 	return Math.hypot(plan.to.x - plan.from.x, plan.to.y - plan.from.y);
 }
 
-// where the camera is and the way it faces: turning, then moving along its leg as the ship does
+// the point part way from one place to another, facing a way
+function between(from: Camera, to: Camera, done: number, yaw: number): Camera {
+	return { x: from.x + (to.x - from.x) * done, y: from.y + (to.y - from.y) * done, h: from.h + (to.h - from.h) * done, yaw };
+}
+
+// where the camera is and the way it faces: gliding out of a docking bay, turning, then moving along its leg as the ship does, keeping
+// the station it docks at ahead, and gliding into a docking bay, turning to face the way it runs as it begins to
 function camera(time: number): Camera {
-	const yaw = plan.from.yaw + shortest(plan.to.yaw - plan.from.yaw) * ease(through(time, ...plan.turn));
-	const done = way(plan.leg, span(), time);
-	return { x: plan.from.x + (plan.to.x - plan.from.x) * done, y: plan.from.y + (plan.to.y - plan.from.y) * done, h: plan.from.h + (plan.to.h - plan.from.h) * done, yaw };
+	const leg = plan.leg,
+			cleared = leg.departs + leg.clears,
+			berthing = ends(leg);
+	if (plan.out && time < cleared) {
+		return between(plan.out, plan.from, ease(through(time, leg.departs, cleared)), plan.out.yaw);
+	} else if (plan.into && time > berthing) {
+		const turned = ease(through(time, berthing, berthing + turnFor(plan.to.yaw, plan.into.yaw)));
+		return between(plan.to, plan.into, ease(through(time, berthing, leg.arrives)), plan.to.yaw + shortest(plan.into.yaw - plan.to.yaw) * turned);
+	}
+	const at = between(plan.from, plan.to, way(leg, span(), time), 0),
+			facing = plan.watch ? towards(at, plan.watch, plan.to.yaw) : plan.to.yaw;
+	return { ...at, yaw: plan.from.yaw + shortest(facing - plan.from.yaw) * ease(through(time, ...plan.turn)) };
 }
 
 // how fast the stars stream past: only at warp, faster as the ship's speed rises from warp 1 towards its highest warp factor, in
@@ -210,39 +240,67 @@ export function follow(next: Ship, now: number, running: boolean): void {
 		// the journey under way, as already planned, such as the ship jumping to warp on time
 	} else if (course) {
 
-		// a journey: turning to the heading, then moving at impulse, or gathering speed and jumping to warp, or on at warp, or turning as
-		// it goes when it begins on the move, as when a wormhole draws it in
+		// a journey: gliding out of the docking bay it was in, turning to the heading, then moving at impulse, or gathering speed and
+		// jumping to warp, or on at warp, or turning as it goes when it begins on the move, as when a wormhole draws it in, and docking,
+		// lining up behind the bay to glide into it
 		const leg = timed(course, now),
-				from = running ? here : setOff(next, course);
-		plan = { from, to: ending(next, course), turn: [leg.departs, leg.departs + turnFor(from.yaw, next.heading)], leg };
+				left = leg.clears ? bodies.find(body => body.kind === "station" && body.name === course.leaving) : undefined,
+				out = left ? (running ? here : berthed(left)) : null,
+				station = docking(course),
+				from = out ? { ...course.start, h: 0, yaw: out.yaw } : running ? here : setOff(next, course),
+				facing = station ? towards(from, station, next.heading) : next.heading;
+		plan = {
+			from,
+			to: ending(next, course),
+			turn: [leg.departs + leg.clears, leg.departs + leg.clears + turnFor(from.yaw, facing)],
+			leg,
+			out,
+			into: station ? berthed(station) : null,
+			watch: station ? { x: station.x, y: station.y } : null
+		};
 	} else if (transit) {
 
 		// through a wormhole: jumping to warp at its mouth, on through the conduit, and dropping out of warp past its far mouth
 		const leg = timed(transit, now);
-		plan = { from: { ...transit.start, h: 0, yaw: next.heading }, to: { ...transit.end, h: 0, yaw: next.heading }, turn: [leg.departs, leg.moves], leg };
+		plan = { from: { ...transit.start, h: 0, yaw: next.heading }, to: { ...transit.end, h: 0, yaw: next.heading }, turn: [leg.departs, leg.moves], leg, out: null, into: null, watch: null };
 	} else {
 
-		// at rest: settling where a journey ended, or gliding to where the ship now is, such as out of orbit, turning to its heading
-		const target = resting(next);
-		const arrived = Boolean(before?.course && !before.course.warp);
-		plan = !running ? still(target) : same(plan.to, target) ? plan : { from: here, to: target, turn: [now, now + turnFor(here.yaw, target.yaw)], leg: cruising(now, now + (arrived ? settle : glide)) };
+		// at rest: settling where a journey ended, gliding slowly out of a docking bay, or gliding to where the ship now is, such as out of
+		// orbit, turning to its heading
+		const target = resting(next),
+				arrived = Boolean(before?.course && !before.course.warp),
+				undocked = Boolean(before?.docked && !next.docked);
+		plan = !running ? still(target) : same(plan.to, target) ? plan : { from: here, to: target, turn: [now, now + turnFor(here.yaw, target.yaw)], leg: cruising(now, now + (undocked ? unberthing : arrived ? settle : glide)), out: null, into: null, watch: null };
 	}
 }
 
 // the ship's view this frame: each body in front of the camera, in perspective, from the furthest to the nearest, if it is big enough
 // to see, with a wormhole as open as the ship's nearness makes it, but not the far mouth of the one the ship is passing through, so its
-// conduit ends in open space; the subject is the station docked at, the planet orbited or bound for, the wormhole or contact bound
-// for, or the star
+// conduit ends in open space, and the docking bay of each station near enough, by its middle; the subject is the station docked at,
+// the planet orbited or bound for, the wormhole or contact bound for, or the star
 export function frame(time: number): Frame {
 	const at = camera(time);
-	const ahead = { x: Math.cos(at.yaw), y: Math.sin(at.yaw) };
-	const right = { x: Math.sin(at.yaw), y: -Math.cos(at.yaw) };
+	const { ahead, right } = axes(at.yaw);
 	const seen = bodies.filter(body => !(body.kind === "wormhole" && body.name === ship?.transit?.wormhole)).map(body => {
 		const forward = (body.x - at.x) * ahead.x + (body.y - at.y) * ahead.y;
 		const side = (body.x - at.x) * right.x + (body.y - at.y) * right.y;
 		const r = (body.kind === "station" ? body.r / (0.14 * forward) : body.r / forward) * openness(body, at, time);
-		return { body, forward, pose: { x: focal * side / forward, y: focal * at.h / forward, r: focal * r } };
+		return { body, forward, pose: { x: focal * side / forward, y: focal * at.h / forward, r: focal * r }, bay: null as Bay | null };
 	}).filter(({ forward, pose }) => forward > 0.001 && pose.r >= smallest && Math.abs(pose.x) < 3 + pose.r && pose.y - pose.r < 2 && pose.r < 30);
+	const bays = bodies.filter(body => body.kind === "station").map(body => {
+		const middle = inBay(body, body.bay, 0),
+				way = axes(body.bay),
+				forward = (middle.x - at.x) * ahead.x + (middle.y - at.y) * ahead.y,
+				bay: Bay = {
+					forward,
+					side: (middle.x - at.x) * right.x + (middle.y - at.y) * right.y,
+					up: -at.h,
+					along: { f: way.ahead.x * ahead.x + way.ahead.y * ahead.y, s: way.ahead.x * right.x + way.ahead.y * right.y },
+					across: { f: way.right.x * ahead.x + way.right.y * ahead.y, s: way.right.x * right.x + way.right.y * right.y },
+					station: { along: bayBack, across: bayAside }
+				};
+		return { body, forward, pose: { x: 0, y: 0, r: 0 }, bay, near: Math.hypot(middle.x - at.x, middle.y - at.y) };
+	}).filter(({ near }) => near < bayRange);
 	const name = ship?.docked ?? ship?.orbit ?? ship?.course?.station ?? ship?.course?.wormhole ?? ship?.course?.contact ?? ship?.course?.planet ?? "";
 	const subject = seen.find(({ body }) => body.kind !== "star" && body.name === name) ?? seen.find(({ body }) => body.kind === "star");
 	const jump = plan.leg.jumps;
@@ -252,7 +310,7 @@ export function frame(time: number): Frame {
 	const shake = plan.leg.drawn && time < plan.leg.arrives ? through(time, drawnFrom(plan.leg), plan.leg.arrives) ** 2 : 0;
 	return {
 		yaw: at.yaw,
-		sights: seen.sort((a, b) => b.forward - a.forward).map(({ body, pose }) => ({ kind: body.kind, look: body.look, name: body.name, pose })),
+		sights: [...seen, ...bays].sort((a, b) => b.forward - a.forward).map(({ body, pose, bay }) => ({ kind: bay ? "bay" : body.kind, look: body.look, name: body.name, pose, bay })),
 		focus: subject ? { x: Math.max(-0.45, Math.min(0.45, subject.pose.x)), y: Math.max(-0.45, Math.min(0.45, subject.pose.y)) } : { x: 0, y: 0 },
 		pace: pace(time),
 		flash,

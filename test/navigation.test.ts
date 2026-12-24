@@ -4,10 +4,11 @@ import { addContact, findContact, loseContact, setReadings } from "../server/shi
 import { legOf, ship } from "../server/ship/model.ts";
 import { laidInCourse, location, navigationState } from "../server/ship/navigation.ts";
 import { shipValues } from "../server/ship/systems.ts";
-import { chart, discover, distance, edgeOf, findPlace, forget, findSystem, spot, stationSpot, wormholeSpot, type Position } from "../server/starmap.ts";
+import { bayHeading, baySpot, chart, discover, distance, edgeOf, findPlace, forget, findSystem, spot, wormholeSpot, type Position } from "../server/starmap.ts";
+import { berthAt, clearing, lineUp } from "../shared/dock.ts";
 import { asking, setCondition, state } from "../server/state.ts";
 import { runTool } from "../server/tools.ts";
-import { along, drawnFrom, shortest, way } from "../shared/motion.ts";
+import { along, berthing, drawnFrom, ends, shortest, turnFor, unberthing, way } from "../shared/motion.ts";
 import { route, run } from "./helpers.ts";
 
 // move the clock on to the end of the journey under way
@@ -26,11 +27,13 @@ function towards(from: Position, to: Position): number {
 }
 
 describe("navigation", () => {
-	it("starts docked at Earth Spacedock", () => {
+	it("starts docked at Earth Spacedock, in the berth of its docking bay, facing along it", () => {
 		assert.equal(ship.system, "Sol");
 		assert.equal(ship.docked, "Earth Spacedock");
-		const sol = findSystem("Sol")!;
-		assert.deepEqual(ship.local, stationSpot(sol, sol.stations!.find(station => station.name === "Earth Spacedock")!));
+		const sol = findSystem("Sol")!,
+				station = sol.stations!.find(item => item.name === "Earth Spacedock")!;
+		assert.deepEqual(ship.local, baySpot(sol, station, berthAt));
+		assert.equal(ship.heading, bayHeading(station));
 	});
 
 	it("lays in a course without engaging", async () => {
@@ -143,6 +146,40 @@ describe("navigation", () => {
 		assert.equal(ship.orbit, "Bajor");
 	});
 
+	it("faces along a station's docking bay once docked, clears the bay before turning to leave, and glides into it to dock", async () => {
+		const station = findSystem("Bajor")!.stations!.find(item => item.name === "Deep Space 9")!;
+		assert.equal(ship.heading, bayHeading(station));
+		const bajor = findSystem("Bajor")!;
+		await run("orbit Bajor");
+		assert.deepEqual(ship.course!.start, baySpot(bajor, station, clearing));
+		assert.equal(ship.course!.clears, unberthing * 1000);
+		assert.ok(Math.abs(ship.course!.moves - ship.course!.departs - (unberthing + turnFor(bayHeading(station), ship.heading)) * 1000) < 1e-3);
+		assert.equal(ship.course!.berths, 0);
+		arrive();
+		await run("dock at Deep Space 9");
+		assert.deepEqual(ship.course!.end, baySpot(bajor, station, lineUp));
+		assert.equal(ship.course!.clears, 0);
+		assert.equal(ship.course!.berths, berthing * 1000);
+		assert.ok(ship.course!.arrives - ship.course!.moves >= (5 + berthing) * 1000);
+		mock.timers.tick(ends(legOf(ship.course!)) * 1000 - Date.now() + 1);
+		assert.equal(ship.docked, null);
+		arrive();
+		assert.equal(ship.docked, "Deep Space 9");
+		assert.deepEqual(ship.local, baySpot(bajor, station, berthAt));
+		assert.equal(ship.heading, bayHeading(station));
+	});
+
+	it("refuses to turn while docked, or to leave another station, and undocks facing along the bay, turning from there", async () => {
+		const station = findSystem("Bajor")!.stations!.find(item => item.name === "Deep Space 9")!;
+		assert.equal((await run("turn around")).reply, "Unable to comply. We are docked at Deep Space 9.");
+		assert.equal((await run("leave Earth Spacedock")).reply, "Unable to comply. We are docked at Deep Space 9.");
+		assert.equal((await run("leave Deep Space 9")).reply, "Docking clamps released. We are clear of Deep Space 9.");
+		assert.deepEqual(ship.local, baySpot(findSystem("Bajor")!, station, clearing));
+		assert.equal(ship.heading, bayHeading(station));
+		assert.equal((await run("turn around")).reply, "Coming about.");
+		assert.ok(Math.abs(shortest(ship.heading - bayHeading(station) - Math.PI)) < 1e-9);
+	});
+
 	it("stops part way at impulse, and sets off again from there", async () => {
 		const bajor = findSystem("Bajor")!;
 		const from = ship.local!;
@@ -183,9 +220,9 @@ describe("navigation", () => {
 		assert.equal(ship.docked, "Deep Space 9");
 	});
 
-	it("changes speed at impulse at once, going on from where it is", async () => {
+	it("changes speed at impulse at once, going on from where it is, having cleared the docking bay", async () => {
 		const bajor = findSystem("Bajor")!;
-		const from = ship.local!;
+		const from = baySpot(bajor, bajor.stations!.find(item => item.name === ship.docked)!, clearing);
 		const to = spot(bajor, "Bajor IX");
 		await run("set course for Bajor IX, full impulse, engage");
 		mock.timers.tick(ship.course!.moves - ship.course!.departs + (ship.course!.arrives - ship.course!.moves) / 2);
@@ -242,7 +279,7 @@ describe("wormholes", () => {
 		assert.equal((await run("set course for Earth")).reply, "Unable to comply. We are inside the Bajoran wormhole.");
 		assert.equal((await run("all stop")).reply, "Unable to comply. We are inside the Bajoran wormhole.");
 		const passage = ship.transit!,
-				leg = { warp: passage.warp, departs: passage.enters / 1000, moves: passage.enters / 1000, jumps: passage.enters / 1000, arrives: passage.emerges / 1000, drawn: false, initial: 0 },
+				leg = { warp: passage.warp, departs: passage.enters / 1000, moves: passage.enters / 1000, jumps: passage.enters / 1000, arrives: passage.emerges / 1000, drawn: false, initial: 0, clears: 0, berths: 0 },
 				span = distance(passage.start, passage.end),
 				before = (seconds: number) => way(leg, span, passage.emerges / 1000 - seconds);
 		assert.ok(Math.abs((before(0.0005) - before(0.0015)) * span / 0.001 - 0.3) < 0.01);

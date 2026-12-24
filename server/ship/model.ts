@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import config from "../config.ts";
-import { edgeOf, findPlace, findSystem, placeSpot, systemName, wormholeName, type Position } from "../starmap.ts";
+import { bayHeading, baySpot, edgeOf, findPlace, findSystem, placeSpot, systemName, wormholeName, type Position, type Station, type System } from "../starmap.ts";
+import { berthAt } from "../../shared/dock.ts";
 import { along, type Leg } from "../../shared/motion.ts";
 
 // where the ship is bound: a system, and the planet to orbit, the station to dock at, the wormhole to enter on arrival, or the sensor
@@ -19,7 +20,8 @@ export type Speed = { warp: number } | { impulse: number };
 // at impulse, or where it drops out of warp, whether it stops short of where it is bound, approaching it rather than arriving, and
 // whether a wormhole's pull is drawing the ship in, which the helm can't stop; it is timed, as the main viewer shows it, in
 // milliseconds, by when it was set and the ship begins to turn to its heading, when it begins to move, when it jumps to warp, unless it
-// is at warp already, and when it arrives, and it begins at a speed, in shares of the leg each second, when the ship was moving
+// is at warp already, and when it arrives, and it begins at a speed, in shares of the leg each second, when the ship was moving; it
+// spends time clearing a docking bay as it begins, when the ship was docked, and gliding into one as it ends docking, in milliseconds
 export type Course = Destination & {
 	short: boolean;
 	pulled: boolean;
@@ -38,6 +40,8 @@ export type Course = Destination & {
 	jumps: number | null;
 	arrives: number;
 	initial: number;
+	clears: number;
+	berths: number;
 };
 
 // the ship: where it is, or where it is going, and its systems; it is in no system at warp or in deep space,
@@ -68,7 +72,12 @@ export type Ship = {
 
 const file = path.resolve(import.meta.dirname, "..", "..", config.ship.file);
 
-// a new ship, docked where the config says
+// where a ship docked at a station lies and faces: in the berth of its docking bay, facing along it
+export function berth(system: System, station: Station): { local: Position; heading: number } {
+	return { local: baySpot(system, station, berthAt), heading: bayHeading(station) };
+}
+
+// a new ship, docked where the config says, or in orbit there
 export function launch(): Ship {
 	const place = findPlace(config.ship.start)!;
 	return {
@@ -78,6 +87,7 @@ export function launch(): Ship {
 		local: placeSpot(place),
 		edge: false,
 		heading: 0,
+		...place.station ? berth(place.system, place.station) : {},
 		orbit: place.station?.orbit ?? place.planet?.name ?? null,
 		docked: place.station?.name ?? null,
 		helm: { destination: null, speed: null },
@@ -106,9 +116,17 @@ function placed(saved: Partial<Ship>): Position | null {
 }
 
 // the saved ship, over a new one so anything the file lacks takes its starting value, with the main viewer on as the computer
-// starts, and its place in its system worked out when the file is from before ships had one
-const saved: Partial<Ship> = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
-export const ship: Ship = { ...launch(), ...saved, viewer: true, ...existsSync(file) && !("local" in saved) ? { local: placed(saved) } : {} };
+// starts, its place in its system worked out when the file is from before ships had one, and in the berth of the station it is
+// docked at, facing along the bay
+const saved: Partial<Ship> = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {},
+		dockedAt = saved.system && saved.docked ? findSystem(saved.system)?.stations?.find(station => station.name === saved.docked) : undefined;
+export const ship: Ship = {
+	...launch(),
+	...saved,
+	viewer: true,
+	...existsSync(file) && !("local" in saved) ? { local: placed(saved) } : {},
+	...dockedAt ? berth(findSystem(saved.system!)!, dockedAt) : {}
+};
 let saving = Promise.resolve();
 
 export function save(): void {
@@ -126,7 +144,7 @@ export function drawnIn(course: { wormhole: string | null; warp: number; short: 
 
 // a course's times in seconds
 export function legOf(course: Course): Leg {
-	return { warp: course.warp, departs: course.departs / 1000, moves: course.moves / 1000, jumps: course.jumps === null ? null : course.jumps / 1000, arrives: course.arrives / 1000, drawn: drawnIn(course), initial: course.initial };
+	return { warp: course.warp, departs: course.departs / 1000, moves: course.moves / 1000, jumps: course.jumps === null ? null : course.jumps / 1000, arrives: course.arrives / 1000, drawn: drawnIn(course), initial: course.initial, clears: course.clears / 1000, berths: course.berths / 1000 };
 }
 
 // how far along its course the ship is now, from 0 to 1, as the main viewer shows it
