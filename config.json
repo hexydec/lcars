@@ -91,11 +91,36 @@
 		"queue": 200
 	},
 	"ship": {
+		"name": "USS Kestrel",
+		"built": "2365-04-22",
 		"file": "cache/ship.json",
 		"start": "Earth Spacedock",
-		"decks": 4,
-		"maxWarp": 9.2,
-		"cruisingWarp": 6,
+		"decks": [
+			{ "rooms": [
+				{ "id": "bridge", "type": "bridge", "size": "large" },
+				{ "id": "engineering", "type": "engineering", "size": "large" },
+				{ "id": "galley", "type": "galley", "size": "medium" },
+				{ "id": "cat", "type": "quarters", "size": "small" }
+			] },
+			{ "rooms": [
+				{ "id": "tenforward", "type": "tenForward", "size": "large" },
+				{ "id": "holodeck", "type": "holodeck", "size": "medium" },
+				{ "id": "toilet", "type": "toilet", "size": "small" }
+			] },
+			{ "rooms": [
+				{ "id": "captain", "type": "quarters", "size": "large" },
+				{ "id": "first", "type": "quarters", "size": "medium" },
+				{ "id": "bathroom", "type": "bathroom", "size": "small" }
+			] },
+			{ "rooms": [
+				{ "id": "astrometrics", "type": "astrometrics", "size": "medium" },
+				{ "id": "reyes", "type": "quarters", "size": "small" },
+				{ "id": "brooks", "type": "quarters", "size": "small" },
+				{ "id": "cargo", "type": "cargoBay", "size": "large" }
+			] }
+		],
+		"maxWarp": 9.6,
+		"cruisingWarp": 9.2,
 		"systemWarp": 1,
 		"secondsPerDay": 30,
 		"impulseSpeed": 0.3,
@@ -106,12 +131,66 @@
 		"weaponsMinimum": 40,
 		"maxMagnify": 16
 	},
+	"crew": [
+		{
+			"name": "Alex Morgan",
+			"rank": "Captain",
+			"bio": "Commanding officer. Calm under pressure, fond of Earl Grey.",
+			"quarters": "captain",
+			"schedule": [
+				{ "days": ["mon", "tue", "wed", "thu", "fri"], "from": "09:00", "to": "17:00", "place": "bridge" },
+				{ "days": ["sun", "mon", "tue", "wed", "thu", "fri", "sat"], "from": "18:30", "to": "19:30", "place": "galley" }
+			]
+		},
+		{
+			"name": "Sam Patel",
+			"rank": "Commander",
+			"bio": "First officer and chief engineer.",
+			"quarters": "first",
+			"schedule": [
+				{ "days": ["mon", "tue", "wed", "thu", "fri"], "from": "09:00", "to": "17:00", "place": "engineering" },
+				{ "days": ["sun", "mon", "tue", "wed", "thu", "fri", "sat"], "from": "17:30", "to": "19:30", "place": "galley" }
+			]
+		},
+		{
+			"name": "Jordan Reyes",
+			"rank": "Lieutenant",
+			"bio": "Science officer, often found in astrometrics.",
+			"quarters": "reyes",
+			"schedule": [
+				{ "days": ["mon", "tue", "wed", "thu", "fri"], "from": "10:00", "to": "16:00", "place": "astrometrics" },
+				{ "days": ["fri", "sat"], "from": "19:00", "to": "02:00", "place": "away" }
+			]
+		},
+		{
+			"name": "Taylor Brooks",
+			"rank": "Ensign",
+			"bio": "The newest member of the crew.",
+			"quarters": "brooks",
+			"schedule": [
+				{ "days": ["mon", "tue", "wed", "thu", "fri"], "from": "08:00", "to": "16:00", "place": "away" },
+				{ "days": ["sun", "mon", "tue", "wed", "thu", "fri", "sat"], "from": "19:30", "to": "21:00", "place": "tenforward" }
+			]
+		},
+		{
+			"name": "Nova",
+			"rank": "",
+			"bio": "The ship's cat.",
+			"quarters": "cat",
+			"schedule": [
+				{ "days": ["sun", "mon", "tue", "wed", "thu", "fri", "sat"], "from": "08:00", "to": "23:00", "place": "tenforward" }
+			]
+		}
+	],
 	"comms": {
 		"file": "cache/comms.json",
 		"keep": 50
 	},
 	"missions": {
 		"folder": "missions"
+	},
+	"starmap": {
+		"discovered": "cache/discovered.json"
 	},
 	"selfDestruct": {
 		"minutes": 5,

@@ -1,14 +1,16 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { changeAlert } from "./alert.ts";
 import { command, type Act, type Command, type Said } from "./command.ts";
-import { receive } from "./comms.ts";
+import { announcement, receive } from "./comms.ts";
 import config from "./config.ts";
 import { broadcast, onConnect, type Value } from "./events.ts";
 import { push } from "./narrate.ts";
+import { addContact, loseContact, setReadings } from "./ship/contacts.ts";
 import { destroyShip, onDestroyed, openBreach, setShipValue, shipValues } from "./ship/systems.ts";
-import { setMissionScene, setViewer } from "./ship/view.ts";
+import { setMissionScene, setViewer, update } from "./ship/view.ts";
 import { hasVoice, keep, prepareLine } from "./speech.ts";
-import type { System } from "./starmap.ts";
+import { discover, forget } from "./starmap.ts";
 import { setCondition, type Condition as AlertCondition } from "./state.ts";
 import { bare, numberWords } from "./words.ts";
 
@@ -20,10 +22,13 @@ type Test = {
 	above?: Record<string, number>;
 };
 
-// what a mission can do; text can include values in braces, such as "Hull integrity at {hull} percent."
+// what a mission can do; text can include values in braces, such as "Hull integrity at {hull} percent."; a message is a hail that
+// waits to be answered, with what to do once it is, if the stage that sent it is still under way; a hidden system or wormhole can be
+// added to the chart; the sensors can find a contact the ship can approach, where a planet, station or wormhole of a system lies, even
+// a hidden one, and lose it again; the ship can be lost with it destroyed or captured
 type Action =
 	| { say: string }
-	| { message: { from: string; text: string; voice?: string } }
+	| { message: { from: string; text: string; voice?: string; answered?: Action[] } }
 	| { sound: string }
 	| { effect: string }
 	| { play: string }
@@ -32,13 +37,16 @@ type Action =
 	| { choose: Record<string, Value[]> }
 	| { routine: string }
 	| { stage: string }
-	| { screen: string }
+	| { screen: string | null }
 	| { viewer: boolean }
 	| { alert: AlertCondition }
 	| { breach: true }
+	| { discover: string }
+	| { contact: { name: string; system: string; at: string; aliases?: string[] } }
+	| { lose: string }
 	| { after: number; do: Action[] }
 	| { if: Test; then: Action[]; else?: Action[] }
-	| { end: "won" | "lost" };
+	| { end: "won" | "lost" | "captured" };
 
 // a command the mission understands: the ways of saying it, as patterns over the simplified words, and what it does;
 // the first whose pattern matches and whose test passes is used, and what a pattern captures is available as {1}, {2} and so on
@@ -52,22 +60,26 @@ type MissionCommand = {
 type Every = { seconds: number; when?: Test; do: Action[] };
 type Watch = { when: Test; do: Action[] };
 
+// a stage: what it does as it begins, the commands it understands, its repeats and watches, what it adds to a scan of a system, by
+// the system's name, and its hints
 type Stage = {
 	enter?: Action[];
 	commands?: MissionCommand[];
 	every?: Every[];
 	watch?: Watch[];
+	readings?: Record<string, string>;
 	hints?: string[];
 };
 
-// a mission: the systems it adds to the star chart, its commands, repeats and watches that apply in every stage,
-// its routines, which are actions it can run by name, and its limits, which keep values within a lowest and highest
+// a mission: its commands, repeats and watches that apply in every stage, its routines, which are actions it can run by name, and its
+// limits, which keep values within a lowest and highest; the places it goes are on the star chart, hidden until found when they are new,
+// and those it finds are hidden again as it starts
 type Mission = {
 	title: string;
 	description: string;
 	start: string;
+	hidden?: string[];
 	screen?: string;
-	systems?: System[];
 	aliases?: Record<string, string[]>;
 	values: Record<string, Value>;
 	limits?: Record<string, [number, number]>;
@@ -101,6 +113,11 @@ let running: Running | null = null;
 async function missions(): Promise<Mission[]> {
 	const files = (await readdir(folder)).filter(file => file.endsWith(".json"));
 	return Promise.all(files.map(async file => JSON.parse(await readFile(path.join(folder, file), "utf8"))));
+}
+
+// the missions as the missions panel lists them
+export async function missionList(): Promise<{ title: string; description: string }[]> {
+	return (await missions()).map(mission => ({ title: mission.title, description: mission.description }));
 }
 
 // tell the browser which mission is under way, if any
@@ -153,7 +170,12 @@ function run(actions: Action[], reply: string[] | null): void {
 					push(text);
 				}
 			} else if ("message" in action) {
-				receive(action.message.from, fill(action.message.text, sim), action.message.voice ?? null);
+				const stage = sim.stage;
+				receive(action.message.from, fill(action.message.text, sim), action.message.voice ?? null, () => {
+					if (running === sim && sim.stage === stage) {
+						run(action.message.answered ?? [], null);
+					}
+				});
 			} else if ("sound" in action) {
 				push("", action.sound);
 			} else if ("effect" in action) {
@@ -174,19 +196,26 @@ function run(actions: Action[], reply: string[] | null): void {
 			} else if ("stage" in action) {
 				enter(action.stage, reply);
 			} else if ("screen" in action) {
-				setMissionScene(action.screen === "ship" ? null : action.screen);
+				setMissionScene(action.screen);
 			} else if ("viewer" in action) {
 				setViewer(action.viewer);
 			} else if ("alert" in action) {
-				setCondition(action.alert);
+				changeAlert(action.alert);
 			} else if ("breach" in action) {
 				openBreach();
+			} else if ("discover" in action) {
+				discover(action.discover);
+				update();
+			} else if ("contact" in action) {
+				addContact(action.contact.name, action.contact.aliases ?? [], action.contact.system, action.contact.at);
+			} else if ("lose" in action) {
+				loseContact(action.lose);
 			} else if ("after" in action) {
 				sim.timers.push({ at: Date.now() + action.after * 1000, do: action.do });
 			} else if ("if" in action) {
 				run(passes(action.if, sim) ? action.then : action.else ?? [], reply);
-			} else if (action.end === "lost") {
-				finish("lost", reply);
+			} else if (action.end === "lost" || action.end === "captured") {
+				finish(action.end, reply);
 				destroyShip();
 			} else {
 				finish(action.end, reply);
@@ -202,17 +231,24 @@ function enter(name: string, reply: string[] | null): void {
 	sim.timers = [];
 	sim.ticks = 0;
 	sim.watched = [];
+	setReadings(sim.mission.stages[name].readings ?? {});
 	run(sim.mission.stages[name].enter ?? [], reply);
 }
 
-// end the mission: won, lost with the ship, or aborted; the ship keeps whatever damage it took
-function finish(outcome: "won" | "lost" | "ended", reply: string[] | null): void {
+// end the mission: won, lost with the ship destroyed or captured, or aborted; the ship keeps whatever damage it took, and the sensors
+// lose whatever the mission had them find
+function finish(outcome: "won" | "lost" | "captured" | "ended", reply: string[] | null): void {
 	const sim = running!;
 	clearInterval(sim.clock);
 	running = null;
 	setCondition("normal");
+	loseContact(null);
+	setReadings({});
 	setMissionScene(null);
-	const closing = outcome === "won" ? "Mission complete." : outcome === "lost" ? "Mission failed. The ship was destroyed." : "Mission aborted.";
+	const closing = outcome === "won" ? "Mission complete."
+		: outcome === "lost" ? "Mission failed. The ship was destroyed."
+		: outcome === "captured" ? "Mission failed. The ship was captured."
+		: "Mission aborted.";
 	if (reply) {
 		reply.push(closing);
 	} else {
@@ -263,6 +299,7 @@ function tick(): void {
 function start(mission: Mission, reply: string[]): void {
 	running = { mission, stage: mission.start, values: { ...mission.values }, captured: [], timers: [], ticks: 0, elapsed: 0, watched: [], watchedAlways: [], clock: setInterval(tick, 1000) };
 	reply.push(`Mission accepted: ${mission.title}.`);
+	forget(mission.hidden ?? []);
 	setMissionScene(mission.screen ?? null);
 	enter(mission.start, reply);
 	show();
@@ -308,7 +345,8 @@ function lines(mission: Mission): [string, string][] {
 		if ("say" in action) {
 			found.push([action.say, "computer"]);
 		} else if ("message" in action) {
-			found.push([action.message.text, action.message.voice && hasVoice(action.message.voice) ? action.message.voice : "computer"]);
+			found.push([announcement(action.message.from), "computer"], [action.message.text, action.message.voice && hasVoice(action.message.voice) ? action.message.voice : "computer"]);
+			walk(action.message.answered ?? []);
 		} else if ("after" in action) {
 			walk(action.do);
 		} else if ("if" in action) {
@@ -363,9 +401,10 @@ const begin = missionCommand("begin_mission", said => {
 	});
 });
 
-// "list missions", "what missions are available"
+// "list missions", "what missions are available", "show missions", which opens the missions panel
 const list = missionCommand("list_missions", said => /\b(?:missions|assignments)\b/.test(said.words) && /\b(?:list|what|which|available|show|any)\b/.test(said.words) ? async reply => {
 	const all = await missions();
+	broadcast({ type: "panel", panel: "missions" });
 	reply.push(all.map(item => `${item.title}: ${item.description}`).join(" "));
 } : null);
 

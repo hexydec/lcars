@@ -1,4 +1,12 @@
+import type { Deck, Person, Settings } from "../shared/settings.ts";
 import type { ShipView } from "../shared/view.ts";
+import type { Part, Readings } from "../shared/weather.ts";
+
+export type { Settings } from "../shared/settings.ts";
+export type { Day, Icon, Part, Readings } from "../shared/weather.ts";
+
+// the ship's name, the stardate it was built, its decks and crew, for its schematic
+export type Plan = { name: string; built: string; decks: Deck[]; crew: Person[] };
 
 export type Turn = {
 	role: "user" | "assistant";
@@ -43,23 +51,26 @@ export type PushEvent =
 	| { type: "music"; player: Player }
 	| { type: "destruct"; remaining: number | null; detonated: boolean }
 	| { type: "ship"; ship: Ship }
+	| { type: "chart" }
 	| { type: "panel"; panel: Panel }
 	| { type: "mission"; title: string | null }
 	| { type: "comms"; messages: Message[] }
 	| { type: "effect"; sound: string }
+	| { type: "weather"; readings: Readings; parts: Part[] }
 	| { type: "speech"; text: string; wav: string; sound: string | null; voice: string | null; clip: string | null; from: string | null };
 
 // a message received over comms, newest first, with its text only once it has been played
 export type Message = { id: number; from: string; text: string | null; received: string; read: boolean };
 
 // what the main panel shows when the computer changes it
-export type Panel = "log" | "chart" | "viewscreen" | "comms";
+export type Panel = "log" | "chart" | "viewscreen" | "missions";
 
 export type { Layout, Position, Screen } from "../shared/view.ts";
 export type Ship = ShipView;
 
-// a system on the star chart: its position, power and star, whether a starbase is there, and its planets and stations
-export type Charted = { name: string; x: number; y: number; power: string; star: string; starbase: boolean; planets: { name: string; description: string }[]; stations: string[]; description: string };
+// a system on the star chart: its position, power and star, whether a starbase is there, its planets and stations, and its wormholes
+// with where each leads
+export type Charted = { name: string; x: number; y: number; power: string; star: string; starbase: boolean; planets: { name: string; description: string }[]; stations: string[]; wormholes: { name: string; to: string }[]; description: string };
 
 // the star chart: each power's colour, and each system
 export type StarChart = {
@@ -103,17 +114,29 @@ export async function starChart(): Promise<StarChart> {
 	return (await request("/api/starmap")).json();
 }
 
-// play a comms message, which marks it read
-export async function playMessage(id: number): Promise<void> {
-	await request("/api/comms/play", {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ id })
-	});
+// the missions there are, each with what the list says of it
+export type MissionInfo = { title: string; description: string };
+
+export function missionList(): Promise<MissionInfo[]> {
+	return request("/api/missions").then(response => response.json());
 }
 
-export async function clearMessages(): Promise<void> {
-	await request("/api/comms/clear", { method: "POST" });
+export function shipPlan(): Promise<Plan> {
+	return request("/api/plan").then(response => response.json());
+}
+
+// the saved settings, and the models the LLM server has
+export function loadSettings(): Promise<{ settings: Settings; models: string[] }> {
+	return request("/api/setup").then(response => response.json());
+}
+
+// save the settings to config.local.json, failing with the reason when they cannot be saved
+export function saveSettings(settings: Settings): Promise<void> {
+	return request("/api/setup", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(settings)
+	}).then(() => undefined);
 }
 
 // how long to wait before connecting again to the computer core's events, when the browser has given up on them, in milliseconds

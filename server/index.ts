@@ -7,9 +7,10 @@ import type { Turn } from "./command.ts";
 import { warm } from "./llm.ts";
 import { controlMusic, playIndex, playMusic, serveTrack } from "./music.ts";
 import { respond } from "./pipeline.ts";
-import { clearMessages, playMessage } from "./comms.ts";
-import { clip, prepareMissions } from "./mission.ts";
+import { clip, missionList, prepareMissions } from "./mission.ts";
+import { plan } from "./plan.ts";
 import { phrase, prepareVoice } from "./speech.ts";
+import { isSettings, listModels, readSettings, saveSettings } from "./setup.ts";
 import { release } from "./state.ts";
 import { chart } from "./starmap.ts";
 
@@ -98,21 +99,15 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
 			send(res, 404, "text/plain", "Not found");
 		}
 
-	// comms: play a message, or clear them all
-	} else if (key === "POST /api/comms/play") {
-		const data = await body(req);
-		if (typeof data.id === "number" && playMessage(data.id)) {
-			json(res, 200, {});
-		} else {
-			json(res, 404, { error: "No such message" });
-		}
-	} else if (key === "POST /api/comms/clear") {
-		clearMessages();
-		json(res, 200, {});
+	// the missions there are, for the missions panel
+	} else if (key === "GET /api/missions") {
+		json(res, 200, await missionList());
 
-	// the star chart
+	// the star chart, and the ship's decks for its schematic
 	} else if (key === "GET /api/starmap") {
 		json(res, 200, chart());
+	} else if (key === "GET /api/plan") {
+		json(res, 200, plan());
 
 	// music: the audio files, and the player's own buttons and search
 	} else if (key === "GET /api/music/file") {
@@ -127,6 +122,19 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
 			json(res, 200, { result: controlMusic(data.action) });
 		} else {
 			json(res, 400, { error: "Expected query, index or action" });
+		}
+
+	// setup: the saved settings and the models to choose from, and saving them to config.local.json
+	} else if (key === "GET /api/setup") {
+		const [settings, models] = await Promise.all([readSettings(), listModels()]);
+		json(res, 200, { settings, models });
+	} else if (key === "POST /api/setup") {
+		const data = await body(req);
+		if (isSettings(data)) {
+			const error = await saveSettings(data);
+			json(res, error ? 400 : 200, error ? { error } : {});
+		} else {
+			json(res, 400, { error: "Expected model, ship, crew and music" });
 		}
 
 	// pushed events: timers, reminders, alert condition, personal log mode and the music player

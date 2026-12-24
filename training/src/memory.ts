@@ -1,4 +1,4 @@
-import { stardate } from "../../server/prompt.ts";
+import { stardate } from "../../shared/stardate.ts";
 import { addDays, call, isoDate, reply, use, voice, type Scenario, type Step } from "./build.ts";
 import { between, chance, fill, pick, sample, shuffle, weighted } from "./random.ts";
 import { crew, crewFact, factKinds, fileText, people, recallLine, searchLine, type Fact, type FactKind, type MemoryFile, type World } from "./world.ts";

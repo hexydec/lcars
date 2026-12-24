@@ -2,18 +2,6 @@
 	"title": "Ion Storm",
 	"description": "A short test: chart the Kaelon system and ride out an ion storm.",
 	"start": "orders",
-	"systems": [
-		{
-			"name": "Kaelon", "aliases": ["kaelon system"], "x": -12, "y": -27, "power": "Federation", "star": "white",
-			"description": "An uncharted system on the edge of Federation space, known for its ion storms.",
-			"main": "Kaelon II",
-			"planets": [
-				{ "name": "Kaelon I", "class": "D" },
-				{ "name": "Kaelon II", "class": "L" },
-				{ "name": "Kaelon III", "class": "J" }
-			]
-		}
-	],
 	"aliases": {
 		"kaelon": ["(?!clean\\b)[ck]\\w{0,3}l[aeiouy]{1,2}n", "ka(?:le|y) (?:on|lon|an|and)"]
 	},
@@ -30,7 +18,7 @@
 				{ "when": { "is": { "destination": "Kaelon" } }, "do": [{ "stage": "en route" }] },
 				{ "when": { "is": { "system": "Kaelon" } }, "do": [{ "stage": "arrived" }] }
 			],
-			"hints": ["Play the message from Starfleet Command, then set a course for the Kaelon system, give a warp speed, and engage."]
+			"hints": ["Put Starfleet Command on screen, then set a course for the Kaelon system, give a warp speed, and engage."]
 		},
 		"en route": {
 			"watch": [
@@ -73,7 +61,7 @@
 		"clear": {
 			"enter": [
 				{ "alert": "normal" },
-				{ "screen": "ship" },
+				{ "screen": null },
 				{ "say": "We are clear of the ion storm. Hull integrity at {hull} percent." },
 				{ "if": { "above": { "hull": 50 } }, "then": [{ "say": "Charting of the Kaelon system is complete." }], "else": [{ "say": "The ship is badly damaged, but charting is complete." }] },
 				{ "message": { "from": "Starfleet Command", "voice": "admiral", "text": "Well done. Your charts of the Kaelon system will be of great use to the fleet. Return to a starbase at your convenience. Starfleet out." } },

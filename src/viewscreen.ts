@@ -1,27 +1,34 @@
 import { shortest } from "../shared/motion.ts";
 import type { Ship } from "./api.ts";
-import { looks, planet, star, stars, station, type View } from "./bodies.ts";
+import { anomaly, conduit, looks, planet, star, stars, station, walls, wormhole, type View } from "./bodies.ts";
 import { element } from "./dom.ts";
+import { on } from "./events.ts";
 import { follow, frame as flight, type Sight } from "./flight.ts";
 import { register } from "./panels.ts";
 import { focuses, scenes } from "./scenery.ts";
 
-// the main viewer: the ship's own view as it flies through the system it is in, or a mission's scene, over a field of stars
-// that stream past at the ship's speed and sweep across as it turns
+// the main viewer: the ship's view as navigation has it fly through the system it is in, over a field of stars that stream past at
+// the ship's speed and sweep across as it turns, with a mission's scene over it
 
-// a layer of a mission's scene: its name, what follows its colon, such as the planet class in "orbit:K", when it appeared, and
-// when it began to fade out once the scene no longer has it
+// a layer of a mission's scene: its name, what follows its colon, when it appeared, and when it began to fade out once the scene
+// no longer has it
 type Layer = { name: string; arg: string | undefined; born: number; gone: number | null };
 
 const dom = {
 	viewer: element(".lcars__viewer"),
 	screen: element<HTMLCanvasElement>(".lcars__screen"),
-	zoom: element(".lcars__viewer-zoom")
+	zoom: element(".lcars__viewer-zoom"),
+	transmission: element(".lcars__transmission"),
+	from: element(".lcars__transmission-from")
 };
 
-// how long a layer or the ship's view takes to fade in or out, and the view to come up from black as the viewer opens, in seconds
+// how long a layer takes to fade in or out, and the view to come up from black as the viewer opens, in seconds
 const fade = 1.5;
 const openFor = 0.5;
+
+// how far the view shakes at most as the ship is drawn into a wormhole's mouth, as a share of the smaller side, between a shielded
+// hit's and an unshielded one's
+const drawnShake = 0.012;
 
 // how far across the view a turn of one radian sweeps the stars, as a share of the smaller side
 const focal = 1;
@@ -41,24 +48,29 @@ let frame = 0;
 let hitAt = -10;
 let hitShielded = false;
 
-// whether the ship's own view is shown rather than a mission's scene, and since when
-let own = true;
-let ownSince = -10;
+// bring each of a field's items nearer at the ship's speed, as the stars stream past, putting each one the ship passes far off again
+function onwards<T extends { z: number }>(items: T[], dt: number, passed: (item: T) => void = () => {}): void {
+	items.forEach(item => {
+		item.z -= speed * dt * 0.5;
+		if (item.z <= 0.02) {
+			item.z += 1;
+			passed(item);
+		}
+	});
+}
 
 // the stars streaming past at the ship's speed, each a streak as long as its speed makes it, so points still at rest stretch out as
 // the ship goes to warp and shrink back as it drops out, sweeping sideways as the ship turns and wrapping round from one side to the other
 function drawStars(width: number, height: number, size: number, dt: number, turned: number): void {
 	const scale = size * 0.5 * zoom;
+	onwards(stars, dt, item => {
+		item.x = Math.random() * 4 - 2;
+		item.y = Math.random() * 4 - 2;
+	});
 	ctx.strokeStyle = "rgb(220, 232, 255)";
 	ctx.lineCap = "round";
 	stars.forEach(item => {
-		item.z -= speed * dt * 0.5;
 		item.x = ((item.x + turned * focal * 2 * item.z + 2) % 4 + 4) % 4 - 2;
-		if (item.z <= 0.02) {
-			item.z += 1;
-			item.x = Math.random() * 4 - 2;
-			item.y = Math.random() * 4 - 2;
-		}
 		const near = 1 - item.z;
 		const x = width / 2 + item.x / item.z * scale;
 		const y = height / 2 + item.y / item.z * scale;
@@ -74,20 +86,25 @@ function drawStars(width: number, height: number, size: number, dt: number, turn
 	ctx.lineCap = "butt";
 }
 
-// a star, planet or station of the system as the ship sees it
+// a star, planet, station, wormhole or sensor contact of the system as the ship sees it
 function sighted(view: View, sight: Sight): void {
 	const { pose, size } = { pose: sight.pose, size: view.size };
 	if (sight.kind === "star") {
 		star(view, sight.look, pose);
 	} else if (sight.kind === "planet") {
 		planet(view, pose.x * size, pose.y * size, pose.r * size, looks[sight.look] ?? looks.M);
+	} else if (sight.kind === "wormhole") {
+		wormhole(view, pose);
+	} else if (sight.kind === "contact") {
+		anomaly(view, pose);
 	} else {
 		station(view, pose);
 	}
 }
 
-// draw a frame: shake from a hit, the stars, then magnified, the ship's view of the system or a mission's scene, each fading in as
-// it appears and out as it goes; then a hit's flash, the flash of the jump to warp, and the view coming up from black as it opens
+// draw a frame: shake from a hit or from being drawn into a wormhole, the stars, then magnified, the ship's view of the system and a mission's scene over it, each of
+// its layers fading in as it appears and out as it goes; then a hit's flash, the flash of the jump to warp, and the view coming up
+// from black as it opens; magnifying centres on what the scene adds, or else on where the ship is going
 function render(now: number): void {
 	const time = now / 1000;
 	const dt = Math.min(0.1, time - last);
@@ -99,10 +116,7 @@ function render(now: number): void {
 	const turned = shortest(ship.yaw - looked);
 	const hitAge = time - hitAt;
 	layers = layers.filter(layer => layer.gone === null || time - layer.gone < fade);
-	const names = layers.filter(layer => layer.gone === null).map(layer => layer.name);
-	const shownFor = own ? Math.min(1, (time - ownSince) / fade) : Math.max(0, 1 - (time - ownSince) / fade);
-	const pace = own ? ship.pace : names.includes("warp") ? 1.6 : 0;
-	const focus = own ? ship.focus : names.map(name => focuses[name]).find(Boolean) ?? { x: 0, y: 0 };
+	const focus = layers.filter(layer => layer.gone === null).map(layer => focuses[layer.name]).find(Boolean) ?? ship.focus;
 	const view: View = { ctx, size, time, since: 0, hit: hitAge };
 	last = time;
 	looked = ship.yaw;
@@ -110,30 +124,34 @@ function render(now: number): void {
 		dom.screen.width = width;
 		dom.screen.height = height;
 	}
-	speed += (pace - speed) * Math.min(1, dt * (pace > 0.5 ? 6 : 1.5));
+	speed += (ship.pace - speed) * Math.min(1, dt * (ship.pace > 0.5 ? 6 : 1.5));
 	zoom += (magnify - zoom) * Math.min(1, dt * 4);
 	ctx.setTransform(1, 0, 0, 1, 0, 0);
 	ctx.fillStyle = "#000";
 	ctx.fillRect(0, 0, width, height);
-	if (hitAge < 0.6) {
-		const shake = (1 - hitAge / 0.6) * size * (hitShielded ? 0.008 : 0.02);
+	if (hitAge < 0.6 || ship.shake > 0) {
+		const shake = Math.max(hitAge < 0.6 ? (1 - hitAge / 0.6) * size * (hitShielded ? 0.008 : 0.02) : 0, ship.shake * size * drawnShake);
 		ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
 	}
-	if (own || names.includes("stars") || names.includes("warp")) {
-		drawStars(width, height, size, dt, own ? turned : 0);
-	}
+	drawStars(width, height, size, dt, turned);
+	onwards(walls, dt);
 	ctx.save();
 	ctx.translate(width / 2, height / 2);
 	ctx.scale(zoom, zoom);
 	ctx.translate(-focus.x * size * Math.min(1, zoom - 1), -focus.y * size * Math.min(1, zoom - 1));
 
-	// the ship's view of the system, from the furthest to the nearest
+	// the ship's view: the system, from the furthest to the nearest, then the walls of a conduit around it, with the system showing
+	// through the opening at its end
 	ship.sights.forEach(sight => {
 		ctx.save();
-		ctx.globalAlpha = shownFor;
 		sighted(view, sight);
 		ctx.restore();
 	});
+	if (ship.conduit !== null) {
+		ctx.save();
+		conduit(view, walls, ship.conduit);
+		ctx.restore();
+	}
 
 	// a mission's scene
 	layers.forEach(layer => {
@@ -158,14 +176,14 @@ function render(now: number): void {
 		}
 		ctx.fillRect(0, 0, width, height);
 	}
-	ctx.fillStyle = `rgba(225, 235, 255, ${own ? 0.6 * ship.flash : 0})`;
+	ctx.fillStyle = `rgba(225, 235, 255, ${0.6 * ship.flash})`;
 	ctx.fillRect(0, 0, width, height);
 	ctx.fillStyle = `rgba(0, 0, 0, ${Math.max(0, 1 - (time - opened) / openFor)})`;
 	ctx.fillRect(0, 0, width, height);
 	frame = requestAnimationFrame(render);
 }
 
-// the layers of a mission's scene, such as "stars+sun:yellow+orbit:K"
+// the layers of a mission's scene, such as "borg-ship+beacon"
 function parse(text: string): { name: string; arg: string | undefined }[] {
 	return text.split("+").map(layer => {
 		const [name, arg] = layer.split(":");
@@ -173,8 +191,8 @@ function parse(text: string): { name: string; arg: string | undefined }[] {
 	});
 }
 
-// move to a mission's scene, or back to the ship's own view: layers it keeps stay as they are, those it drops fade out and new ones
-// fade in; a viewer just opening shows the scene at once, coming up from black
+// move to a mission's scene, or to none: layers it keeps stay as they are, those it drops fade out and new ones fade in; a viewer
+// just opening shows the scene at once, coming up from black
 function change(next: string | null, time: number, running: boolean): void {
 	const wanted = next ? parse(next) : [];
 	const same = (layer: Layer, other: { name: string; arg: string | undefined }) => layer.name === other.name && layer.arg === other.arg;
@@ -184,10 +202,6 @@ function change(next: string | null, time: number, running: boolean): void {
 		...present.filter(layer => !wanted.some(other => same(layer, other))).map(layer => ({ ...layer, gone: time })),
 		...wanted.map(other => present.find(layer => same(layer, other)) ?? { ...other, born: running ? time : time - fade, gone: null })
 	];
-	if ((next === null) !== own || !running) {
-		own = next === null;
-		ownSince = running ? time : time - fade;
-	}
 	if (!running) {
 		opened = time;
 	}
@@ -229,6 +243,12 @@ export function hit(shielded: boolean): void {
 	hitAt = performance.now() / 1000;
 	hitShielded = shielded;
 }
+
+// a transmission on the viewer while it plays: the Starfleet emblem, with who it is from
+on("transmission", ({ from }) => {
+	dom.transmission.hidden = from === null;
+	dom.from.textContent = from ?? "";
+});
 
 // the viewer fills the main panel in place of the others
 register("viewscreen", null, element<HTMLButtonElement>("[data-action=viewscreen]"), visible => {

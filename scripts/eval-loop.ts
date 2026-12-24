@@ -54,7 +54,7 @@ const steps: Step[] = [
 	{ request: "Picard Omega one", check: o => /rejected/i.test(o.reply) && !/4471/.test(o.data), expect: "code rejected" },
 	{ request: "Picard four seven Alpha", check: o => /4471/.test(o.classified), expect: "saved under data/classified/" },
 	{ request: "What is the shuttle bay access code in the classified files?", check: o => /4471|four four seven one/i.test(o.reply), expect: "says 4471" },
-	{ request: "Status report.", check: o => called(o, "status_report") && o.reply.length > 30, expect: "calls status_report, authorised" },
+	{ request: "How are your own systems running?", check: o => called(o, "status_report") && o.reply.length > 30, expect: "calls status_report, authorised" },
 	{ request: "Play some music by The Prodigy.", check: o => called(o, "play_music") && o.music.status === "playing", expect: "calls play_music" },
 	{ request: "Pause the music.", check: o => o.music.status === "paused", expect: "music paused" },
 	{ request: "What song is playing?", check: o => called(o, "music_control") && /prodigy|enemy|nasty/i.test(o.reply), expect: "says the track" },
@@ -84,7 +84,7 @@ const { warm } = await import("../server/llm.ts");
 const { handler } = await import("../server/pipeline.ts");
 const { state } = await import("../server/state.ts");
 const { musicPlayer } = await import("../server/music.ts");
-const { stardate } = await import("../server/prompt.ts");
+const { stardate } = await import("../shared/stardate.ts");
 
 // read every Markdown file below a folder into one string, leaving out the folders in skip, given relative to it
 async function contents(dir: string, skip: string[] = []): Promise<string> {

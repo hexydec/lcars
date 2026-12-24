@@ -1,4 +1,4 @@
-// download the files kept out of git: the TrekCore sounds named in src/sounds.ts, and the Piper voice models
+// download the files kept out of git: the TrekCore sounds named in src/sounds.ts, Piper, and the Piper voice models
 // usage: node scripts/fetch.ts   (files already downloaded are skipped)
 import { spawnSync } from "node:child_process";
 import { createWriteStream, existsSync } from "node:fs";
@@ -10,6 +10,22 @@ import config from "../server/config.ts";
 
 const project = path.resolve(import.meta.dirname, "..");
 const headers = { "User-Agent": config.userAgent };
+
+// tar for extracting the archives: on Windows the built-in bsdtar, which reads zip and 7-Zip
+const tar = process.platform === "win32" ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+
+// the Piper release for each platform and CPU, which unpacks into a piper folder
+const piperRelease = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/",
+		piperBin = path.join(project, config.piper.bin),
+		piperArchives: Record<string, string> = {
+			"win32-x64": "piper_windows_amd64.zip",
+			"win32-arm64": "piper_windows_amd64.zip",
+			"linux-x64": "piper_linux_x86_64.tar.gz",
+			"linux-arm64": "piper_linux_aarch64.tar.gz",
+			"linux-arm": "piper_linux_armv7l.tar.gz",
+			"darwin-x64": "piper_macos_x64.tar.gz",
+			"darwin-arm64": "piper_macos_aarch64.tar.gz"
+		};
 
 const trekcore = "https://www.trekcore.com/audio/";
 const soundFolder = path.join(project, "public/sounds/trekcore");
@@ -60,6 +76,36 @@ async function fetchSounds(): Promise<void> {
 	}
 }
 
+// download the Piper release for this platform and extract it into the project
+async function fetchPiper(): Promise<void> {
+	const platform = `${process.platform}-${process.arch}`,
+			file = piperArchives[platform];
+
+	// no release for this platform
+	if (!file) {
+		throw new Error(`Piper has no release for ${platform}. Build it from https://github.com/rhasspy/piper and set piper.bin in config.local.json.`);
+
+	// already installed
+	} else if (existsSync(piperBin)) {
+		console.log("Piper: present");
+
+	// download and extract
+	} else {
+		const archive = path.join(tmpdir(), file);
+		console.log(`Piper: downloading ${file}`);
+		await download(piperRelease + file, archive);
+		const result = spawnSync(tar, ["-xf", archive, "-C", project], { stdio: "inherit" });
+		await rm(archive);
+		if (result.status !== 0) {
+			throw new Error(`Unable to extract Piper. Extract ${file} into the project folder by hand.`);
+		} else if (!existsSync(piperBin)) {
+			throw new Error(`Piper was extracted, but ${config.piper.bin} was not found. Set piper.bin in config.local.json to the program's path.`);
+		} else {
+			console.log(`Piper: ${path.relative(project, piperBin)}`);
+		}
+	}
+}
+
 // download the voice archive and extract the model with tar, which reads 7-Zip archives in its Windows and macOS (bsdtar) versions
 async function fetchVoice(): Promise<void> {
 	if (existsSync(voiceModel)) {
@@ -68,7 +114,6 @@ async function fetchVoice(): Promise<void> {
 		const archive = path.join(tmpdir(), "fedcomp.7z");
 		console.log("Voice: downloading (110 MB)");
 		await download(voiceUrl, archive);
-		const tar = process.platform === "win32" ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
 		await mkdir(path.dirname(voiceModel), { recursive: true });
 		const result = spawnSync(tar, ["-xf", archive, "-C", path.dirname(voiceModel), path.basename(voiceModel)], { stdio: "inherit" });
 		await rm(archive);
@@ -97,5 +142,6 @@ async function fetchVoices(): Promise<void> {
 }
 
 await fetchSounds();
+await fetchPiper();
 await fetchVoice();
 await fetchVoices();

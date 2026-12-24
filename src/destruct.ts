@@ -7,8 +7,8 @@ import { showReplacement } from "./ship.ts";
 const time = element(".lcars__destruct-time");
 const detonation = element(".lcars__detonation");
 
-// the controls locked while the sequence runs: the panels, the log and messages, and the shields
-const locked = document.querySelectorAll<HTMLButtonElement>(".lcars__sidebar [data-action], [data-action=clear], [data-action=clear-messages], [data-action=shields]");
+// the controls locked while the sequence runs: the panels, the log, answering hails, the alert, the shields, help and setup
+const locked = document.querySelectorAll<HTMLButtonElement>(".lcars__sidebar [data-action], [data-action=clear], [data-action=answer], [data-action=alert], [data-action=shields], [data-action=help], [data-action=setup]");
 
 let countdown = 0;
 let active = false;

@@ -2,8 +2,10 @@
 // warp, building up to warp speed, how it speeds up and slows down at impulse, and how it slows from warp as it drops out
 
 // a leg of a journey, timed in seconds on one clock: at a warp factor, or at impulse when that is 0, when it was set and the ship
-// begins to turn, when it begins to move, when it jumps to warp, if it does rather than being at warp already, and when it arrives
-export type Leg = { warp: number; departs: number; moves: number; jumps: number | null; arrives: number };
+// begins to turn, when it begins to move, when it jumps to warp, if it does rather than being at warp already, when it arrives,
+// whether it ends being drawn into a wormhole's mouth, and how fast it is going as it begins at impulse, in shares of the leg each
+// second, 0 from rest
+export type Leg = { warp: number; departs: number; moves: number; jumps: number | null; arrives: number; drawn: boolean; initial: number };
 
 // how long the quickest turn and a full about turn take, and how long the ship gathers speed before jumping to warp, in seconds
 const quickest = 0.8;
@@ -18,6 +20,22 @@ const gathering = 0.2;
 const ramp = 1.5;
 const rising = 1.5;
 const shedding = 0.8;
+
+// how long the ship takes to be drawn into a wormhole's mouth at the end of a leg at impulse, in seconds, long enough for the computer
+// to warn of it before the ship enters, how many times faster it is going at the end than as it began, sucked in, and the least time a
+// leg into a wormhole's mouth takes, so from close by the ship drifts in as the mouth grows rather than it rushing up
+const drawnFor = 6;
+const drawnSpeeds = 6;
+const drawnLeast = 7;
+
+// how many times its starting speed the ship goes on average as it is drawn in
+const drawnGains = (drawnSpeeds - 1) / Math.log(drawnSpeeds);
+
+// how long a leg into a wormhole's mouth takes, in seconds, from how long it would take at its speed throughout: shorter for speeding
+// up at the end, but never less than the least
+export function drawnTime(plain: number): number {
+	return Math.max(drawnLeast, plain - drawnFor * (drawnGains - 1));
+}
 
 // how many times as fast as full impulse the ship goes at a warp factor: four times at warp 1, the speed of light, rising with the
 // warp factor to the power of ten thirds
@@ -46,20 +64,59 @@ export function through(time: number, start: number, end: number): number {
 	return end > start ? Math.min(1, Math.max(0, (time - start) / (end - start))) : time >= end ? 1 : 0;
 }
 
-// how far along a leg at impulse the ship is a share of the way through its time: speeding up steadily, cruising, then slowing
-// steadily to a stop, or there at once when it takes no time
-function cruise(q: number, seconds: number): number {
-	const r = Math.min(ramp, seconds / 4) / seconds;
-	const top = 1 / (1 - r);
-	if (seconds > 0) {
-		return q < r ? top * q * q / (2 * r) : q > 1 - r ? 1 - top * (1 - q) * (1 - q) / (2 * r) : top * (q - r / 2);
+// how far along a leg at impulse the ship is at a moment, from 0 to 1: changing speed steadily from how fast it began to its cruising
+// speed, cruising, then slowing steadily to a stop, or drawn into a wormhole's mouth, speeding up by the same share each second for its
+// last few seconds; or there at once when it takes no time
+function cruise(leg: Leg, time: number): number {
+	const { seconds, rise, brake } = phases(leg),
+			gone = through(time, starts(leg), leg.arrives) * seconds,
+			grows = Math.log(drawnSpeeds),
+			steady = seconds - rise - brake,
+			lead = rise * leg.initial / 2,
+			top = (1 - lead) / (rise / 2 + steady + brake * (leg.drawn ? drawnGains : 0.5)),
+			slowed = gone - rise - steady;
+	if (seconds > 0 && gone < rise) {
+		return leg.initial * gone + (top - leg.initial) * gone * gone / (2 * rise);
+	} else if (seconds > 0 && slowed > 0 && leg.drawn) {
+		return lead + top * (rise / 2 + steady + brake / grows * (Math.exp(slowed * grows / brake) - 1));
+	} else if (seconds > 0 && slowed > 0) {
+		return 1 - top * (brake - slowed) ** 2 / (2 * brake);
+	} else if (seconds > 0) {
+		return lead + top * (gone - rise / 2);
 	}
-	return q;
+	return through(time, starts(leg), leg.arrives);
 }
 
 // when the ship begins to cover the leg: as it jumps to warp, or as it begins to move at impulse or already at warp
 function starts(leg: Leg): number {
 	return leg.jumps ?? leg.moves;
+}
+
+// the shape of a leg at impulse: how long it takes, how long it changes speed for as it begins, and how long it slows to a stop or is
+// drawn into a wormhole's mouth at the end, in seconds
+function phases(leg: Leg): { seconds: number; rise: number; brake: number } {
+	const seconds = leg.arrives - starts(leg),
+			rise = Math.min(ramp, seconds / 4);
+	return { seconds, rise, brake: leg.drawn ? Math.min(drawnFor, seconds - rise) : rise };
+}
+
+// when the ship begins to be drawn into a wormhole's mouth at the end of a leg at impulse
+export function drawnFrom(leg: Leg): number {
+	return leg.arrives - phases(leg).brake;
+}
+
+// the shape of a leg at warp: how long it takes, how many times it slows by as it drops out, as a power of e, how long it builds up
+// to warp speed, holds it and sheds it, in seconds, the share of its top speed it keeps on average as it builds up or sheds speed, and
+// its top speed, in shares of the leg each second
+function profile(leg: Leg): { seconds: number; falls: number; rise: number; steady: number; brake: number; kept: number; top: number } {
+	const seconds = leg.arrives - starts(leg),
+			ratio = timesImpulse(leg.warp),
+			falls = Math.log(ratio),
+			rise = leg.jumps === null ? 0 : Math.min(rising, seconds / 4),
+			brake = Math.min(shedding * falls, seconds / 2),
+			steady = seconds - rise - brake,
+			kept = (1 - 1 / ratio) / falls;
+	return { seconds, falls, rise, steady, brake, kept, top: 1 / ((rise + brake) * kept + steady) };
 }
 
 // how far along a leg at warp the ship is at a moment, from 0 to 1, and how fast it is going then, in shares of the leg each second:
@@ -68,15 +125,9 @@ function starts(leg: Leg): number {
 // was going, so what it is bound for comes into view and grows over its last few seconds; on a short leg it builds up and sheds speed
 // faster; or it is there at once when the leg takes no time
 function warping(leg: Leg, time: number): { done: number; speed: number } {
-	const seconds = leg.arrives - starts(leg);
+	const { seconds, falls, rise, steady, brake, kept, top } = profile(leg);
 	const gone = through(time, starts(leg), leg.arrives) * seconds;
 	const ratio = timesImpulse(leg.warp);
-	const falls = Math.log(ratio);
-	const rise = leg.jumps === null ? 0 : Math.min(rising, seconds / 4);
-	const brake = Math.min(shedding * falls, seconds / 2);
-	const steady = seconds - rise - brake;
-	const kept = (1 - 1 / ratio) / falls;
-	const top = 1 / ((rise + brake) * kept + steady);
 	const slowed = gone - rise - steady;
 	if (seconds > 0 && gone < rise) {
 		const speed = Math.exp((gone - rise) * falls / rise);
@@ -93,9 +144,7 @@ function warping(leg: Leg, time: number): { done: number; speed: number } {
 // how far along its leg the ship is at a moment, from 0 to 1: at warp building up to warp speed, steadily, then slowing to drop out, and
 // at impulse speeding up, cruising and slowing down
 export function along(leg: Leg, time: number): number {
-	const seconds = leg.arrives - starts(leg);
-	const q = through(time, starts(leg), leg.arrives);
-	return leg.warp ? warping(leg, time).done : cruise(q, seconds);
+	return leg.warp ? warping(leg, time).done : cruise(leg, time);
 }
 
 // how much of a leg's way, its span in units, the ship goes gathering speed before it jumps to warp, as a share of it
@@ -123,6 +172,11 @@ export function atWarp(leg: Leg, time: number): boolean {
 	return leg.warp > 0 && (leg.jumps === null || time >= leg.jumps);
 }
 
+// how long a leg at warp is, in units, for its top speed to be a speed in units each second, so it drops out at full impulse
+export function reach(leg: Leg, speed: number): number {
+	return speed / profile(leg).top;
+}
+
 // a leg on a clock in seconds reading now, from one timed in milliseconds from the moment it was sent
 export function timed(timing: Leg, now: number): Leg {
 	return {
@@ -130,6 +184,8 @@ export function timed(timing: Leg, now: number): Leg {
 		departs: now + timing.departs / 1000,
 		moves: now + timing.moves / 1000,
 		jumps: timing.jumps === null ? null : now + timing.jumps / 1000,
-		arrives: now + timing.arrives / 1000
+		arrives: now + timing.arrives / 1000,
+		drawn: timing.drawn,
+		initial: timing.initial
 	};
 }

@@ -57,7 +57,7 @@ export function voice(text: string): string {
 // the messages for a scenario in its world, after any history, through each of its steps
 export function messagesFor(world: World, history: Turn[], scenario: Scenario): Message[] {
 	const messages: Message[] = [
-		{ role: "system", content: composePrompt(world.directives, world.index) },
+		{ role: "system", content: composePrompt(world.ship, "", world.directives, world.index) },
 		...history,
 		{ role: "user", content: withContext(scenario.say, scenario.recalled ?? [], world.now) }
 	];

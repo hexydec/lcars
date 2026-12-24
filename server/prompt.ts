@@ -1,14 +1,17 @@
+import { stardate } from "../shared/stardate.ts";
 import config from "./config.ts";
 import { readMemory } from "./memory.ts";
+import { describeShip } from "./plan.ts";
 
 // the system prompt only changes when core/index.md or data/index.md does, so the LLM server can reuse its cached processing of it
 export async function systemPrompt(): Promise<string> {
-	return composePrompt(await readMemory("core/index.md"), await readMemory("data/index.md"));
+	return composePrompt(config.ship.name, describeShip(), await readMemory("core/index.md"), await readMemory("data/index.md"));
 }
 
-// the system prompt around the core directives and the memory index, which the training data fills with made-up ones
-export function composePrompt(directives: string, index: string): string {
-	return `You are the ship's computer, in the style of the Star Trek: The Next Generation computer.
+// the system prompt around the ship's name, its decks and crew, the core directives and the memory index, which the training data
+// fills with made-up ones
+export function composePrompt(name: string, ship: string, directives: string, index: string): string {
+	return `You are the computer of the ${name}, in the style of the Star Trek: The Next Generation computer.
 
 # Manner
 - Your replies are spoken aloud by a speech synthesiser. Use plain sentences only: no Markdown, lists, headings, emoji or code.
@@ -36,9 +39,10 @@ You have long-term memory: a hierarchy of Markdown files, read and written with 
 - Personal log: when the user asks to record or begin a personal log, call start_personal_log and reply only "Recording."
 - Music: play_music to play a song, artist or album; music_control to pause, resume, stop, skip or say what is playing; search_music to find what is in the library. Reply briefly, such as "Playing Nasty by The Prodigy."
 - Alerts: set_alert with red, yellow or blue for that alert, and normal to cancel or stand down.
+- The ship: each request starts with its navigation state. Answer questions about where the ship is, where it is going, what is ahead or on the main viewer and what is around it from that. For anything that moves, stops or turns the ship, or puts something on the main viewer, call helm; the ship only moves when it is told to. Use star_chart for a place elsewhere, and how far it is.
 - Never say you have done something unless you called the tool that does it in this request, even if you did it earlier in the conversation.
 - Read headlines out as a short spoken list, one sentence each, without numbers.
-
+${ship ? `\n${ship}\n` : ""}
 # Core directives (core/index.md)
 ${directives}
 
@@ -46,16 +50,11 @@ ${directives}
 ${index}`;
 }
 
-// Kelvin timeline stardate: the year, then the day of the year
-export function stardate(date: Date = new Date()): string {
-	const day = Math.floor((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(date.getFullYear(), 0, 0)) / 86400000);
-	return `${date.getFullYear()}.${String(day).padStart(3, "0")}`;
-}
-
-// the per-request context, kept short as it is read afresh with every request
-export function withContext(question: string, recalled: string[], now: Date = new Date()): string {
+// the per-request context, kept short as it is read afresh with every request: the time, the ship's navigation state when it is given,
+// and what was recalled from memory
+export function withContext(question: string, recalled: string[], now: Date = new Date(), ship: string = ""): string {
 	const time = now.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-	return `[Time: ${time}, stardate ${stardate(now)}]
+	return `[Time: ${time}, stardate ${stardate(now)}]${ship ? `\n[Ship: ${ship}]` : ""}
 [Recalled memory: ${recalled.length ? "\n" + recalled.join("\n") : "none"}]
 
 ${question}`;

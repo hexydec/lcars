@@ -2,27 +2,21 @@ import type { Act } from "../command.ts";
 import config from "../config.ts";
 import { broadcast, type Panel } from "../events.ts";
 import { shipTime } from "../../shared/spoken.ts";
-import { describeSystem, distance, findPlace, findSystem, mainPlanet, nearest, nearestStarbase, systemName } from "../starmap.ts";
+import { distance, findPlace, findSystem, nearest, nearestStarbase, systemName } from "../starmap.ts";
 import { digits } from "../words.ts";
+import { sensorScan } from "./contacts.ts";
 import { journeyHours, lightYears } from "./measures.ts";
-import { destinationName, here, ship, weaponsReady, type Destination, type Speed } from "./model.ts";
-import { depart, destinationOf, goWords, halt, helm, howFar, journey, location, lookUp, speedFor, towards } from "./navigation.ts";
-import { damageReport, decks } from "./systems.ts";
+import { destinationName, here, ship, weaponsReady } from "./model.ts";
+import { about, allStop, approachPlace, breakOrbit, dock, face, findable, goThrough, goWords, helm, howFar, journey, location, lookUp, orbit, setCourse, show, speedOf, towards, turnBy, undock, warpFactor } from "./navigation.ts";
+import { damageReport, decks, shipStatus } from "./systems.ts";
 import { shipCommand } from "./view.ts";
 
-// the warp factor asked for: "maximum warp", "warp 9.2", "warp nine point two", or cruising speed when none is given
-function warpFactor(text: string): number {
-	const given = /\d+(?:\.\d+)?/.exec(digits(text));
-	return /\bmax/.test(text) ? config.ship.maxWarp : given ? Number(given[0]) : config.ship.cruisingWarp;
-}
-
-// a speed as asked for: "full impulse", "half impulse", "one quarter impulse", "maximum warp", "warp 9.2" or "warp nine point two"
-function speedOf(text: string): Speed {
-	return /impulse/.test(text) ? { impulse: /half/.test(text) ? 0.5 : /quarter/.test(text) ? 0.25 : 1 } : { warp: warpFactor(text) };
-}
+// the commands here only work out what was asked for, and leave doing it to navigation, which the language model's helm tool
+// also uses
 
 // helm orders, together or one at a time: a course, "set a course for Vulcan" or "take us to Earth", a speed, "warp 6", "maximum warp" or "half impulse",
-// and "engage"; the words that could mean something else only count when the place is on the chart
+// and "engage"; a course for a sensor contact approaches it; the words that could mean something else only count when the place is on
+// the chart
 const speeds = "(?:maximum|max) (?:warp|speed)|warp(?: factor)? (?:maximum|max)|warp(?: factor)? (?:\\d|one|two|three|four|five|six|seven|eight|nine|ten)[\\w ]*?|(?:full |half |one quarter |quarter )?impulse";
 const engage = "(?: ?(?:and )?(engage|make it so|punch it|go))?";
 const order = new RegExp(`^(?:(${goWords})${towards} (.+?))?(?: ?(?:at |ahead )?(${speeds}))?${engage}$`);
@@ -31,97 +25,75 @@ const order = new RegExp(`^(?:(${goWords})${towards} (.+?))?(?: ?(?:at |ahead )?
 const speedOrder = new RegExp(`^(?:(?:set |change )?(?:our )?speed(?: to)? |(?:go|take us|bring us|increase|accelerate|reduce|slow|decrease|come)(?: speed)? to |ahead |at )?(${speeds})${engage}$`);
 
 const helmOrders = shipCommand("helm", ({ words }) => {
-	const speed = speedOrder.exec(words);
-	const given = speed ? null : order.exec(words);
-	const place = given?.[2] ? lookUp(given[2]) : null;
-	const certain = given?.[1] && /course|heading|^(?:lay in|plot|take us|bring us|get us|head|navigate)/.test(given[1]);
+	const speed = speedOrder.exec(words),
+			given = speed ? null : order.exec(words),
+			certain = given?.[1] && /course|heading|^(?:lay in|plot|take us|bring us|get us|head|navigate)/.test(given[1]);
 	if (speed) {
 		return reply => helm(null, speedOf(speed[1]), speed[2] !== undefined, reply);
-	} else if (given && place) {
-		return reply => helm(destinationOf(place), given[3] ? speedOf(given[3]) : null, given[4] !== undefined, reply);
-	} else if (given?.[2] && certain) {
-		return reply => {
-			reply.push(`Unable to locate ${given[2]} on the star charts.`);
-		};
+	} else if (given?.[2] && (certain || findable(given[2]))) {
+		return reply => setCourse(given[2], given[3] ? speedOf(given[3]) : null, given[4] !== undefined, reply);
 	} else if (given && !given[2] && (given[3] || given[4])) {
 		return reply => helm(null, given[3] ? speedOf(given[3]) : null, given[4] !== undefined, reply);
 	} else if (/^(?:all stop|full stop|stop engines|stop ship|drop out of warp|come out of warp|disengage warp(?: drive)?|drop to impulse)$/.test(words)) {
-		return reply => {
-			if (ship.course) {
-				halt();
-				reply.push(`All stop. ${location()}`);
-			} else {
-				reply.push("We are not moving.");
-			}
-		};
+		return allStop;
 	}
 	return null;
 });
 
-// orbiting or docking within the system is done at once, at the speed the helm chooses; elsewhere it lays in a course for the helm
-function manoeuvre(destination: Destination, reply: string[]): void {
-	if (destination.system === ship.system) {
-		depart(destination, speedFor(destination, null), reply);
-	} else {
-		helm(destination, null, false, reply);
+// going through something, or into it: "go through the wormhole", "take us into the Bajoran wormhole", "enter the conduit"
+const through = new RegExp(`^(?:(?:go|take us|bring us|get us|head|fly|travel|proceed|move|navigate|steer|pass) (?:through|into)|enter) (.+?)(?: (?:at )?(${speeds}))?${engage}$`);
+
+// going through a wormhole goes into its mouth, and into a system is a course there; a star would destroy the ship, and a planet,
+// station or sensor contact can't be passed through; anything else, such as "enter orbit", is for the other orders
+const passage = shipCommand("passage", ({ words }) => {
+	const given = through.exec(words);
+	return given && (/(?:^| )(?:star|sun)$/.test(given[1]) || findable(given[1])) ? reply => goThrough(given[1], given[2] ? speedOf(given[2]) : null, given[3] !== undefined, reply) : null;
+});
+
+// approaching something, or the sensor contact in the system: "move closer", "take us closer to the wormhole", "approach Mars at half
+// impulse"; it comes before the helm's orders, so "take us closer" is not taken as a course for somewhere called "closer"
+const approaching = shipCommand("approach", ({ words }) => {
+	const closer = /^(?:(?:(?:take|bring|move|get) us|move|go|get|come) closer(?: (?:to|towards|toward) (.+?))?|(?:approach|close (?:in )?on|move (?:in )?(?:towards|toward)|investigate) (.+?)|move in|close in)(?: (?:at )?((?:full |half |one quarter |quarter )?impulse))?$/.exec(words);
+	return closer && (reply => approachPlace(closer[1] ?? closer[2] ?? null, closer[3] ? speedOf(closer[3]) : null, reply));
+});
+
+// turning the ship where it is: "turn to port", "rotate 45 degrees to starboard", "come about", "turn to face Mars"; to port is
+// anticlockwise, and a turn by degrees alone is to starboard
+const turning = shipCommand("turn", ({ words }) => {
+	const side = /^(?:(?:turn|rotate|swing|yaw|come|bear)(?: us)?(?: hard)?(?: to)? (port|left|starboard|right)(?: (\S+) degrees)?|(?:turn|rotate|swing|yaw)(?: us)? (\S+) degrees(?: to)?(?: (port|left|starboard|right))?)$/.exec(words),
+			degrees = side ? Number(digits(side[2] ?? side[3] ?? "90")) : NaN,
+			port = side ? /port|left/.test(side[1] ?? side[4] ?? "starboard") : false,
+			facing = /^(?:(?:turn|rotate|swing)(?: us)? (?:to face|towards|toward|to)|face|point us (?:at|towards|toward)) (.+)$/.exec(words);
+	if (side && !Number.isNaN(degrees)) {
+		return reply => turnBy(port ? degrees : -degrees, reply);
+	} else if (/^(?:come about|bring us about|bring (?:us|ship) around|turn (?:us |ship )?around|reverse heading|about face|about turn)$/.test(words)) {
+		return reply => turnBy(180, reply);
+	} else if (facing) {
+		return reply => face(facing[1], reply);
 	}
-}
+	return null;
+});
+
+// showing something around the ship on the main viewer, turning to bring it into view: "show the planets on screen", "put Mars on
+// screen", "show me the star"; anything that isn't there to see, such as "show the star chart", is for the other commands
+const showing = shipCommand("show", ({ words }) => {
+	const shown = /^(?:show(?: me| us)?|put|display|bring up|view) (.+?)(?: on (?:screen|viewer|viewscreen|main viewer|main viewscreen))?$/.exec(words),
+			seen = shown && (/(?:^| )(?:star|sun|planets)$/.test(shown[1]) || findable(shown[1]));
+	return seen ? reply => show(shown![1], reply) : null;
+});
 
 // orbiting and docking: "standard orbit", "enter orbit around Mars", "break orbit", "dock at Deep Space 9", "undock"
 const manoeuvres = shipCommand("manoeuvre", ({ words }) => {
-	const orbit = /^(?:(?:enter|assume|establish|take us into|put us in|move into) )?(?:standard )?orbit(?: (?:around|of|over))?(?: (.+))?$/.exec(words);
-	const dock = /^(?:dock|request docking|request permission to dock|docking request|take us in to dock)(?: (?:at|with) (.+))?$/.exec(words);
-	if (orbit) {
-		const named = orbit[1] ? findPlace(orbit[1]) : null;
-		return reply => {
-			const system = ship.system ? findSystem(ship.system) : null;
-			const planet = named?.planet ?? (named ? mainPlanet(named.system) : system ? mainPlanet(system) : null);
-			if (orbit[1] && !named) {
-				reply.push(`Unable to locate ${orbit[1]} on the star charts.`);
-			} else if (ship.course?.warp && !named) {
-				reply.push("Unable to comply. We are at warp.");
-			} else if (!planet) {
-				reply.push("There is no planet here to orbit.");
-			} else {
-				manoeuvre({ system: named?.system.name ?? system!.name, planet: planet.name, station: null }, reply);
-			}
-		};
+	const entered = /^(?:(?:enter|assume|establish|take us into|bring us into|get us into|put us in|move into|go into) )?(?:standard )?orbit(?: (?:around|of|over))?(?: (.+))?$/.exec(words),
+			docking = /^(?:dock|request docking|request permission to dock|docking request|take us in to dock)(?: (?:at|with) (.+))?$/.exec(words);
+	if (entered) {
+		return reply => orbit(entered[1] ?? null, reply);
 	} else if (/^(?:break|leave) orbit$/.test(words)) {
-		return reply => {
-			if (ship.docked) {
-				reply.push(`We are docked at ${ship.docked}.`);
-			} else if (ship.orbit) {
-				reply.push(`Breaking orbit of ${ship.orbit}.`);
-				ship.orbit = null;
-			} else {
-				reply.push("We are not in orbit.");
-			}
-		};
-	} else if (dock) {
-		const named = dock[1] ? lookUp(dock[1]) : null;
-		return reply => {
-			const system = ship.system ? findSystem(ship.system) : null;
-			const station = named?.station ?? (named ? named.system.stations?.[0] : system?.stations?.[0]) ?? null;
-			if (dock[1] && !named) {
-				reply.push(`Unable to locate ${dock[1]} on the star charts.`);
-			} else if (ship.course?.warp && !named) {
-				reply.push("Unable to comply. We are at warp.");
-			} else if (!station) {
-				const base = nearestStarbase(here());
-				reply.push(`There is nowhere to dock here. The nearest starbase is ${base.station!.name}, ${lightYears(distance(here(), base.system))} away.`);
-			} else {
-				manoeuvre({ system: named?.system.name ?? system!.name, planet: null, station: station.name }, reply);
-			}
-		};
+		return breakOrbit;
+	} else if (docking) {
+		return reply => dock(docking[1] ?? null, reply);
 	} else if (/^(?:undock|release docking clamps|disengage docking clamps|leave dock|clear moorings)$/.test(words)) {
-		return reply => {
-			if (ship.docked) {
-				reply.push(`Docking clamps released. We are clear of ${ship.docked}.`);
-				ship.docked = null;
-			} else {
-				reply.push("We are not docked.");
-			}
-		};
+		return undock;
 	}
 	return null;
 });
@@ -132,8 +104,8 @@ const charts = shipCommand("charts", ({ words }) => {
 	const farPlace = far ? lookUp(far[1]) : null;
 	const scan = /^(?:scan system|list planets|planets|what planets are (?:here|there)|what is in system|whats in system|(?:long range )?scan|what planets are in (.+)|which planets are in (.+)|list planets in (.+)|planets in (.+))$/.exec(words);
 	const scanned = scan ? scan.slice(1).find(Boolean) : undefined;
-	const about = /^(?:tell me about|what do you know about|describe|information on|info on|what is|whats) (.+)$/.exec(words);
-	const aboutPlace = about ? findPlace(about[1]) : null;
+	const asked = /^(?:tell me about|what do you know about|describe|information on|info on|what is|whats) (.+)$/.exec(words);
+	const aboutPlace = asked ? lookUp(asked[1]) : null;
 	if (/^(?:where are we|where is ship|wheres ship|whats our (?:position|location)|what is our (?:position|location)|(?:our |current )?(?:position|location)|position report|navigation report|report position)$/.test(words)) {
 		return reply => {
 			reply.push(location());
@@ -164,19 +136,18 @@ const charts = shipCommand("charts", ({ words }) => {
 	} else if (scan && (!scanned || findPlace(scanned))) {
 		return reply => {
 			const system = scanned ? findPlace(scanned)!.system : ship.system ? findSystem(ship.system) : null;
-			reply.push(system ? describeSystem(system) : ship.course ? "We are at warp. There are no planets within sensor range." : "We are in deep space. There are no planets within sensor range.");
+			reply.push(system ? sensorScan(system, system.name === ship.system) : ship.course ? "We are at warp. There are no planets within sensor range." : "We are in deep space. There are no planets within sensor range.");
 		};
 	} else if (aboutPlace) {
 		return reply => {
-			const known = aboutPlace.system;
-			const lead = aboutPlace.planet && aboutPlace.planet.name !== known.name ? `${aboutPlace.planet.name} is in ${systemName(known)}. ` : aboutPlace.station && aboutPlace.station.name !== known.name ? `${aboutPlace.station.name} is in ${systemName(known)}. ` : "";
-			reply.push(`${lead}${known.description} ${describeSystem(known)} ${howFar(aboutPlace, config.ship.cruisingWarp)}`);
+			reply.push(about(aboutPlace));
 		};
 	}
 	return null;
 });
 
-// shields, damage and repairs: "shields up", "damage report", "seal deck 3", "send repair crews"
+// the ship's status, shields, damage and repairs: "status report", "shields up", "damage report", "seal deck 3", "send repair crews";
+// "systems data" is how "status" is often heard
 const systems = shipCommand("ship_systems", ({ words }) => {
 	const seal = /^(?:seal|seal off|force field on|seal breach on) (?:all (?:breaches|decks|breached decks|hull breaches)|breaches|hull breaches|all|deck (\w+))$/.exec(words);
 	const deck = seal?.[1] ? Number(digits(seal[1])) : null;
@@ -185,6 +156,10 @@ const systems = shipCommand("ship_systems", ({ words }) => {
 		return reply => {
 			reply.push(raise === ship.shields ? `Shields are already ${raise ? "raised" : "lowered"}.` : raise ? "Shields raised." : "Shields lowered.");
 			ship.shields = raise;
+		};
+	} else if (/^(?:(?:full|ship|ships) )?status(?: report)?$|^(?:system|systems|ship|ships) (?:status|report|data)$|^report status$|^status of ship$/.test(words)) {
+		return reply => {
+			reply.push(shipStatus());
 		};
 	} else if (/^(?:damage report|report damage|hull (?:integrity|status)|status of hull|how is hull|hull report)$/.test(words)) {
 		return reply => {
@@ -236,14 +211,15 @@ function zoom(factor: number, reply: string[]): void {
 	reply.push(ship.magnify === 1 ? "Normal view." : `Magnification factor ${ship.magnify}.`);
 }
 
-// the main viewer on and off, and magnified, as a factor such as "magnify factor four", or doubled or halved when none is given
+// the main viewer on, in place of any panel, and off, and magnified, as a factor such as "magnify factor four", or doubled or halved
+// when none is given
 const viewer = shipCommand("viewscreen", ({ words }) => {
 	const magnify = /^(?:magnify|magnification|zoom in|enhance|increase magnification)(?: by)?(?: factor)?(?: (\w+(?: point \w+)?))?(?: times)?$/.exec(words);
 	const given = magnify?.[1] ? Number(digits(magnify[1])) : null;
-	if (/^(?:(?:put (?:it |them |us )?)?on (?:screen|viewer|main viewer)|onscreen|(?:main )?(?:viewer|viewscreen|screen) on|(?:activate|show) (?:main )?(?:viewer|viewscreen|screen)|show (?:me|us)(?: (?:it|view))?)$/.test(words)) {
+	if (/^(?:(?:put (?:it |them |us )?)?on (?:screen|viewer|main viewer)|onscreen|(?:main )?(?:viewer|viewscreen|screen) on|(?:activate|show|open|display|bring up) (?:main )?(?:viewer|viewscreen|screen)|show (?:me|us)(?: (?:it|view|(?:main )?(?:viewer|viewscreen)))?)$/.test(words)) {
 		return reply => {
 			ship.viewer = true;
-			reply.push("On screen.");
+			panel("viewscreen", "On screen.")(reply);
 		};
 	} else if (/^(?:off screen|offscreen|(?:main )?(?:viewer|viewscreen|screen) off|(?:close|clear|deactivate|hide) (?:main )?(?:viewer|viewscreen|screen))$/.test(words)) {
 		return reply => {
@@ -270,20 +246,17 @@ function panel(shown: Panel, said: string): Act {
 	};
 }
 
-// the interface: the star chart, and the main viewer filling the screen
+// the interface: the star chart, shown and closed
 const display = shipCommand("display", ({ words }) => {
 	if (/^(?:show|display|open|bring up|show me|show us)(?: star)? (?:chart|charts|map)$|^(?:starchart|star chart|star map)$/.test(words)) {
 		return panel("chart", "Star chart.");
-	} else if (/^(?:(?:main )?(?:viewer|viewscreen|screen) full ?screen|full ?screen(?: viewer| viewscreen)?|maximi[sz]e (?:main )?(?:viewer|viewscreen))$/.test(words)) {
-		return reply => {
-			ship.viewer = true;
-			panel("viewscreen", "On screen.")(reply);
-		};
-	} else if (/^(?:close|hide|clear) (?:star )?(?:chart|map)$|^(?:restore|minimi[sz]e) (?:main )?(?:viewer|viewscreen)$/.test(words)) {
+	} else if (/^(?:close|hide|clear) (?:star )?(?:chart|map)$/.test(words)) {
 		return panel("log", "Acknowledged.");
 	}
 	return null;
 });
 
-// the ship's own commands, in order: helm orders, orbiting and docking, the charts, its systems, the main viewer and the displays
-export const shipCommands = [helmOrders, manoeuvres, charts, systems, viewer, display];
+// the ship's own commands, in order: approaching, going through something, turning and showing what is around it, which come before
+// the helm's orders so "bring us about" is not a course, helm orders, orbiting and docking, the charts, its systems, the main viewer
+// and the displays
+export const shipCommands = [approaching, passage, turning, showing, helmOrders, manoeuvres, charts, systems, viewer, display];

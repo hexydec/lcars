@@ -3,8 +3,9 @@ import config from "../config.ts";
 import { broadcast, type Value } from "../events.ts";
 import { afterPushed, push } from "../narrate.ts";
 import { findSystem } from "../starmap.ts";
+import { state } from "../state.ts";
 import { launch, ship, weaponsReady } from "./model.ts";
-import { halt } from "./navigation.ts";
+import { contactRange, halt, laidInCourse, location } from "./navigation.ts";
 import { setMissionScene, update } from "./view.ts";
 
 // anything waiting on the ship being lost, such as a mission
@@ -21,6 +22,21 @@ export function damageReport(): string {
 	const weapons = weaponsReady() ? "" : " Weapons are offline.";
 	const repairs = ship.repairing ? " Repair crews are at work." : "";
 	return ship.hull >= 100 && !breaches && !weapons ? "Hull integrity at 100 percent. All systems are operational." : `Hull integrity at ${Math.round(ship.hull)} percent.${breaches}${weapons}${repairs}`;
+}
+
+// the ship's status, as said: the alert condition, where it is and how fast it is going, any course laid in, the shields and weapons,
+// and the damage
+export function shipStatus(): string {
+	const laid = ship.course ? null : laidInCourse();
+	return [
+		`Condition ${state.condition === "normal" ? "green" : state.condition}.`,
+		location(),
+		ship.course || ship.orbit || ship.docked ? "" : "All stop.",
+		laid ? `A course is laid in for ${laid.to}, not yet engaged.` : "",
+		`Shields are ${ship.shields ? "raised" : "lowered"}.`,
+		weaponsReady() ? "Weapons are ready." : "",
+		damageReport()
+	].filter(Boolean).join(" ");
 }
 
 // whether the ship is docked at a starbase or shipyard, whose crews repair it quickly
@@ -87,7 +103,8 @@ export function onDestroyed(handler: () => void): void {
 	destroyed.push(handler);
 }
 
-// the ship as a mission sees it: values it can test, of which it can change the hull, shields and weapons
+// the ship as a mission sees it: values it can test, such as the contact it is approaching, how far the nearest contact is, or the
+// wormhole it is passing through, of which it can change the hull, shields and weapons
 export function shipValues(): Record<string, Value> {
 	return {
 		hull: ship.hull,
@@ -98,6 +115,10 @@ export function shipValues(): Record<string, Value> {
 		warp: ship.course?.warp ?? 0,
 		system: ship.system ?? "",
 		destination: ship.course?.system ?? "",
+		approaching: ship.course?.contact ?? "",
+		range: contactRange(),
+		pulled: ship.course?.pulled ? ship.course.wormhole! : "",
+		transit: ship.transit?.wormhole ?? "",
 		orbit: ship.orbit ?? "",
 		docked: ship.docked ?? ""
 	};
@@ -116,7 +137,7 @@ export function setShipValue(name: string, value: Value): void {
 
 // a hull breach opens on a deck that has none, which the computer announces
 export function openBreach(): void {
-	const intact = Array.from({ length: config.ship.decks }, (_, i) => i + 1).filter(deck => !ship.breaches.includes(deck));
+	const intact = Array.from({ length: config.ship.decks.length },(_, i) => i + 1).filter(deck => !ship.breaches.includes(deck));
 	if (intact.length) {
 		const deck = intact[Math.floor(Math.random() * intact.length)];
 		ship.breaches = [...ship.breaches, deck].sort();

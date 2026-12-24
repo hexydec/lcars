@@ -12,7 +12,7 @@ type Prompt = { command: Command; until: number };
 export const state: { condition: Condition; mode: Mode; destruct: number | null; prompt: Prompt | null } = { condition: "normal", mode: "command", destruct: null, prompt: null };
 
 // what the computer says when the condition changes
-const conditionReplies: Record<Condition, string> = { normal: "Standing down.", red: "Red alert.", yellow: "Yellow alert.", blue: "Blue alert." };
+export const conditionReplies: Record<Condition, string> = { normal: "Standing down.", red: "Red alert.", yellow: "Yellow alert.", blue: "Blue alert." };
 
 // change the alert condition, returning what to say
 export function setCondition(condition: Condition): string {

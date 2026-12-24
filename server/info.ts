@@ -1,6 +1,9 @@
 import ical, { type ParameterValue } from "node-ical";
+import type { Day, Icon, Part, Readings } from "../shared/weather.ts";
 import { command } from "./command.ts";
 import config from "./config.ts";
+import { broadcast } from "./events.ts";
+import { setViewer } from "./ship/view.ts";
 
 type Forecast = {
 	current: {
@@ -18,16 +21,22 @@ type Forecast = {
 	};
 };
 
-// WMO weather codes as spoken descriptions
-const conditions: Record<number, string> = {
-	0: "clear sky", 1: "mainly clear", 2: "partly cloudy", 3: "overcast",
-	45: "fog", 48: "freezing fog",
-	51: "light drizzle", 53: "drizzle", 55: "heavy drizzle", 56: "freezing drizzle", 57: "heavy freezing drizzle",
-	61: "light rain", 63: "rain", 65: "heavy rain", 66: "freezing rain", 67: "heavy freezing rain",
-	71: "light snow", 73: "snow", 75: "heavy snow", 77: "snow grains",
-	80: "light showers", 81: "showers", 82: "violent showers", 85: "snow showers", 86: "heavy snow showers",
-	95: "thunderstorms", 96: "thunderstorms with hail", 99: "thunderstorms with heavy hail"
+// WMO weather codes as spoken descriptions, with the icon each is shown with
+const conditions: Record<number, [string, Icon]> = {
+	0: ["clear sky", "clear"], 1: ["mainly clear", "partly"], 2: ["partly cloudy", "partly"], 3: ["overcast", "cloudy"],
+	45: ["fog", "fog"], 48: ["freezing fog", "fog"],
+	51: ["light drizzle", "drizzle"], 53: ["drizzle", "drizzle"], 55: ["heavy drizzle", "drizzle"], 56: ["freezing drizzle", "drizzle"], 57: ["heavy freezing drizzle", "drizzle"],
+	61: ["light rain", "rain"], 63: ["rain", "rain"], 65: ["heavy rain", "rain"], 66: ["freezing rain", "rain"], 67: ["heavy freezing rain", "rain"],
+	71: ["light snow", "snow"], 73: ["snow", "snow"], 75: ["heavy snow", "snow"], 77: ["snow grains", "snow"],
+	80: ["light showers", "rain"], 81: ["showers", "rain"], 82: ["violent showers", "rain"], 85: ["snow showers", "snow"], 86: ["heavy snow showers", "snow"],
+	95: ["thunderstorms", "thunder"], 96: ["thunderstorms with hail", "thunder"], 99: ["thunderstorms with heavy hail", "thunder"]
 };
+
+// the conditions a weather code describes, and their icon
+function describe(code: number): { condition: string; icon: Icon } {
+	const [condition, icon] = conditions[code] ?? ["unknown conditions", "cloudy"];
+	return { condition, icon };
+}
 
 const compass = ["north", "north east", "east", "south east", "south", "south west", "west", "north west"];
 
@@ -39,12 +48,6 @@ async function fetchText(url: string): Promise<string> {
 	}
 	throw new Error(`${new URL(url).host} returned ${response.status}`);
 }
-
-export type Weather = {
-	now: string;
-	today: string;
-	tomorrow: string;
-};
 
 export type Place = {
 	name: string;
@@ -61,26 +64,54 @@ export async function findPlace(name: string): Promise<Place | null> {
 	return results?.[0] ?? null;
 }
 
-// current conditions and the forecast for today and tomorrow at a place, as spoken sentences
-export async function forecast({ name: place, latitude, longitude }: Place = home): Promise<Weather> {
+// current conditions and the forecast for today and tomorrow at a place
+export async function readings({ name: place, latitude, longitude }: Place = home): Promise<Readings> {
 	const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&timezone=auto&forecast_days=2`
 		+ "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m"
 		+ "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max";
 	const { current, daily }: Forecast = JSON.parse(await fetchText(url));
-	const day = (i: number, name: string) => `${name} in ${place}: ${conditions[daily.weather_code[i]] ?? "unknown conditions"}, high ${Math.round(daily.temperature_2m_max[i])} degrees, low ${Math.round(daily.temperature_2m_min[i])} degrees, ${daily.precipitation_probability_max[i]} percent chance of rain.`;
+	const day = (i: number): Day => ({
+		...describe(daily.weather_code[i]),
+		high: Math.round(daily.temperature_2m_max[i]),
+		low: Math.round(daily.temperature_2m_min[i]),
+		rain: daily.precipitation_probability_max[i]
+	});
 	return {
-		now: `${place} now: ${conditions[current.weather_code] ?? "unknown conditions"}, ${Math.round(current.temperature_2m)} degrees Celsius, feels like ${Math.round(current.apparent_temperature)}, wind ${Math.round(current.wind_speed_10m)} kilometres per hour from the ${compass[Math.round(current.wind_direction_10m / 45) % 8]}.`,
-		today: day(0, "Today"),
-		tomorrow: day(1, "Tomorrow")
+		place,
+		now: {
+			...describe(current.weather_code),
+			temperature: Math.round(current.temperature_2m),
+			feels: Math.round(current.apparent_temperature),
+			wind: Math.round(current.wind_speed_10m),
+			from: compass[Math.round(current.wind_direction_10m / 45) % 8]
+		},
+		today: day(0),
+		tomorrow: day(1)
 	};
+}
+
+// the parts of the weather at a place as spoken sentences, in the order they are read, put up on the main viewer to be shown as
+// they are read
+export async function forecast(place: Place, parts: Part[]): Promise<string[]> {
+	const found = await readings(place),
+			{ now } = found,
+			day = ({ condition, high, low, rain }: Day, name: string) => `${name} in ${found.place}: ${condition}, high ${high} degrees, low ${low} degrees, ${rain} percent chance of rain.`,
+			sentences: Record<Part, string> = {
+				now: `${found.place} now: ${now.condition}, ${now.temperature} degrees Celsius, feels like ${now.feels}, wind ${now.wind} kilometres per hour from the ${now.from}.`,
+				today: day(found.today, "Today"),
+				tomorrow: day(found.tomorrow, "Tomorrow")
+			};
+	setViewer(true);
+	broadcast({ type: "weather", readings: found, parts });
+	broadcast({ type: "panel", panel: "viewscreen" });
+	return parts.map(part => sentences[part]);
 }
 
 // the get_weather tool: everything, one line each, for home or a named place
 export async function getWeather(name: string = ""): Promise<string> {
 	const place = name ? await findPlace(name) : home;
 	if (place) {
-		const { now, today, tomorrow } = await forecast(place);
-		return [now, today, tomorrow].join("\n");
+		return (await forecast(place, ["now", "today", "tomorrow"])).join("\n");
 	}
 	return `No place called ${name} was found.`;
 }
@@ -258,8 +289,11 @@ export const weather = command("get_weather", said => {
 	if (/\b(?:weather|forecast)\b/.test(request) && request.split(" ").every(word => weatherWords.has(word))) {
 		return async reply => {
 			const found = place ? await findPlace(place) : home;
-			const forecasts = found ? await forecast(found) : null;
-			reply.push(!forecasts ? `Unable to locate ${place}.` : /\btomorrows?\b/.test(`${request} ${when}`) ? forecasts.tomorrow : `${forecasts.now} ${forecasts.today}`);
+			if (found) {
+				reply.push(...await forecast(found, /\btomorrows?\b/.test(`${request} ${when}`) ? ["tomorrow"] : ["now", "today"]));
+			} else {
+				reply.push(`Unable to locate ${place}.`);
+			}
 		};
 	}
 	return null;

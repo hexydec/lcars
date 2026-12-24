@@ -1,7 +1,8 @@
 import { listen, type PushEvent } from "./api.ts";
 
-// what the interface hears: events pushed by the computer core, and a reply finishing
-export type Signal = PushEvent | { type: "replied" };
+// what the interface hears: events pushed by the computer core, a sentence of a reply starting to be spoken, a reply finishing, and a
+// transmission starting to play, from someone, or finishing, from no one
+export type Signal = PushEvent | { type: "saying" } | { type: "replied" } | { type: "transmission"; from: string | null };
 
 type Handler = (event: Signal) => void;
 

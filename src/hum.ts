@@ -1,26 +1,36 @@
-// generates the engines' hum away from the page, as it takes a moment: sent the sample rate, it sends back the two channels
-// the sound of a starship's engines: the power at points across its spectrum, in decibels at a frequency in hertz, mostly a deep
-// rumble, falling away steeply above 300 Hz
-const spectrum: [number, number][] = [
-	[24, -15.2], [35, -18.6], [45, -22.8], [55, -19.7], [69, -20.2], [89, -28.0], [112, -32.2], [141, -33.7], [179, -33.7], [224, -36.8],
-	[281, -41.2], [355, -45.7], [447, -56.9], [561, -63.2], [710, -70.5], [894, -76.5], [1118, -82.6], [1414, -85.2], [1789, -88.3],
-	[2236, -92.2], [2806, -95.2], [3550, -98.0], [4472, -102.2], [5612, -106.4], [7099, -108.1], [8944, -109.8], [12649, -112.5]
-];
+// generates the ship's continuous sounds away from the page, as it takes a moment: sent the sample rate and which sound, it sends
+// back the two channels
 
-// how fast the hum falls away below its lowest point, in decibels an octave
+// the power at points across each sound's spectrum, in decibels at a frequency in hertz: the engines' hum, mostly a deep rumble
+// falling away steeply above 300 Hz, and the roar of a wormhole's conduit, a rushing wind loudest from 200 to 700 Hz with a hiss above
+const spectra: Record<Drone, [number, number][]> = {
+	hum: [
+		[24, -15.2], [35, -18.6], [45, -22.8], [55, -19.7], [69, -20.2], [89, -28.0], [112, -32.2], [141, -33.7], [179, -33.7], [224, -36.8],
+		[281, -41.2], [355, -45.7], [447, -56.9], [561, -63.2], [710, -70.5], [894, -76.5], [1118, -82.6], [1414, -85.2], [1789, -88.3],
+		[2236, -92.2], [2806, -95.2], [3550, -98.0], [4472, -102.2], [5612, -106.4], [7099, -108.1], [8944, -109.8], [12649, -112.5]
+	],
+	conduit: [
+		[30, -34], [45, -28], [70, -24], [110, -20], [170, -16], [250, -13], [400, -12], [650, -13], [1000, -17], [1600, -22], [2500, -27],
+		[4000, -31], [6300, -37], [10000, -45], [16000, -56]
+	]
+};
+
+export type Drone = "hum" | "conduit";
+
+// how fast a sound falls away below its lowest point, in decibels an octave
 const subsonic = 24;
 
-// how many samples the hum runs for before it repeats, a power of 2 for the Fourier transform: about 11 seconds
+// how many samples a sound runs for before it repeats, a power of 2 for the Fourier transform: about 11 seconds
 const length = 2 ** 19;
 
-// how much of its sound the two channels share, so the hum is wide without being split
+// how much of its sound the two channels share, so a sound is wide without being split
 const shared = 0.6;
 
-// how loud the hum is generated, as the root mean square of its samples
+// how loud a sound is generated, as the root mean square of its samples
 const loudness = 0.2;
 
-// the power at a frequency, in decibels, along straight lines between the points on a logarithmic scale of frequency
-function level(hz: number): number {
+// the power at a frequency on a spectrum, in decibels, along straight lines between its points on a logarithmic scale of frequency
+function level(spectrum: [number, number][], hz: number): number {
 	const next = spectrum.findIndex(([frequency]) => frequency > hz);
 	if (next === 0) {
 		return spectrum[0][1] + subsonic * Math.log2(hz / spectrum[0][0]);
@@ -74,11 +84,11 @@ function inverse(re: Float64Array, im: Float64Array): void {
 // noise shaped to the spectrum, each frequency at its power with a random phase, some of it shared by the two channels, turned into
 // sound that repeats seamlessly as it loops; both channels come from one transform, the left as its real part and the right as its
 // imaginary part
-function generate(rate: number): [Float32Array, Float32Array] {
+function generate(rate: number, spectrum: [number, number][]): [Float32Array, Float32Array] {
 	const re = new Float64Array(length);
 	const im = new Float64Array(length);
 	for (let k = 1; k < length / 2; k++) {
-		const amplitude = 10 ** (level(k * rate / length) / 20);
+		const amplitude = 10 ** (level(spectrum, k * rate / length) / 20);
 		const common = Math.random() * 2 * Math.PI;
 		const left = Math.random() * 2 * Math.PI;
 		const right = Math.random() * 2 * Math.PI;
@@ -97,7 +107,7 @@ function generate(rate: number): [Float32Array, Float32Array] {
 	return [Float32Array.from(re, sample => sample * scale), Float32Array.from(im, sample => sample * scale)];
 }
 
-addEventListener("message", (event: MessageEvent<number>) => {
-	const channels = generate(event.data);
+addEventListener("message", (event: MessageEvent<{ rate: number; sound: Drone }>) => {
+	const channels = generate(event.data.rate, spectra[event.data.sound]);
 	postMessage(channels, { transfer: channels.map(channel => channel.buffer) });
 });

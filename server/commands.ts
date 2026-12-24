@@ -1,7 +1,7 @@
 import { alert } from "./alert.ts";
 import { authorisation } from "./authorise.ts";
 import type { Command } from "./command.ts";
-import { commsCommands } from "./comms.ts";
+import { answer, commsCommands } from "./comms.ts";
 import { crew } from "./crew.ts";
 import { destruct, lockdown } from "./destruct.ts";
 import { endLog, takeDown } from "./dictation.ts";
@@ -14,9 +14,10 @@ import { asking, state, type Mode } from "./state.ts";
 import { status } from "./status.ts";
 
 // the commands of each mode, tried in order, the first that recognises what was said carrying it out: codes first, so they never
-// reach the personal log or the model, and the language model last, answering anything else
+// reach the personal log or the model, then answering a hail, before a mission takes the words, and the language model last,
+// answering anything else
 const modes: Record<Mode, Command[]> = {
-	command: [authorisation, ...missionCommands, ...commsCommands, ...shipCommands, weather, crew, play, alert, status, musicControl, model],
+	command: [authorisation, answer, ...missionCommands, ...commsCommands, ...shipCommands, weather, crew, play, alert, status, musicControl, model],
 	dictation: [authorisation, endLog, takeDown]
 };
 

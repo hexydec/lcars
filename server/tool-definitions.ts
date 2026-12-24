@@ -148,7 +148,7 @@ export function schemas(place: string, feeds: string[]): Record<string, Schema> 
 			required: ["label"]
 		},
 		status_report: {
-			description: "Report the condition of the computer's own systems: processor, memory, storage, uptime, language models, voice, memory banks and timers.",
+			description: "Run a diagnostic of the computer's own systems: processor, memory, storage, uptime, language models, voice, memory banks and timers. Not for the ship's status, which is given with every request.",
 			parameters: {},
 			required: []
 		},
@@ -192,6 +192,24 @@ export function schemas(place: string, feeds: string[]): Record<string, Schema> 
 				level: { type: "string", description: "red, yellow, blue or normal" }
 			},
 			required: ["level"]
+		},
+		helm: {
+			description: "Give the helm an order: anything that moves, stops or turns the ship, or shows something around it on the main viewer. The reply says what the ship did.",
+			parameters: {
+				order: { type: "string", description: "course: set a course for the target, engaging if engage is yes; speed: change speed, engaging if engage is yes; engage: go on the course laid in; stop: all stop; approach: move closer to the target, or the sensor contact when none is given; through: go through the target, such as a wormhole; orbit: enter orbit of the target, or of the planet here; break_orbit; dock: dock at the target, or the station here; undock; turn: turn by degrees; face: turn to face the target; show: put the target on the main viewer, turning the ship to it" },
+				target: { type: "string", description: "What the order is for, by name: a system, planet, station, wormhole or sensor contact, e.g. Vulcan, Deep Space 9, the Bajoran wormhole, the nearest starbase, the planet, the class M planet, the star, or planets for as many as fit on the main viewer" },
+				speed: { type: "string", description: "e.g. warp 6, maximum warp, full impulse or half impulse. Leave empty for the helm to choose" },
+				engage: { type: "string", description: "yes to set off at once" },
+				degrees: { type: "string", description: "For turn: how far, positive to port and negative to starboard, 180 to come about" }
+			},
+			required: ["order"]
+		},
+		star_chart: {
+			description: "Look up a system, planet, station or wormhole on the star charts: where it is, what is there, how far away it is and how long it would take to get there.",
+			parameters: {
+				place: { type: "string", description: "The place by name, e.g. Vulcan, Deep Space 9 or the nearest starbase" }
+			},
+			required: ["place"]
 		}
 	};
 }

@@ -5,6 +5,8 @@ import config from "./config.ts";
 import { isClassifiedPath } from "./memory.ts";
 import { systemPrompt, withContext } from "./prompt.ts";
 import { recall } from "./search.ts";
+import { navigationState } from "./ship/navigation.ts";
+import { damageReport } from "./ship/systems.ts";
 import { changesMemory, definitions, isDirect, runTool } from "./tools.ts";
 
 type ToolCall = {
@@ -197,7 +199,7 @@ export const model: Command = {
 		yield* converse([
 			{ role: "system", content: cached },
 			...said.history,
-			{ role: "user", content: withContext(said.text, await recall(said.text)) }
+			{ role: "user", content: withContext(said.text, await recall(said.text), new Date(), `${navigationState()} ${damageReport()}`) }
 		], 0, said.text, false);
 	}
 };

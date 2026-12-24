@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { afterEach, describe, it, mock } from "node:test";
 import { hear } from "../server/command.ts";
+import { receive } from "../server/comms.ts";
+import config from "../server/config.ts";
 import { musicPlayer } from "../server/music.ts";
+import { ship } from "../server/ship/model.ts";
 import { release, setMode, state } from "../server/state.ts";
 import { route, run } from "./helpers.ts";
 
@@ -13,8 +16,10 @@ const routes: [string, string][] = [
 	["stand down", "set_alert"],
 	["cancel red alert", "set_alert"],
 	["What does red alert mean?", "model"],
-	["status report", "status_report"],
-	["systems report", "status_report"],
+	["status report", "ship_systems"],
+	["systems report", "ship_systems"],
+	["run a diagnostic", "status_report"],
+	["computer status", "status_report"],
 	["What's the weather like?", "get_weather"],
 	["what's the weather like in Paris tomorrow", "get_weather"],
 	["Will it rain at the weekend?", "model"],
@@ -54,10 +59,12 @@ const routes: [string, string][] = [
 	["zoom out", "viewscreen"],
 	["viewer off", "viewscreen"],
 	["show the star chart", "display"],
-	["viewscreen full screen", "display"],
+	["show viewscreen", "viewscreen"],
+	["show me the main viewer", "viewscreen"],
+	["close star chart", "display"],
 	["any messages", "check_messages"],
 	["replay last message", "replay_message"],
-	["show messages", "show_messages"],
+	["show missions", "list_missions"],
 	["clear messages", "clear_messages"],
 	["begin mission ion storm", "begin_mission"],
 	["list missions", "list_missions"],
@@ -166,10 +173,19 @@ describe("modes", () => {
 });
 
 describe("replies", () => {
-	it("raises and stands down an alert with the code given with it", async () => {
+	it("raises an alert with the code given with it, raising the shields, and stands down, leaving them up", async () => {
+		await run("lower shields");
 		assert.equal((await run("red alert, authorisation Picard four seven alpha")).reply, "Red alert.");
 		assert.equal(state.condition, "red");
+		assert.equal(ship.shields, true);
+		assert.equal((await run("yellow alert, authorisation Picard four seven alpha")).reply, "Yellow alert.");
 		assert.equal((await run("stand down, authorisation Picard four seven alpha")).reply, "Standing down.");
+		assert.equal((await run("raise shields")).reply, "Shields are already raised.");
+		await run("lower shields");
+	});
+
+	it("gives the ship's status", async () => {
+		assert.match((await run("status report")).reply, /^Condition green\. We are docked at Earth Spacedock, in the Sol system\.(?: A course is laid in for .+, not yet engaged\.)? Shields are (?:raised|lowered)\. Weapons are ready\. Hull integrity at 100 percent\. All systems are operational\.$/);
 	});
 
 	it("finds the crew", async () => {
@@ -179,5 +195,29 @@ describe("replies", () => {
 	it("logs a command as said and names it", async () => {
 		const { events } = await run("shields up");
 		assert.deepEqual(events.slice(0, 2), [{ type: "log", question: "shields up" }, { type: "action", text: "ship_systems", confirm: "executed" }]);
+	});
+
+	it("answers a hail on screen, once, doing what was to be done once it was answered", async () => {
+		let answered = 0;
+		receive("Admiral Picard", "Report to Starbase 11.", "admiral", () => answered++);
+		assert.equal((await run("any messages")).reply, "1 transmission waiting, from Admiral Picard.");
+		assert.equal(route("on screen"), "answer_hail");
+		assert.equal((await run("on screen")).reply, "On screen.");
+		assert.equal(answered, 1);
+		assert.equal(route("on screen"), "viewscreen");
+		assert.equal((await run("replay last message")).reply, "Message from Admiral Picard.");
+		assert.equal(answered, 1);
+	});
+
+	it("gives the weather and puts it on the viewer", async () => {
+		const forecast = {
+			current: { temperature_2m: 11.6, apparent_temperature: 9.2, weather_code: 61, wind_speed_10m: 14.4, wind_direction_10m: 225 },
+			daily: { weather_code: [61, 3], temperature_2m_max: [12.4, 10], temperature_2m_min: [7.5, 6], precipitation_probability_max: [80, 20] }
+		};
+		mock.method(globalThis, "fetch", () => Promise.resolve(new Response(JSON.stringify(forecast))));
+		ship.viewer = false;
+		assert.equal((await run("what's the weather like")).reply, `${config.weather.place} now: light rain, 12 degrees Celsius, feels like 9, wind 14 kilometres per hour from the south west. Today in ${config.weather.place}: light rain, high 12 degrees, low 8 degrees, 80 percent chance of rain.`);
+		assert.equal(ship.viewer, true);
+		mock.restoreAll();
 	});
 });

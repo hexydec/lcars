@@ -1,18 +1,29 @@
+import { changeAlert } from "../alert.ts";
 import type { Command } from "../command.ts";
 import config from "../config.ts";
 import { broadcast } from "../events.ts";
 import { prepare, push } from "../narrate.ts";
-import { distance, edgeOf, findPlace, findSystem, nearest, nearestStarbase, placeSpot, systemName, type Place, type Position, type System } from "../starmap.ts";
-import { ask, release } from "../state.ts";
-import { numberWords } from "../words.ts";
-import { atWarp, gatherFor, turnFor, way } from "../../shared/motion.ts";
+import { chartedName, describeSystem, discover, distance, edgeOf, findPlace, findSystem, findWormhole, known, mainPlanet, nearest, nearestStarbase, placeSpot, spot, systems, systemName, wormholeName, wormholeSpot, wormholesOf, type Place, type Position, type System, type Wormhole } from "../starmap.ts";
+import { ask, conditionReplies, release, state } from "../state.ts";
+import { digits, numberWords } from "../words.ts";
+import { atWarp, drawnFrom, drawnTime, gatherFor, reach, shortest, turnFor, way } from "../../shared/motion.ts";
 import { impulseName, shipTime, speedName, spokenList } from "../../shared/spoken.ts";
+import { contactsIn, findContact } from "./contacts.ts";
 import { impulseSpeed, inSpace, journeyHours, lightYears, warpSpeed } from "./measures.ts";
-import { destinationName, here, legOf, progress, ship, type Course, type Destination, type Speed } from "./model.ts";
+import { destinationName, drawnIn, here, legOf, progress, ship, type Course, type Destination, type Speed } from "./model.ts";
 import { shipCommand, update } from "./view.ts";
 
 // how far short of a planet or station the ship drops out of warp, in the system's units, or half way on a shorter warp hop
 const approach = 1;
+
+// how far short of a wormhole or a sensor contact the ship stops when it approaches one, in the system's units
+const standoff = 0.25;
+
+// how far past a wormhole's far mouth the ship drops out of warp as it emerges, in the system's units
+const beyond = 0.25;
+
+// how far either side of the ship's heading the main viewer sees, in radians
+const field = 0.6;
 
 // how near a place in the system has to be for the ship to go there at full impulse when no speed is given, rather than on a warp hop,
 // in the system's units
@@ -20,6 +31,14 @@ const nearby = 0.5;
 
 // how long the computer waits to be told where to go on arriving at the edge of a system
 const chooseFor = 120000;
+
+// how fast a hidden wormhole's pull draws the ship in, as a fraction of full impulse, before it speeds up into the mouth, and how often the helm checks for one, in
+// milliseconds
+const pullSpeed = 0.15;
+const pullCheck = 250;
+
+// how long a moment the ship's speed is measured over, in seconds
+const sample = 0.05;
 
 const ordinals = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"];
 
@@ -34,16 +53,28 @@ export const towards = "(?: back)?(?: for| to| towards| toward| into orbit of)?"
 
 let arrival: NodeJS.Timeout | undefined;
 let jumping: NodeJS.Timeout | undefined;
+let emerging: NodeJS.Timeout | undefined;
+let drawn: NodeJS.Timeout | undefined;
 
-// wait for the ship to jump to warp, leaving its system, and to arrive, or do so now if it was due while the computer was off
+// wait for the ship to jump to warp, leaving its system, to be drawn into a wormhole's mouth it is bound for, unless its pull drew it,
+// to arrive, and to emerge from a wormhole, or do so now if it was due while the computer was off
 function schedule(): void {
+	const course = ship.course;
 	clearTimeout(arrival);
 	clearTimeout(jumping);
+	clearTimeout(emerging);
+	clearTimeout(drawn);
+	if (course && drawnIn(course) && !course.pulled && drawnFrom(legOf(course)) * 1000 > Date.now()) {
+		drawn = setTimeout(drawing, drawnFrom(legOf(course)) * 1000 - Date.now());
+	}
 	if (ship.course && ship.course.jumps !== null && ship.system !== null) {
 		jumping = setTimeout(jump, Math.max(0, ship.course.jumps - Date.now()));
 	}
 	if (ship.course) {
 		arrival = setTimeout(arrive, Math.max(0, ship.course.arrives - Date.now()));
+	}
+	if (ship.transit) {
+		emerging = setTimeout(emerge, Math.max(0, ship.transit.emerges - Date.now()));
 	}
 }
 
@@ -56,17 +87,34 @@ function jump(): void {
 	update();
 }
 
-// where a destination lies within its system: its planet or station, or the system's star
+// where a destination lies within its system: its sensor contact, planet, station or wormhole, or the system's star
 function spotOf(destination: Destination): Position {
 	const system = findSystem(destination.system)!;
 	const planet = system.planets.find(item => item.name === destination.planet) ?? null;
 	const station = system.stations?.find(item => item.name === destination.station) ?? null;
-	return placeSpot({ system, planet, station });
+	const wormhole = system.wormholes?.find(item => item.name === destination.wormhole) ?? null;
+	const contact = destination.contact ? findContact(system.name, destination.contact) : null;
+	return contact?.at ?? placeSpot({ system, planet, station, wormhole });
+}
+
+// whether a destination is somewhere in its system, rather than the system itself
+function inSystem(destination: Destination): boolean {
+	return Boolean(destination.planet || destination.station || destination.wormhole || destination.contact);
 }
 
 // the point part way from one place to another
 function between(from: Position, to: Position, done: number): Position {
 	return { x: from.x + (to.x - from.x) * done, y: from.y + (to.y - from.y) * done };
+}
+
+// the point a distance short of a place, coming at it along a heading
+function before(spot: Position, heading: number, gap: number): Position {
+	return { x: spot.x - Math.cos(heading) * gap, y: spot.y - Math.sin(heading) * gap };
+}
+
+// where a course within a system is bound: the destination itself, or short of it when approaching it
+function goalOf(destination: Destination, heading: number, short: boolean): Position {
+	return short ? before(spotOf(destination), heading, standoff) : spotOf(destination);
 }
 
 // whether the ship is at warp on its course now
@@ -89,11 +137,32 @@ function whereNow(): { system: string | null; local: Position | null } {
 	return { system: ship.system, local: ship.local };
 }
 
+// how far the nearest sensor contact in the system the ship is in lies from where it is now, in the system's units, or Infinity when
+// there is none
+export function contactRange(): number {
+	const now = whereNow();
+	return now.system && now.local ? Math.min(...contactsIn(now.system).map(contact => distance(now.local!, contact.at))) : Infinity;
+}
+
+// how fast the ship is moving in its system now, in the system's units each second, or 0 at rest
+function speedNow(): number {
+	const course = ship.course,
+			time = Date.now() / 1000;
+	if (course && course.start && course.origin === course.system) {
+		const leg = legOf(course),
+				span = distance(course.start, course.end);
+		return span * (way(leg, span, time) - way(leg, span, time - sample)) / sample;
+	}
+	return 0;
+}
+
 // stop where the ship is: in its system, or in deep space at warp between systems
 export function halt(): void {
 	const now = whereNow();
 	clearTimeout(arrival);
 	clearTimeout(jumping);
+	clearTimeout(emerging);
+	clearTimeout(drawn);
 	ship.position = here();
 	ship.system = now.system;
 	ship.local = now.local;
@@ -109,19 +178,20 @@ function bearing(destination: Destination, within: Position | null): number {
 	return from.x === to.x && from.y === to.y ? ship.heading : Math.atan2(to.y - from.y, to.x - from.x);
 }
 
-// where a course ends within the system it is bound for: at impulse, at the planet or station; at warp, short of it on the way in,
-// or half way to it on a short hop from a place in the system, or at the edge of the system when none is named
-function endOf(destination: Destination, heading: number, warp: number, hop: Position | null): Position {
-	const spot = spotOf(destination);
-	const short = hop ? Math.min(approach, distance(hop, spot) / 2) : approach;
+// where a course ends within the system it is bound for: at impulse, at the planet or station, or short of where it approaches; at
+// warp, short of it on the way in, or half way to it on a short hop from a place in the system, or at the edge of the system when
+// none is named
+function endOf(destination: Destination, heading: number, warp: number, hop: Position | null, short: boolean): Position {
+	const spot = goalOf(destination, heading, short);
+	const gap = hop ? Math.min(approach, distance(hop, spot) / 2) : approach;
 	const edge = edgeOf(findSystem(destination.system)!);
 	return !warp ? spot
-		: destination.planet || destination.station ? { x: spot.x - Math.cos(heading) * short, y: spot.y - Math.sin(heading) * short }
+		: inSystem(destination) ? before(spot, heading, gap)
 		: { x: -Math.cos(heading) * edge, y: -Math.sin(heading) * edge };
 }
 
 function same(a: Destination, b: Destination): boolean {
-	return a.system === b.system && a.planet === b.planet && a.station === b.station;
+	return a.system === b.system && a.planet === b.planet && a.station === b.station && a.wormhole === b.wormhole && a.contact === b.contact;
 }
 
 // how far a journey has come, from 0 to 1, as a new leg of it begins: none for a new journey, or as much as the leg before it covered
@@ -137,27 +207,30 @@ function whereFrom(): string {
 // the course from where the ship is, and its heading, as the main viewer shows it: turning to face where it is going, then at impulse moving within
 // the system, or at warp gathering speed and jumping to warp, unless it is at warp already, to another system or on a hop within this
 // one; each leg takes as long as its distance at its speed; a new leg of the same journey, such as at a new speed or on from where it
-// dropped out of warp, keeps where the journey began and how much of it is done
-function plot(destination: Destination, warp: number, impulse: number, carried: Course | null): { course: Course; heading: number } {
+// dropped out of warp, keeps where the journey began and how much of it is done; approaching, it ends short of where it is bound
+function plot(destination: Destination, warp: number, impulse: number, carried: Course | null, short: boolean, pulled: boolean): { course: Course; heading: number } {
 	const now = whereNow();
 	const previous = carried ?? (ship.course && same(ship.course, destination) ? ship.course : null);
 	const within = now.system === destination.system ? now.local : null;
 	const heading = bearing(destination, within);
-	const end = endOf(destination, heading, warp, within);
+	const end = endOf(destination, heading, warp, within, short);
+	const goal = goalOf(destination, heading, short);
 	const system = findSystem(destination.system)!;
 	const from = now.system && now.local ? inSpace(findSystem(now.system)!, now.local) : inSpace(here());
 	const span = distance(from, inSpace(system, end));
-	const left = distance(from, inSpace(system, spotOf(destination)));
+	const left = distance(from, inSpace(system, goal));
 	const done = doneBy(previous);
 	const departs = Date.now();
-	const moves = departs + turnFor(ship.heading, heading) * 1000;
+	const moves = departs + (pulled ? 0 : turnFor(ship.heading, heading) * 1000);
 	const jumps = warp && !(ship.course && warped(ship.course)) ? moves + gatherFor * 1000 : null;
 	const course: Course = {
 		...destination,
+		short,
+		pulled,
 		leaving: previous?.leaving ?? whereFrom(),
 		done,
 		share: left > 0 ? (1 - done) * Math.min(1, span / left) : 1 - done,
-		after: warp && (destination.planet || destination.station) ? distance(end, spotOf(destination)) / impulseSpeed(1) * 1000 : 0,
+		after: warp && inSystem(destination) ? distance(end, goal) / impulseSpeed(1) * 1000 : 0,
 		from: here(),
 		origin: now.system,
 		start: now.local,
@@ -167,15 +240,17 @@ function plot(destination: Destination, warp: number, impulse: number, carried: 
 		departs,
 		moves,
 		jumps,
-		arrives: (jumps ?? moves) + span / (warp ? warpSpeed(warp) : impulseSpeed(impulse)) * 1000
+		initial: pulled && span > 0 ? Math.max(0, speedNow() * Math.cos(heading - ship.heading)) / span : 0,
+		arrives: (jumps ?? moves) + (drawnIn({ wormhole: destination.wormhole, warp, short }) ? drawnTime(span / impulseSpeed(impulse)) : span / (warp ? warpSpeed(warp) : impulseSpeed(impulse))) * 1000
 	};
 	return { course, heading };
 }
 
-// set the ship on its way from where it is, with what will be said on arriving voiced ahead of time
-function setOff(destination: Destination, warp: number, impulse: number, carried: Course | null = null): void {
+// set the ship on its way from where it is, with what will be said on arriving voiced ahead of time, drawn in by a wormhole's pull
+// when it is
+function setOff(destination: Destination, warp: number, impulse: number, short: boolean, carried: Course | null = null, pulled = false): void {
 	const now = whereNow();
-	const plotted = plot(destination, warp, impulse, carried);
+	const plotted = plot(destination, warp, impulse, carried, short, pulled);
 	ship.course = plotted.course;
 	ship.heading = plotted.heading;
 	ship.position = ship.course.from;
@@ -189,107 +264,215 @@ function setOff(destination: Destination, warp: number, impulse: number, carried
 	prepareArrival(ship.course);
 }
 
-// the places in a system the ship can go to: its planets, then its stations
+// the places in a system the ship can go to: its planets, then its stations, then the wormholes on the chart
 function choices(system: System): Place[] {
 	return [
-		...system.planets.map(planet => ({ system, planet, station: null })),
-		...(system.stations ?? []).map(station => ({ system, planet: null, station }))
+		...system.planets.map(planet => ({ system, planet, station: null, wormhole: null })),
+		...(system.stations ?? []).map(station => ({ system, planet: null, station, wormhole: null })),
+		...wormholesOf(system).map(wormhole => ({ system, planet: null, station: null, wormhole }))
 	];
 }
 
 function placeName(place: Place): string {
-	return place.station?.name ?? place.planet?.name ?? systemName(place.system);
+	return place.wormhole ? `the ${place.wormhole.name}` : place.station?.name ?? place.planet?.name ?? systemName(place.system);
 }
 
-// the answer to where in a system to go, while the ship waits at its edge: one of its planets or stations by name, or by its place
+// the answer to where in a system to go, while the ship waits at its edge: one of its planets, stations or wormholes by name, or by its place
 // in the list, as in "Vulcan", "the second planet" or "number two", alone or as an order, such as "take us to Vulcan"
 function choosing(system: System): Command {
 	const options = choices(system);
 	return shipCommand("helm", said => {
 		const words = said.words.replace(new RegExp(`^(?:(?:${goWords})${towards}|(?:standard )?orbit(?: of| around)?|dock (?:at|with)) `), "");
 		const [, ordinal = "", number = ""] = /^(?:(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?: one| planet| station| option)?|(?:planet|number|option) (\w+))$/.exec(words) ?? [];
-		const place = findPlace(words);
+		const place = lookUp(words);
 		const index = ordinal ? ordinals.indexOf(ordinal) : number ? Number(numberWords[number] ?? number) - 1 : -1;
-		const chosen = place && place.system === system && (place.planet || place.station) ? place : options[index] ?? null;
+		const chosen = place && place.system === system && (place.planet || place.station || place.wormhole) ? place : options[index] ?? null;
 		return chosen && ship.edge && ship.system === system.name ? reply => {
 			release();
-			depart(destinationOf(chosen), speedFor(destinationOf(chosen), null), reply);
+			depart(destinationOf(chosen), speedFor(destinationOf(chosen), null), false, reply);
 		} : null;
 	});
 }
 
 // what the computer says at the end of a course: at warp, dropping out short of the planet or station asked for to go on to it at
 // full impulse, at the edge of the system asking which when none was, or in the system when it has nowhere to go; within a system,
-// in orbit of the planet or docked at the station
+// holding position short of what it approached, or in orbit of the planet or docked at the station, and nothing entering a wormhole
 function arrivalSpeech(course: Course): string {
 	const system = findSystem(course.system)!;
 	const options = choices(system);
 	const onward = destinationName(course);
-	return course.warp && (course.planet || course.station) && course.origin === course.system ? `Dropping out of warp. Proceeding to ${onward} at full impulse.`
-		: course.warp && (course.planet || course.station) ? `We have arrived at ${systemName(system)}. Proceeding to ${onward} at full impulse.`
-		: course.warp && options.length ? `We have arrived at the edge of ${systemName(system)}. Which ${system.stations?.length ? "destination" : "planet"}? ${spokenList(options.map(placeName), "disjunction")}.`
+	return course.warp && inSystem(course) && course.origin === course.system ? `Dropping out of warp. Proceeding to ${onward} at full impulse.`
+		: course.warp && inSystem(course) ? `We have arrived at ${systemName(system)}. Proceeding to ${onward} at full impulse.`
+		: course.warp && options.length ? `We have arrived at the edge of ${systemName(system)}. Which ${options.some(option => !option.planet) ? "destination" : "planet"}? ${spokenList(options.map(placeName), "disjunction")}.`
 		: course.warp ? `We have arrived at ${systemName(system)}.`
+		: course.short ? `Holding position near ${onward}.`
+		: course.wormhole ? ""
 		: `We have arrived at ${onward}.${course.station ? " Docking complete." : " We are in standard orbit."}`;
 }
 
-// voice ahead of time what the computer will say at the end of a course, and at the end of the leg at impulse after it when it drops
-// out of warp short of a planet or station, so it is said at once on arriving
+// voice ahead of time what the computer will say as the ship is drawn into a wormhole's mouth, at the end of a course, and at the end of
+// the leg at impulse after it when it drops out of warp short of a planet, station or wormhole, so it is said at once
 function prepareArrival(course: Course): void {
-	prepare(arrivalSpeech(course));
-	if (course.warp && (course.planet || course.station)) {
-		prepare(arrivalSpeech({ ...course, warp: 0 }));
+	[
+		course.wormhole && !course.short ? drawnWarning() : "",
+		arrivalSpeech(course),
+		course.warp && inSystem(course) ? arrivalSpeech({ ...course, warp: 0 }) : ""
+	].filter(Boolean).forEach(prepare);
+}
+
+// enter a wormhole's mouth with its sound, leaving the system, jumping to warp through it at the highest warp factor, and dropping
+// out of warp to emerge just past its other mouth, on the heading it went in on
+export function enterWormhole(system: System, wormhole: Wormhole): void {
+	const far = findSystem(wormhole.to)!,
+			mouth = wormholeSpot(far, far.wormholes!.find(item => item.name === wormhole.name)!),
+			warp = config.ship.maxWarp,
+			end = before(mouth, ship.heading, -beyond),
+			span = reach({ warp, departs: 0, moves: 0, jumps: 0, arrives: wormhole.seconds, drawn: false, initial: 0 }, warpSpeed(warp)),
+			enters = Date.now();
+	ship.course = null;
+	ship.system = null;
+	ship.local = null;
+	ship.edge = false;
+	ship.orbit = null;
+	ship.docked = null;
+	ship.position = { x: system.x, y: system.y };
+	ship.transit = { wormhole: wormhole.name, to: wormhole.to, start: before(end, ship.heading, span), mouth, end, warp, enters, emerges: enters + wormhole.seconds * 1000 };
+	broadcast({ type: "effect", sound: "wormhole" });
+	schedule();
+	update();
+}
+
+// emerge from the wormhole's other mouth, adding the system and the wormhole to the chart when they were hidden
+function emerge(): void {
+	const transit = ship.transit!,
+			system = findSystem(transit.to)!,
+			entered = enteredMouth(),
+			came = wormholeName(entered),
+			charted = known(system),
+			added = [charted ? "" : system.name, known(entered) ? "" : `the ${entered.name}`].filter(Boolean);
+	[system, entered].filter(item => !known(item)).forEach(item => discover(item.name));
+	ship.transit = null;
+	ship.system = system.name;
+	ship.position = { x: system.x, y: system.y };
+	ship.local = transit.end;
+	broadcast({ type: "effect", sound: "warpExit" });
+	push(`We have emerged from ${came} in ${charted ? systemName(system) : "an uncharted system"}.${added.length ? ` Adding ${spokenList(added, "conjunction")} to the star charts.` : ""}`);
+	update();
+}
+
+// the hidden wormhole mouth whose pull the ship has come within, at impulse or at rest in the system it is in, unless one is drawing it
+// in already, or null when there is none
+function pulling(): { system: System; wormhole: Wormhole } | null {
+	const now = whereNow(),
+			system = now.system && now.local && !ship.transit && !ship.course?.pulled && !(ship.course && warped(ship.course)) ? findSystem(now.system)! : null,
+			wormhole = system?.wormholes?.find(item => item.pull && !known(item) && distance(now.local!, wormholeSpot(system, item)) <= item.pull) ?? null;
+	return system && wormhole ? { system, wormhole } : null;
+}
+
+// what the computer says as the ship is drawn into a wormhole's mouth: yellow alert, which raises the shields, unless the ship is on
+// alert already, the stress on the hull, and raising shields when they are down on alert
+function drawnWarning(): string {
+	const calm = state.condition === "normal";
+	return [calm ? conditionReplies.yellow : "", "Warning: hull stress has exceeded 400 kilodynes.", ship.shields || calm ? "" : "Recommend raising shields."].filter(Boolean).join(" ");
+}
+
+// warn as the ship begins to be drawn into a wormhole's mouth, going to yellow alert unless the ship is on alert already
+function drawing(): void {
+	const said = drawnWarning();
+	if (state.condition === "normal") {
+		changeAlert("yellow");
+	}
+	push(said);
+	update();
+}
+
+// a hidden wormhole opens as the ship comes within its pull, drawing it from the speed it was going into its mouth, with a warning
+function pullIn(): void {
+	const pull = pulling();
+	if (pull) {
+		setOff({ system: pull.system.name, planet: null, station: null, wormhole: pull.wormhole.name, contact: null }, 0, pullSpeed, false, null, true);
+		drawing();
 	}
 }
 
-// arrive at the end of a course: at warp, short of the planet or station asked for, going straight on to it at full impulse, or at the
-// edge of the system asking which when none was; within a system, in orbit of the planet or docked at the station
+// the mouth of the wormhole the ship went into, which it is passing through
+function enteredMouth(): Wormhole {
+	const transit = ship.transit!;
+	return systems.flatMap(system => system.wormholes ?? []).find(item => item.name === transit.wormhole && item.to === transit.to)!;
+}
+
+// why the helm can't be given orders, or null when it can: passing through a wormhole, or drawn into one
+function helpless(): string | null {
+	return ship.transit ? `Unable to comply. We are inside ${wormholeName(enteredMouth())}.`
+		: ship.course?.pulled ? "Unable to comply. The graviton pull is too strong."
+		: null;
+}
+
+// arrive at the end of a course: at warp, short of the place asked for, going straight on to it at full impulse, or at the edge of
+// the system asking which when none was; within a system, holding position short of what it approached, entering the wormhole, or in
+// orbit of the planet or docked at the station
 function arrive(): void {
 	const course = ship.course!;
 	const system = findSystem(course.system)!;
-	const onward = { system: course.system, planet: course.planet, station: course.station };
+	const onward = { system: course.system, planet: course.planet, station: course.station, wormhole: course.wormhole, contact: course.contact };
 	const options = choices(system);
 	ship.course = null;
 	ship.system = system.name;
 	ship.position = { x: system.x, y: system.y };
-	ship.edge = course.warp > 0 && !course.planet && !course.station;
+	ship.edge = course.warp > 0 && !inSystem(course);
 	ship.local = course.end;
 	if (course.warp) {
 		broadcast({ type: "effect", sound: "warpExit" });
 	}
-	if (course.warp && (course.planet || course.station)) {
-		setOff(onward, 0, 1, course);
+	if (course.warp && inSystem(course)) {
+		setOff(onward, 0, 1, course.short, course);
 	} else if (course.warp && options.length) {
 		ask(choosing(system), chooseFor);
+	} else if (course.short) {
+
+		// holding position short of what the ship approached
+	} else if (course.wormhole) {
+		enterWormhole(system, system.wormholes!.find(item => item.name === course.wormhole)!);
 	} else if (!course.warp) {
 		const station = system.stations?.find(item => item.name === course.station);
 		ship.orbit = station ? station.orbit ?? null : course.planet;
 		ship.docked = course.station;
 	}
-	push(arrivalSpeech(course));
+	const said = arrivalSpeech(course);
+	if (said) {
+		push(said);
+	}
 	update();
 }
 
-// set off for a destination: at impulse within the system the ship is in, or on a warp hop within it, or at warp to another
-export function depart(destination: Destination, speed: Speed, reply: string[]): void {
+// set off for a destination, or to approach it, stopping short: at impulse within the system the ship is in, or on a warp hop within
+// it, or at warp to another
+export function depart(destination: Destination, speed: Speed, short: boolean, reply: string[]): void {
 	const system = findSystem(destination.system)!;
 	const leaving = [ship.docked ? "Releasing docking clamps." : "", ship.orbit && !ship.docked ? "Breaking orbit." : ""].filter(Boolean);
 	const local = ship.system === destination.system;
-	if (local && destination.station && destination.station === ship.docked) {
+	const going = short ? "Approaching" : "Moving to";
+	const held = helpless();
+	if (held) {
+		reply.push(held);
+	} else if (local && destination.station && destination.station === ship.docked) {
 		reply.push(`We are already docked at ${ship.docked}.`);
 	} else if (local && destination.planet && !destination.station && destination.planet === ship.orbit && !ship.docked && !ship.course) {
 		reply.push(`We are already in orbit of ${ship.orbit}.`);
-	} else if (local && !destination.planet && !destination.station) {
+	} else if (local && !inSystem(destination)) {
 		reply.push(`We are already in ${systemName(system)}.`);
+	} else if (local && short && !ship.course && ship.local && distance(ship.local, spotOf(destination)) <= standoff * 1.1) {
+		reply.push(`We are holding position near ${destinationName(destination)}.`);
 	} else if (local && "impulse" in speed) {
-		reply.push(...leaving, `Moving to ${destinationName(destination)} at ${impulseName(speed.impulse)}.`);
-		setOff(destination, 0, speed.impulse);
+		reply.push(...leaving, `${going} ${destinationName(destination)} at ${impulseName(speed.impulse)}.`);
+		setOff(destination, 0, speed.impulse, short);
 	} else if (local && "warp" in speed) {
-		reply.push(...leaving, `Moving to ${destinationName(destination)} at warp ${speed.warp}.`);
-		setOff(destination, speed.warp, 0);
+		reply.push(...leaving, `${going} ${destinationName(destination)} at warp ${speed.warp}.`);
+		setOff(destination, speed.warp, 0, short);
 	} else if ("warp" in speed) {
 		const span = distance(here(), system);
 		reply.push(...leaving, `Engaging at warp ${speed.warp}. Distance ${lightYears(span)}. Estimated arrival at ${destinationName(destination)} in ${shipTime(journeyHours(span, speed.warp))}.`);
-		setOff(destination, speed.warp, 0);
+		setOff(destination, speed.warp, 0, short);
 	} else {
 		ship.helm.speed = null;
 		reply.push(`Unable to comply. ${destinationName(destination)} is beyond impulse range. Please specify a warp speed.`);
@@ -322,6 +505,17 @@ export function speedFor(destination: Destination, speed: Speed | null): Speed {
 		: { warp: config.ship.cruisingWarp });
 }
 
+// the warp factor asked for: "maximum warp", "warp 9.2", "warp nine point two", or cruising speed when none is given
+export function warpFactor(text: string): number {
+	const given = /\d+(?:\.\d+)?/.exec(digits(text));
+	return /\bmax/.test(text) ? config.ship.maxWarp : given ? Number(given[0]) : config.ship.cruisingWarp;
+}
+
+// a speed as asked for: "full impulse", "half impulse", "one quarter impulse", "maximum warp", "warp 9.2" or "warp nine point two"
+export function speedOf(text: string): Speed {
+	return /impulse/.test(text) ? { impulse: /half/.test(text) ? 0.5 : /quarter/.test(text) ? 0.25 : 1 } : { warp: warpFactor(text) };
+}
+
 // the course laid in at the helm, before it is engaged: where it would set off from and go to, at what speed, and how long it would
 // take, in milliseconds, or null when it cannot be done at that speed, as at impulse to another system
 export function laidInCourse(): { leaving: string; to: string; warp: number; impulse: number; takes: number | null } | null {
@@ -330,29 +524,47 @@ export function laidInCourse(): { leaving: string; to: string; warp: number; imp
 	if (destination && speed) {
 		const warp = "warp" in speed ? speed.warp : 0;
 		const impulse = "impulse" in speed ? speed.impulse : 0;
-		const course = warp || destination.system === ship.system ? plot(destination, warp, impulse, null).course : null;
+		const course = warp || destination.system === ship.system ? plot(destination, warp, impulse, null, false, false).course : null;
 		return { leaving: course?.leaving ?? whereFrom(), to: destinationName(destination), warp, impulse, takes: course ? course.arrives - course.departs + course.after : null };
 	}
 	return null;
 }
 
+// the mouth of a wormhole on the chart that is a shorter way to a destination than flying there, as for a system in another quadrant
+function shortcut(destination: Destination): Place | null {
+	const target = findSystem(destination.system)!;
+	const from = here();
+	const routes = systems.flatMap(system => wormholesOf(system).map(wormhole => ({
+		place: { system, planet: null, station: null, wormhole },
+		span: distance(from, system) + distance(findSystem(wormhole.to)!, target)
+	})));
+	return routes.filter(route => route.span < distance(from, target)).sort((a, b) => a.span - b.span)[0]?.place ?? null;
+}
+
 // helm orders, given together or one at a time: a destination, a speed, and "engage", which sets off at the speed given, or else as
 // the helm chooses; under way, a new speed alone takes effect at once on the course, from where the ship is, unless another course
-// has been laid in
+// has been laid in; a destination a wormhole is the way to is refused with the wormhole to take, and nothing is done in a wormhole
 export function helm(destination: Destination | null, speed: Speed | null, engage: boolean, reply: string[]): void {
-	if (speed && "warp" in speed && speed.warp > config.ship.maxWarp) {
+	const around = destination ? shortcut(destination) : null;
+	const held = helpless();
+	if (held) {
+		reply.push(held);
+	} else if (speed && "warp" in speed && speed.warp > config.ship.maxWarp) {
 		reply.push(`Unable to comply. Maximum warp is ${config.ship.maxWarp}.`);
 	} else if (speed && "warp" in speed && speed.warp < 1) {
 		reply.push("Unable to comply. The warp factor must be at least 1.");
+	} else if (destination && around) {
+		const name = destinationName(destination);
+		reply.push(`Unable to comply. ${name[0].toUpperCase()}${name.slice(1)} is ${lightYears(distance(here(), findSystem(destination.system)!))} away. The way there is through ${placeName(around)}, in ${systemName(around.system)}.`);
 	} else {
 		const course = ship.course;
-		const underway = course ? { system: course.system, planet: course.planet, station: course.station } : null;
+		const underway = course ? { system: course.system, planet: course.planet, station: course.station, wormhole: course.wormhole, contact: course.contact } : null;
 		const again = !destination && !ship.helm.destination && underway !== null;
 		const go = engage || (again && speed !== null);
 		ship.helm = { destination: destination ?? ship.helm.destination ?? underway, speed: speed ?? ship.helm.speed };
 		const set = ship.helm;
 		if (go && set.destination) {
-			depart(set.destination, speedFor(set.destination, set.speed), reply);
+			depart(set.destination, speedFor(set.destination, set.speed), set.destination === underway && course!.short, reply);
 		} else if (engage) {
 			reply.push(...laidIn(false, speed !== null), "Please specify a destination.");
 		} else {
@@ -361,13 +573,291 @@ export function helm(destination: Destination | null, speed: Speed | null, engag
 	}
 }
 
-// a place asked for by name, or the nearest starbase
+// the planet nearest the ship in the system it is in, of a class when one is asked for, as in "the planet" or "the class M planet",
+// leaving out moons, or null when the ship is in no system or the system has none
+function nearestPlanet(planetClass: string | null): Place | null {
+	const now = whereNow();
+	const system = now.system && now.local ? findSystem(now.system) : null;
+	const planets = system?.planets.filter(planet => !planet.moon && (planetClass === null || planet.class === planetClass.toUpperCase())) ?? [];
+	const planet = planets.sort((a, b) => distance(now.local!, spot(system!, a.name)) - distance(now.local!, spot(system!, b.name)))[0];
+	return planet ? { system: system!, planet, station: null, wormhole: null } : null;
+}
+
+// a place asked for by name, the nearest starbase, the nearest planet in the system, of a class when one is given, or the nearest
+// mouth of a wormhole
 export function lookUp(name: string): Place | null {
-	return /^(?:nearest |closest )?star ?base$/.test(name) ? nearestStarbase(here()) : findPlace(name);
+	const planet = /^(?:nearest |closest )?(?:class (\w) )?planet$/.exec(name);
+	return /^(?:nearest |closest )?star ?base$/.test(name) ? nearestStarbase(here())
+		: planet ? nearestPlanet(planet[1] ?? null)
+		: findWormhole(name, here()) ?? findPlace(name);
 }
 
 export function destinationOf(place: Place): Destination {
-	return { system: place.system.name, planet: place.planet?.name ?? null, station: place.station?.name ?? null };
+	return { system: place.system.name, planet: place.planet?.name ?? null, station: place.station?.name ?? null, wormhole: place.wormhole?.name ?? null, contact: null };
+}
+
+// approach something, by name or the sensor contact in the system when none is given: a contact or a wormhole here by moving in at
+// full impulse, unless another speed is given, and holding position short of it; a planet by entering orbit and a station by docking,
+// or a course laid in for the helm when it is in another system
+export function approachPlace(name: string | null, speed: Speed | null, reply: string[]): void {
+	const system = ship.system ? findSystem(ship.system) : null;
+	const contact = system ? findContact(system.name, name) : null;
+	const place = name !== null && !contact ? lookUp(name) : null;
+	const held = helpless();
+	if (held) {
+		reply.push(held);
+	} else if (system && contact) {
+		depart({ system: system.name, planet: null, station: null, wormhole: null, contact: contact.name }, speed ?? { impulse: 1 }, true, reply);
+	} else if (system && place?.wormhole && place.system === system) {
+		depart(destinationOf(place), speed ?? { impulse: 1 }, true, reply);
+	} else if (place && place.system === system && (place.planet || place.station)) {
+		depart(destinationOf(place), speed ?? speedFor(destinationOf(place), null), false, reply);
+	} else if (place) {
+		helm({ ...destinationOf(place), wormhole: null }, speed, false, reply);
+	} else if (name !== null) {
+		reply.push(`Unable to locate ${name}.`);
+	} else {
+		reply.push("Please specify what to approach.");
+	}
+}
+
+// whether a name is something the ship could go to: a sensor contact in the system it is in, or a place on the chart
+export function findable(name: string): boolean {
+	return (ship.system !== null && findContact(ship.system, name) !== null) || lookUp(name) !== null;
+}
+
+// a course for somewhere by name, at the speed given or as the helm chooses, engaging when told to; a sensor contact in the system
+// is approached at once
+export function setCourse(name: string, speed: Speed | null, engage: boolean, reply: string[]): void {
+	const contact = ship.system ? findContact(ship.system, name) : null,
+			place = contact ? null : lookUp(name);
+	if (contact) {
+		approachPlace(contact.name, speed, reply);
+	} else if (place) {
+		helm(destinationOf(place), speed, engage, reply);
+	} else {
+		reply.push(`Unable to locate ${name} on the star charts.`);
+	}
+}
+
+// stop the ship where it is, unless it is passing through a wormhole or drawn into one
+export function allStop(reply: string[]): void {
+	const held = helpless();
+	if (held) {
+		reply.push(held);
+	} else if (ship.course) {
+		halt();
+		reply.push(`All stop. ${location()}`);
+	} else {
+		reply.push("We are not moving.");
+	}
+}
+
+// orbiting, docking or going through a wormhole within the system is done at once, at the speed given or the helm chooses;
+// elsewhere it lays in a course for the helm, engaging it when told to
+function manoeuvre(destination: Destination, speed: Speed | null, engage: boolean, reply: string[]): void {
+	if (destination.system === ship.system) {
+		depart(destination, speedFor(destination, speed), false, reply);
+	} else {
+		helm(destination, speed, engage, reply);
+	}
+}
+
+// enter orbit of a planet by name, or of the main planet of a system named or the one the ship is in
+export function orbit(name: string | null, reply: string[]): void {
+	const named = name ? lookUp(name) : null,
+			system = ship.system ? findSystem(ship.system) : null,
+			planet = named?.planet ?? (named ? mainPlanet(named.system) : system ? mainPlanet(system) : null);
+	if (name && !named) {
+		reply.push(`Unable to locate ${name} on the star charts.`);
+	} else if (ship.course?.warp && !named) {
+		reply.push("Unable to comply. We are at warp.");
+	} else if (!planet) {
+		reply.push("There is no planet here to orbit.");
+	} else {
+		manoeuvre({ system: named?.system.name ?? system!.name, planet: planet.name, station: null, wormhole: null, contact: null }, null, false, reply);
+	}
+}
+
+// leave orbit, staying where the ship is
+export function breakOrbit(reply: string[]): void {
+	if (ship.docked) {
+		reply.push(`We are docked at ${ship.docked}.`);
+	} else if (ship.orbit) {
+		reply.push(`Breaking orbit of ${ship.orbit}.`);
+		ship.orbit = null;
+	} else {
+		reply.push("We are not in orbit.");
+	}
+}
+
+// dock at a station by name, or the first of a system named or the one the ship is in
+export function dock(name: string | null, reply: string[]): void {
+	const named = name ? lookUp(name) : null,
+			system = ship.system ? findSystem(ship.system) : null,
+			station = named?.station ?? (named ? named.system.stations?.[0] : system?.stations?.[0]) ?? null;
+	if (name && !named) {
+		reply.push(`Unable to locate ${name} on the star charts.`);
+	} else if (ship.course?.warp && !named) {
+		reply.push("Unable to comply. We are at warp.");
+	} else if (!station) {
+		const base = nearestStarbase(here());
+		reply.push(`There is nowhere to dock here. The nearest starbase is ${base.station!.name}, ${lightYears(distance(here(), base.system))} away.`);
+	} else {
+		manoeuvre({ system: named?.system.name ?? system!.name, planet: null, station: station.name, wormhole: null, contact: null }, null, false, reply);
+	}
+}
+
+// release the docking clamps, staying where the ship is
+export function undock(reply: string[]): void {
+	if (ship.docked) {
+		reply.push(`Docking clamps released. We are clear of ${ship.docked}.`);
+		ship.docked = null;
+	} else {
+		reply.push("We are not docked.");
+	}
+}
+
+// go through something by name: into the mouth of a wormhole, or on a course into a system; a star would destroy the ship, and a
+// planet, station or sensor contact can't be passed through
+export function goThrough(name: string, speed: Speed | null, engage: boolean, reply: string[]): void {
+	const star = /(?:^| )(?:star|sun)$/.test(name),
+			contact = ship.system ? findContact(ship.system, name) : null,
+			place = star || contact ? null : lookUp(name),
+			solid = contact ? `the ${contact.name}` : place?.station?.name ?? place?.planet?.name ?? null;
+	if (star) {
+		reply.push("Unable to comply. The ship would not survive passing through the star.");
+	} else if (solid) {
+		reply.push(`Unable to comply. We cannot pass through ${solid}.`);
+	} else if (place) {
+		manoeuvre(destinationOf(place), speed, engage, reply);
+	} else {
+		reply.push(`Unable to locate ${name}.`);
+	}
+}
+
+// why the ship can't turn where it is, or null when it can: passing through a wormhole or drawn into one, under way, or docked
+function heldBy(): string | null {
+	return helpless()
+		?? (ship.course ? `Unable to comply. We are under way to ${destinationName(ship.course)}.`
+		: ship.docked ? `Unable to comply. We are docked at ${ship.docked}.`
+		: null);
+}
+
+// turn the ship where it is to a heading, in radians anticlockwise from east, saying what it now faces
+function turn(heading: number, said: string, reply: string[]): void {
+	const held = heldBy();
+	if (held) {
+		reply.push(held);
+	} else {
+		ship.heading = Math.atan2(Math.sin(heading), Math.cos(heading));
+		reply.push(said);
+	}
+}
+
+// the heading from where the ship is in its system to a spot in it
+function headingTo(target: Position): number {
+	return Math.atan2(target.y - ship.local!.y, target.x - ship.local!.x);
+}
+
+// the heading that brings the most of a system's planets into view at once from where the ship is, other than one it orbits, centred
+// on them, with the nearest first when there is a tie, and the planets it shows, nearest first
+function planetsInView(system: System): { heading: number; names: string[] } | null {
+	const around = system.planets.filter(planet => planet.name !== ship.orbit && distance(ship.local!, spot(system, planet.name)) > 1e-6)
+		.map(planet => ({ name: planet.name, angle: headingTo(spot(system, planet.name)), span: distance(ship.local!, spot(system, planet.name)) }))
+		.sort((a, b) => a.span - b.span);
+	const windows = around.map(edge => {
+		const shown = around.filter(other => shortest(other.angle - edge.angle) >= 0 && shortest(other.angle - edge.angle) <= field * 2);
+		return { heading: edge.angle + Math.max(...shown.map(other => shortest(other.angle - edge.angle))) / 2, names: shown.map(other => other.name) };
+	});
+	return windows.reduce<{ heading: number; names: string[] } | null>((most, window) => most && most.names.length >= window.names.length ? most : window, null);
+}
+
+// turn to face something in the system the ship is in, by name: a sensor contact, its star, a planet, station or wormhole; or the
+// planets, as many of them in view at once as it can
+export function face(name: string, reply: string[]): void {
+	const system = ship.system && ship.local ? findSystem(ship.system)! : null,
+			contact = system ? findContact(system.name, name) : null,
+			star = /(?:^| )(?:star|sun)$/.test(name),
+			place = contact || star ? null : lookUp(name),
+			planets = /^(?:all |other )?planets$/.test(name),
+			shown = system && planets ? planetsInView(system) : null,
+			target = contact?.at ?? (star ? { x: 0, y: 0 } : place && system && place.system === system ? placeSpot(place) : null),
+			held = heldBy();
+	if (held) {
+		reply.push(held);
+	} else if (!system) {
+		reply.push("We are in deep space. There is nothing near enough to show.");
+	} else if (shown) {
+		turn(shown.heading, `On screen: ${spokenList(shown.names, "conjunction")}.`, reply);
+	} else if (planets) {
+		reply.push("There are no other planets in this system.");
+	} else if (place && target && distance(ship.local!, target) < 1e-6) {
+		reply.push(`We are in orbit of ${placeName(place)}. It is below us.`);
+	} else if (target) {
+		turn(headingTo(target), `On screen: ${contact ? `the ${contact.name}` : star ? "the star" : placeName(place!)}.`, reply);
+	} else if (place) {
+		reply.push(`Unable to comply. ${placeName(place)[0].toUpperCase()}${placeName(place).slice(1)} is not in this system.`);
+	} else {
+		reply.push(`Unable to locate ${name}.`);
+	}
+}
+
+// turn the ship where it is by an angle in degrees, to port when it is above none and to starboard below, or about by half a turn
+export function turnBy(degrees: number, reply: string[]): void {
+	const said = Math.abs(degrees) === 180 ? "Coming about." : `Turning ${Math.abs(degrees)} degrees to ${degrees > 0 ? "port" : "starboard"}.`;
+	turn(ship.heading + degrees * Math.PI / 180, said, reply);
+}
+
+// show something around the ship on the main viewer, turning the ship to bring it into view
+export function show(name: string, reply: string[]): void {
+	ship.viewer = true;
+	broadcast({ type: "panel", panel: "viewscreen" });
+	face(name, reply);
+}
+
+// the names of what lies ahead of the ship in the system it is in, within the main viewer's sight, nearest first: its star,
+// planets, stations, wormholes and sensor contacts
+function ahead(system: System): string[] {
+	const around = [
+		{ name: "the star", at: { x: 0, y: 0 } },
+		...system.planets.map(planet => ({ name: planet.name, at: spot(system, planet.name) })),
+		...choices(system).filter(place => !place.planet).map(place => ({ name: placeName(place), at: placeSpot(place) })),
+		...contactsIn(system.name).map(contact => ({ name: `the ${contact.name}`, at: contact.at }))
+	];
+	return around.filter(item => distance(ship.local!, item.at) > 1e-6 && Math.abs(shortest(headingTo(item.at) - ship.heading)) <= field)
+		.sort((a, b) => distance(ship.local!, a.at) - distance(ship.local!, b.at))
+		.map(item => item.name);
+}
+
+// the ship's navigation as the language model is told it with each request: where it is and what it is doing, the course laid in
+// at the helm, what is ahead on the main viewer, and what is in the system around it
+export function navigationState(): string {
+	const system = ship.system && ship.local ? findSystem(ship.system)! : null,
+			laid = ship.course ? null : laidInCourse(),
+			seen = system ? ahead(system) : [],
+			closest = system?.planets.filter(planet => !planet.moon && planet.name !== ship.orbit).sort((a, b) => distance(ship.local!, spot(system, a.name)) - distance(ship.local!, spot(system, b.name)))[0] ?? null,
+			contacts = system ? contactsIn(system.name) : [];
+	return [
+		location(),
+		laid ? `A course is laid in for ${laid.to}, not yet engaged.` : "",
+		system ? `Ahead of the ship${ship.viewer ? ", on the main viewer" : ""}: ${seen.length ? spokenList(seen, "conjunction") : "open space"}.` : "",
+		closest ? `The nearest ${ship.orbit ? "other " : ""}planet is ${closest.name}.` : "",
+		contacts.length ? `Sensor contacts: ${spokenList(contacts.map(contact => contact.name), "conjunction")}.` : "",
+		system ? describeSystem(system) : "",
+		`Shields are ${ship.shields ? "raised" : "lowered"}.`
+	].filter(Boolean).join(" ");
+}
+
+// what the star chart says about a place: where it is when it is part of a system, the system's description and what is in it, and
+// how far it is
+export function about(place: Place): string {
+	const system = place.system,
+			lead = place.wormhole ? `The ${place.wormhole.name} is in ${systemName(system)}. `
+				: place.planet && place.planet.name !== system.name ? `${place.planet.name} is in ${systemName(system)}. `
+				: place.station && place.station.name !== system.name ? `${place.station.name} is in ${systemName(system)}. `
+				: "";
+	return `${lead}${system.description} ${describeSystem(system)} ${howFar(place, config.ship.cruisingWarp)}`;
 }
 
 // where the ship is, as said
@@ -375,11 +865,15 @@ export function location(): string {
 	const course = ship.course;
 	const system = ship.system ? findSystem(ship.system) : null;
 	const space = system && system.power !== "Federation" ? ` We are in ${system.power === "Neutral Zone" ? "the Neutral Zone" : `${system.power} space`}.` : "";
-	if (course && course.warp && course.origin === course.system) {
+	if (ship.transit) {
+		return `We are inside ${wormholeName(enteredMouth())}, bound for ${chartedName(ship.transit.to)}.`;
+	} else if (course && course.warp && course.origin === course.system) {
 		return `We are at warp ${course.warp}, en route to ${destinationName(course)}.`;
 	} else if (course && course.warp) {
 		const left = distance(here(), findSystem(course.system)!);
 		return `We are at warp ${course.warp}, en route to ${destinationName(course)}, ${lightYears(left)} away. Arrival in ${shipTime(journeyHours(left, course.warp))}.`;
+	} else if (course?.pulled) {
+		return `We are being drawn into ${destinationName(course)}.`;
 	} else if (course) {
 		return `We are on our way to ${destinationName(course)} at ${impulseName(course.impulse)}.`;
 	} else if (system && ship.docked) {
@@ -408,3 +902,4 @@ export function howFar(place: Place, warp: number): string {
 }
 
 schedule();
+setInterval(pullIn, pullCheck);

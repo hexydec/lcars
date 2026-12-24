@@ -48,6 +48,7 @@ const dom = {
 	meter: element(".lcars__meter-level"),
 	form: element<HTMLFormElement>(".lcars__input"),
 	input: element<HTMLInputElement>(".lcars__input .lcars__input-text"),
+	execute: element<HTMLButtonElement>(".lcars__input [type=submit]"),
 	listen: element<HTMLButtonElement>("[data-action=listen]"),
 	mute: element<HTMLButtonElement>("[data-action=mute]"),
 	cancel: element<HTMLButtonElement>("[data-action=cancel]"),
@@ -72,13 +73,15 @@ let waiting: (() => void)[] = [];
 
 const listener = supported ? new Listener(heard, hearing, listenerFailed, setLevel) : null;
 
-// move to a state, turning music and the engines down whenever the computer is busy with a command, and letting pushed speech play
-// once it is free
+// move to a state, turning music and the engines down whenever the computer is busy with a command, offering Cancel in place of
+// Execute while it carries one out or speaks, and letting pushed speech play once it is free
 function changeState(next: State): void {
 	const busy = next === "awaiting" || next === "thinking" || next === "speaking";
 	state = next;
 	dom.status.dataset.state = next;
 	dom.status.textContent = labels[next];
+	dom.execute.hidden = !isFree();
+	dom.cancel.hidden = isFree();
 	duck(busy);
 	quieten(busy);
 	if (isFree()) {
@@ -212,7 +215,7 @@ async function execute(command: string): Promise<void> {
 				modelled = true;
 				then(async () => speak(await phrase("processing")));
 
-			// play each sentence's audio in turn, the model's answer after a positive beep unless a tone already sounded
+			// play each sentence's audio in turn, signalling each as it starts, the model's answer after a positive beep unless a tone already sounded
 			} else if (event.type === "audio") {
 				then(async () => {
 					const buffer = await decode(event.wav);
@@ -223,6 +226,7 @@ async function execute(command: string): Promise<void> {
 						}
 						changeState("speaking");
 					}
+					signal({ type: "saying" });
 					await speak(buffer);
 				});
 			} else if (event.type === "error") {
@@ -298,7 +302,8 @@ export function afterNarration(action: () => void): void {
 	narration = narration.then(action);
 }
 
-// pushed speech plays once the computer is free, then a reply is taken without the wake word; a comms message is logged with who sent it
+// pushed speech plays once the computer is free, then a reply is taken without the wake word; a transmission is logged with who sent
+// it, and shown on the main viewer while it plays
 on("speech", ({ text, wav, sound, voice, clip, from }) => {
 	afterNarration(async () => {
 		await whenFree();
@@ -306,10 +311,14 @@ on("speech", ({ text, wav, sound, voice, clip, from }) => {
 		listener?.pause();
 		if (from) {
 			addEntry("comms", `${from}: ${text}`);
+			signal({ type: "transmission", from });
 		} else if (text) {
 			addEntry("computer", text);
 		}
 		await utter(wav, sound, voice, clip).catch((error: Error) => addEntry("error", `Unable to play pushed speech: ${error.message}`));
+		if (from) {
+			signal({ type: "transmission", from: null });
+		}
 		listener?.resume();
 		awaitFollowUp();
 	});
@@ -340,7 +349,7 @@ on("mode", event => {
 });
 
 function showListening(on: boolean): void {
-	dom.listen.textContent = on ? "Stop" : "Start";
+	dom.listen.textContent = on ? "Voice on" : "Voice off";
 	dom.listen.setAttribute("aria-pressed", String(on));
 }
 
@@ -399,9 +408,11 @@ document.addEventListener("keydown", event => {
 	}
 });
 
+// sound on and off, shown in the top bar
 dom.mute.addEventListener("click", () => {
 	muted = !muted;
 	setMuted(muted);
+	dom.mute.textContent = muted ? "Muted" : "Sound on";
 	dom.mute.setAttribute("aria-pressed", String(muted));
 });
 

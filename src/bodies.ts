@@ -15,6 +15,9 @@ export type View = {
 // a star in the field the ship flies through, across and up from the centre of the view, and how far off it is
 export type Star = { x: number; y: number; z: number };
 
+// a ring of a conduit's wall, or a streak along it, at an angle round the wall, and how far off it is, as the stars are
+export type Wall = { ring: boolean; angle: number; z: number };
+
 // a point on a sphere's surface, with a size for features such as continents
 type Spot = { lon: number; lat: number; radius: number };
 
@@ -47,6 +50,12 @@ export function seeded(seed: number): () => number {
 const random = seeded(47391);
 export const stars: Star[] = Array.from({ length: 900 }, () => ({ x: random() * 4 - 2, y: random() * 4 - 2, z: random() }));
 
+// the rings and streaks of a conduit's walls, spread along it
+export const walls: Wall[] = [
+	...Array.from({ length: 26 }, (_, k) => ({ ring: true, angle: k, z: (k + 1) / 26 })),
+	...Array.from({ length: 80 }, (_, i) => ({ ring: false, angle: i * 2.39996, z: (i + 1) / 80 }))
+];
+
 // continents and clouds in clusters, and the lights of an assimilated world
 const continents: Spot[] = Array.from({ length: 7 }, () => ({ lon: random() * Math.PI * 2, lat: (random() - 0.5) * 2.2 })).flatMap(centre =>
 	Array.from({ length: 16 }, () => ({ lon: centre.lon + (random() - 0.5) * 0.8, lat: centre.lat + (random() - 0.5) * 0.5, radius: 0.05 + random() * 0.1 }))
@@ -61,6 +70,14 @@ export const panels: { u: number; v: number; phase: number }[] = Array.from({ le
 const islands: Spot[] = continents.filter((_, i) => i % 5 === 0).map(spot => ({ ...spot, radius: spot.radius * 0.45 }));
 const craters: Spot[] = Array.from({ length: 90 }, () => ({ lon: random() * Math.PI * 2, lat: Math.asin(random() * 2 - 1), radius: 0.015 + random() ** 3 * 0.12 }));
 const surfaces = { continents, islands, craters };
+
+// a wormhole's vortex: streaks of light in blues and violets, each its own share of the way in from the rim, curling round as it
+// goes, and the stars drawn in along it, each its own way round and speed, from a sequence of its own so the planets stay as they are
+const swirl = seeded(986),
+		hues = ["110, 150, 255", "150, 115, 255", "205, 215, 255", "185, 120, 235", "90, 120, 230"],
+		streaks = Array.from({ length: 110 }, () => ({ angle: swirl() * Math.PI * 2, from: 0.35 + swirl() * 0.65, span: 0.2 + swirl() * 0.4, width: 0.005 + swirl() * 0.015, alpha: 0.08 + swirl() * 0.22, hue: hues[Math.floor(swirl() * hues.length)] })),
+		motes = Array.from({ length: 45 }, () => ({ angle: swirl() * Math.PI * 2, phase: swirl(), speed: 0.08 + swirl() * 0.15, size: 0.004 + swirl() * 0.01 })),
+		haze = Array.from({ length: 40 }, () => ({ angle: swirl() * Math.PI * 2, out: 0.25 + swirl() * 0.75, size: 0.12 + swirl() * 0.2, alpha: 0.06 + swirl() * 0.1, hue: hues[Math.floor(swirl() * hues.length)] }));
 
 // planets by class, and an assimilated world
 export const looks: Record<string, Look> = {
@@ -240,4 +257,165 @@ export function star({ ctx, size, time }: View, arg: string | undefined, at: Pos
 	ctx.globalCompositeOperation = "lighter";
 	glow(ctx, size * at.x, size * at.y, r * 6.3 * (1 + 0.04 * Math.sin(time * 1.7)), [[0, `rgba(${colour}, 0.37)`], [1, `rgba(${colour}, 0)`]]);
 	glow(ctx, size * at.x, size * at.y, r, [[0, "rgba(255, 255, 255, 1)"], [0.4, `rgba(${colour}, 0.9)`], [1, `rgba(${colour}, 0)`]]);
+}
+
+// an energy distortion, as a sensor contact appears: a pulsing core in turning wisps, with sparks circling it
+export function anomaly({ ctx, size, time }: View, at: Pose): void {
+	const r = size * at.r;
+	const pulse = 1 + 0.15 * Math.sin(time * 2.3);
+	ctx.save();
+	ctx.translate(size * at.x, size * at.y);
+	ctx.globalCompositeOperation = "lighter";
+	glow(ctx, 0, 0, r * 3.2 * pulse, [[0, "rgba(190, 130, 255, 0.55)"], [0.4, "rgba(70, 200, 255, 0.18)"], [1, "rgba(0, 0, 0, 0)"]]);
+	ctx.lineWidth = Math.max(1, r * 0.067);
+	for (let i = 0; i < 7; i++) {
+		ctx.save();
+		ctx.rotate(time * (0.4 + i * 0.13) * (i % 2 ? 1 : -1) + i);
+		ctx.strokeStyle = `rgba(${i % 2 ? 170 : 110}, ${i % 2 ? 140 : 220}, 255, ${0.25 + 0.15 * Math.sin(time * 3 + i)})`;
+		ctx.beginPath();
+		ctx.ellipse(0, 0, r * (1.2 + i * 0.25) * pulse, r * (0.3 + i * 0.08), 0, 0, Math.PI * 2);
+		ctx.stroke();
+		ctx.restore();
+	}
+	for (let i = 0; i < 40; i++) {
+		const angle = time * (0.5 + (i % 5) * 0.2) + i;
+		const distance = r * (1 + ((i * 37) % 10) / 5);
+		ctx.fillStyle = `rgba(220, 200, 255, ${0.5 + 0.5 * Math.sin(time * 9 + i * 3)})`;
+		ctx.fillRect(Math.cos(angle) * distance, Math.sin(angle) * distance * 0.5, 2, 2);
+	}
+	glow(ctx, 0, 0, r * 0.7, [[0, "rgba(255, 255, 255, 1)"], [0.5, "rgba(200, 180, 255, 0.6)"], [1, "rgba(0, 0, 0, 0)"]]);
+	ctx.restore();
+}
+
+// how wide a conduit is as far off as the stars, as a share of the view's smaller side, and how far out a wormhole's vortex reaches,
+// as a share of its radius
+const bore = 0.05;
+const vortexRim = 1.5;
+
+// the inside of a conduit that ends as far off as the stars at a depth: the glow of the tunnel, with the rings of light and the
+// streaks along its winding walls, which wind on the way but meet straight ahead at the end; once the end is in view, no more rings
+// come, and the walls end at an opening the width of the conduit, where the far mouth is
+export function conduit({ ctx, size, time }: View, items: Wall[], end: number): void {
+	const around = items.filter(item => item.z < end),
+			furthest = Math.min(1, end),
+			wind = (z: number) => ({ x: Math.sin(time * 0.8 + z * 4) * size * 0.12 * z, y: Math.cos(time * 0.6 + z * 3) * size * 0.08 * z }),
+			bend = (z: number) => ({ x: wind(z).x - wind(furthest).x * z / furthest, y: wind(z).y - wind(furthest).y * z / furthest });
+	if (end > 0.02) {
+		const depth = ctx.createRadialGradient(0, 0, 0, 0, 0, size * 1.2);
+		depth.addColorStop(0, "rgba(255, 255, 255, 1)");
+		depth.addColorStop(0.08, "rgba(120, 160, 255, 0.8)");
+		depth.addColorStop(0.5, "rgba(20, 20, 90, 0.9)");
+		depth.addColorStop(1, "rgba(0, 0, 10, 1)");
+		ctx.fillStyle = depth;
+		ctx.beginPath();
+		ctx.rect(-size * 2, -size * 2, size * 4, size * 4);
+		if (end < 1) {
+			ctx.ellipse(0, 0, size * bore / end, size * bore * 0.9 / end, 0, 0, Math.PI * 2);
+		}
+		ctx.fill("evenodd");
+
+		// each ring round the tunnel, and each streak a little way along its wall, brighter as it nears
+		ctx.save();
+		ctx.globalCompositeOperation = "lighter";
+		around.forEach(item => {
+			const near = 1 - item.z,
+					far = Math.min(1, end, item.z + 0.06),
+					at = bend(item.z),
+					from = bend(far);
+			if (item.ring) {
+				ctx.strokeStyle = `hsla(${210 + 40 * Math.sin(item.angle + time)}, 90%, 72%, ${near ** 1.5 * 0.8})`;
+				ctx.lineWidth = Math.min(size * bore, size * 0.003 / item.z);
+				ctx.beginPath();
+				ctx.ellipse(at.x, at.y, size * bore / item.z, size * bore * 0.9 / item.z, 0, 0, Math.PI * 2);
+			} else {
+				ctx.strokeStyle = `rgba(220, 235, 255, ${near * 0.7})`;
+				ctx.lineWidth = Math.max(1, near * size * 0.004);
+				ctx.beginPath();
+				ctx.moveTo(from.x + Math.cos(item.angle) * size * bore / far, from.y + Math.sin(item.angle) * size * bore * 0.9 / far);
+				ctx.lineTo(at.x + Math.cos(item.angle) * size * bore / item.z, at.y + Math.sin(item.angle) * size * bore * 0.9 / item.z);
+			}
+			ctx.stroke();
+		});
+		ctx.restore();
+	}
+}
+
+// where a point of a wormhole's vortex lies, a share of the way out from its middle to its rim, curling further round and turning
+// faster the further in it is
+function curl(r: number, angle: number, out: number, time: number): { x: number; y: number } {
+	const round = angle + 2.8 * (1 - out) + time * (0.25 + 0.9 * (1 - out));
+	return { x: Math.cos(round) * r * vortexRim * out, y: Math.sin(round) * r * vortexRim * out };
+}
+
+// the width of the images the vortex is drawn into, in pixels, and its radius in them, leaving room for the blur round its rim
+const vortexWidth = 640,
+		vortexRadius = vortexWidth / 3.8;
+
+// the vortex's outer and inner rings, each with the haze and streaks that start in it, and how fast each turns, in radians a second,
+// the inner faster so it swirls inwards; drawn once, the first time a wormhole is seen
+const vortexRings = [{ from: 0.55, to: 2, turns: 0.45 }, { from: 0, to: 0.55, turns: 0.9 }];
+let vortexImages: HTMLCanvasElement[] | null = null;
+
+// draw a ring of the vortex into an image: its haze, then each streak wide and faint, then narrower and brighter, so it is blurred
+// at its edges
+function drawRing(ring: { from: number; to: number }): HTMLCanvasElement {
+	const image = document.createElement("canvas"),
+			ctx = image.getContext("2d")!,
+			r = vortexRadius,
+			within = (out: number) => out >= ring.from && out < ring.to;
+	image.width = vortexWidth;
+	image.height = vortexWidth;
+	ctx.translate(vortexWidth / 2, vortexWidth / 2);
+	ctx.globalCompositeOperation = "lighter";
+	ctx.lineCap = "round";
+	haze.filter(cloud => within(cloud.out)).forEach(cloud => {
+		const point = curl(r, cloud.angle, cloud.out, 0);
+		glow(ctx, point.x, point.y, r * cloud.size, [[0, `rgba(${cloud.hue}, ${cloud.alpha})`], [1, `rgba(${cloud.hue}, 0)`]]);
+	});
+	streaks.filter(streak => within(streak.from - streak.span / 2)).forEach(streak => {
+		ctx.beginPath();
+		for (let k = 0; k <= 14; k++) {
+			const point = curl(r, streak.angle, Math.max(0.04, streak.from - streak.span * k / 14), 0);
+			if (k) {
+				ctx.lineTo(point.x, point.y);
+			} else {
+				ctx.moveTo(point.x, point.y);
+			}
+		}
+		[[7, 0.12], [3, 0.3], [1, 0.9]].forEach(([wide, bright]) => {
+			ctx.strokeStyle = `rgba(${streak.hue}, ${streak.alpha * bright})`;
+			ctx.lineWidth = r * streak.width * wide;
+			ctx.stroke();
+		});
+	});
+	return image;
+}
+
+// an open wormhole: a soft vortex of blue and violet light swirling into a blazing white core, its rings turning, with stars drawn
+// in along it
+export function wormhole({ ctx, size, time }: View, at: Pose): void {
+	const r = size * at.r,
+			scale = r / vortexRadius;
+	vortexImages ??= vortexRings.map(drawRing);
+	ctx.save();
+	ctx.translate(size * at.x, size * at.y);
+	ctx.globalCompositeOperation = "lighter";
+	glow(ctx, 0, 0, r * 1.9, [[0, "rgba(120, 140, 255, 0.5)"], [0.45, "rgba(80, 50, 190, 0.28)"], [1, "rgba(0, 0, 0, 0)"]]);
+	vortexImages.forEach((image, i) => {
+		ctx.save();
+		ctx.rotate(time * vortexRings[i].turns);
+		ctx.drawImage(image, -vortexWidth / 2 * scale, -vortexWidth / 2 * scale, vortexWidth * scale, vortexWidth * scale);
+		ctx.restore();
+	});
+	ctx.fillStyle = "rgb(235, 240, 255)";
+	motes.forEach(mote => {
+		const out = 1 - (time * mote.speed + mote.phase) % 1,
+				point = curl(r, mote.angle, out, time),
+				dot = Math.max(1, r * mote.size * out * 2);
+		ctx.globalAlpha = Math.min(1, 4 * out * (1 - out));
+		ctx.fillRect(point.x - dot / 2, point.y - dot / 2, dot, dot);
+	});
+	ctx.globalAlpha = 1;
+	glow(ctx, 0, 0, r * 0.8, [[0, "rgba(255, 255, 255, 1)"], [0.3, "rgba(235, 240, 255, 0.9)"], [0.7, "rgba(150, 170, 255, 0.3)"], [1, "rgba(100, 120, 255, 0)"]]);
+	ctx.restore();
 }

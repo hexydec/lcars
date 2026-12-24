@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
-import { ship } from "../server/ship/model.ts";
-import { laidInCourse } from "../server/ship/navigation.ts";
-import { distance, edgeOf, findPlace, findSystem, spot, stationSpot, type Position } from "../server/starmap.ts";
-import { asking } from "../server/state.ts";
+import { addContact, findContact, loseContact, setReadings } from "../server/ship/contacts.ts";
+import { legOf, ship } from "../server/ship/model.ts";
+import { laidInCourse, location, navigationState } from "../server/ship/navigation.ts";
+import { shipValues } from "../server/ship/systems.ts";
+import { chart, discover, distance, edgeOf, findPlace, forget, findSystem, spot, stationSpot, wormholeSpot, type Position } from "../server/starmap.ts";
+import { asking, setCondition, state } from "../server/state.ts";
+import { runTool } from "../server/tools.ts";
+import { along, drawnFrom, shortest, way } from "../shared/motion.ts";
 import { route, run } from "./helpers.ts";
 
 // move the clock on to the end of the journey under way
@@ -34,7 +38,7 @@ describe("navigation", () => {
 		assert.match(reply, /^Course laid in for the Rigel system, [\d.]+ light years away\.$/);
 		assert.equal(ship.course, null);
 		const laidIn = laidInCourse()!;
-		assert.deepEqual({ ...laidIn, takes: null }, { leaving: "Earth Spacedock", to: "the Rigel system", warp: 6, impulse: 0, takes: null });
+		assert.deepEqual({ ...laidIn, takes: null }, { leaving: "Earth Spacedock", to: "the Rigel system", warp: 9.2, impulse: 0, takes: null });
 		assert.ok(laidIn.takes! > 0);
 	});
 
@@ -215,12 +219,298 @@ describe("navigation", () => {
 
 	it("refuses an unknown place and a warp factor beyond the maximum", async () => {
 		assert.equal((await run("set course for Atlantis")).reply, "Unable to locate atlantis on the star charts.");
-		assert.equal((await run("warp 10")).reply, "Unable to comply. Maximum warp is 9.2.");
+		assert.equal((await run("warp 10")).reply, "Unable to comply. Maximum warp is 9.6.");
 	});
 
 	it("takes a place by another name it is said or heard as", () => {
 		assert.equal(findPlace("marse")?.planet?.name, "Mars");
 		assert.equal(findPlace("vlucan")?.planet?.name, "Vulcan");
 		assert.equal(findPlace("forty eridani")?.system.name, "Vulcan");
+	});
+});
+
+describe("wormholes", () => {
+	it("goes through a wormhole, emerging from its other mouth", async () => {
+		assert.match((await run("set course for the Bajoran wormhole and engage")).reply, /Estimated arrival at the Bajoran wormhole in /);
+		arrive();
+		assert.equal(ship.course?.wormhole, "Bajoran wormhole");
+		assert.equal(ship.course?.warp, 0);
+		arrive();
+		assert.equal(ship.transit?.wormhole, "Bajoran wormhole");
+		assert.equal(ship.system, null);
+		assert.equal((await run("where are we")).reply, "We are inside the Bajoran wormhole, bound for the Idran system.");
+		assert.equal((await run("set course for Earth")).reply, "Unable to comply. We are inside the Bajoran wormhole.");
+		assert.equal((await run("all stop")).reply, "Unable to comply. We are inside the Bajoran wormhole.");
+		const passage = ship.transit!,
+				leg = { warp: passage.warp, departs: passage.enters / 1000, moves: passage.enters / 1000, jumps: passage.enters / 1000, arrives: passage.emerges / 1000, drawn: false, initial: 0 },
+				span = distance(passage.start, passage.end),
+				before = (seconds: number) => way(leg, span, passage.emerges / 1000 - seconds);
+		assert.ok(Math.abs((before(0.0005) - before(0.0015)) * span / 0.001 - 0.3) < 0.01);
+		mock.timers.tick(10000);
+		const idran = findSystem("Idran")!,
+				mouth = wormholeSpot(idran, idran.wormholes![0]);
+		assert.equal(ship.transit, null);
+		assert.equal(ship.system, "Idran");
+		assert.deepEqual(ship.position, { x: idran.x, y: idran.y });
+		assert.deepEqual(ship.local, passage.end);
+		assert.ok(Math.abs(distance(passage.end, mouth) - 0.25) < 1e-9);
+		assert.ok(distance(passage.start, mouth) > 1000);
+	});
+
+	it("refuses a course the long way round, naming the wormhole to take", async () => {
+		assert.match((await run("set course for Earth")).reply, /^Unable to comply\. Earth is [\d.]+ light years away\. The way there is through the Bajoran wormhole, in the Idran system\.$/);
+		assert.equal(ship.helm.destination, null);
+	});
+
+	it("takes the nearest mouth when asked for the wormhole", async () => {
+		assert.equal((await run("set course for the wormhole and engage")).reply, "Moving to the Bajoran wormhole at full impulse.");
+		arrive();
+		mock.timers.tick(10000);
+		assert.equal(ship.system, "Bajor");
+	});
+
+	it("hides places until they are found", async () => {
+		assert.equal(findPlace("Grid 986"), null);
+		assert.equal((await run("set course for the transwarp conduit")).reply, "Unable to locate transwarp conduit on the star charts.");
+		assert.ok(!chart().systems.some(system => system.name === "Grid 986"));
+		assert.ok(!chart().systems.find(system => system.name === "Corvus")!.wormholes.length);
+		discover("Corvus conduit");
+		assert.deepEqual(chart().systems.find(system => system.name === "Corvus")!.wormholes, [{ name: "Corvus conduit", to: "an uncharted system" }]);
+		await run("set course for the transwarp conduit and engage");
+		arrive();
+		arrive();
+		mock.timers.tick(15000);
+		assert.equal(ship.system, "Grid 986");
+		assert.equal(findPlace("Grid 986")?.system.name, "Grid 986");
+		assert.deepEqual(chart().systems.find(system => system.name === "Corvus")!.wormholes, [{ name: "Corvus conduit", to: "the Grid 986 system" }]);
+	});
+});
+
+describe("approaching", () => {
+	it("routes the ways of saying it", () => {
+		assert.equal(route("move closer"), "approach");
+		assert.equal(route("take us closer to the wormhole"), "approach");
+		assert.equal(route("approach the anomaly at half impulse"), "approach");
+		assert.equal(route("take us to Mars"), "helm");
+	});
+
+	it("enters orbit of a planet it approaches", async () => {
+		assert.match((await run("approach Grid 986 II")).reply, /^Moving to Grid 986 II at /);
+		while (ship.course) {
+			arrive();
+		}
+		assert.equal(ship.orbit, "Grid 986 II");
+	});
+
+	it("holds position short of a wormhole it approaches, without entering it", async () => {
+		const grid = findSystem("Grid 986")!;
+		assert.equal((await run("move closer to the conduit")).reply, "Breaking orbit. Approaching the Corvus conduit at full impulse.");
+		arrive();
+		assert.equal(ship.transit, null);
+		assert.equal(ship.orbit, null);
+		assert.ok(Math.abs(distance(ship.local!, wormholeSpot(grid, grid.wormholes![0])) - 0.25) < 1e-9);
+		assert.equal((await run("move closer to the conduit")).reply, "We are holding position near the Corvus conduit.");
+	});
+
+	it("approaches a sensor contact, by name or as the one in the system", async () => {
+		const grid = findSystem("Grid 986")!;
+		addContact("energy signature", ["anomaly"], "Grid 986", "Grid 986 I");
+		assert.equal((await run("move closer")).reply, "Approaching the energy signature at full impulse.");
+		assert.equal(shipValues().approaching, "energy signature");
+		arrive();
+		assert.ok(Math.abs(distance(ship.local!, spot(grid, "Grid 986 I")) - 0.25) < 1e-9);
+		assert.equal((await run("set course for the anomaly")).reply, "We are holding position near the energy signature.");
+		loseContact(null);
+		assert.equal((await run("move closer")).reply, "Please specify what to approach.");
+	});
+
+	it("detects a hidden wormhole as a signature, and is drawn in from its speed only once it comes within its pull, which the helm can't stop", async () => {
+		const corvus = findSystem("Corvus")!,
+				mouth = wormholeSpot(corvus, corvus.wormholes![0]);
+		await run("go through the conduit");
+		while (ship.course) {
+			arrive();
+		}
+		mock.timers.tick(ship.transit!.emerges - Date.now() + 1);
+		await run("orbit Corvus II");
+		while (ship.course) {
+			arrive();
+		}
+		forget(["Corvus conduit"]);
+		setReadings({ Corvus: "The warp trail ends here." });
+		mock.timers.tick(1000);
+		assert.equal(ship.orbit, "Corvus II");
+		assert.equal(findContact("Corvus", "energy signature")?.name, "anomaly");
+		assert.match((await run("scan")).reply, /\. Sensors detect an anomaly, with an unusual energy signature and gravimetric readings fluctuating wildly\. The warp trail ends here\.$/);
+		assert.equal((await run("approach the anomaly")).reply, "Breaking orbit. Approaching the anomaly at full impulse.");
+		while (!shipValues().pulled) {
+			mock.timers.tick(250);
+		}
+		assert.ok(distance(ship.local ?? mouth, mouth) <= 1);
+		assert.equal(shipValues().pulled, "Corvus conduit");
+		assert.equal(location(), "We are being drawn into the anomaly.");
+		assert.equal(state.condition, "yellow");
+		assert.ok(ship.course!.initial > 0);
+		assert.equal(ship.course!.moves, ship.course!.departs);
+		assert.equal((await run("all stop")).reply, "Unable to comply. The graviton pull is too strong.");
+		assert.equal((await run("set course for Earth and engage")).reply, "Unable to comply. The graviton pull is too strong.");
+		const course = ship.course!,
+				leg = legOf(course),
+				left = (seconds: number) => 1 - along(leg, course.arrives / 1000 - seconds);
+		assert.equal(course.wormhole, "Corvus conduit");
+		assert.equal(course.impulse, 0.15);
+		assert.ok(course.arrives - course.moves >= 10000);
+		assert.ok(left(0.5) - left(0) > (left(1) - left(0.5)) * 1.1);
+		assert.ok(left(1) - left(0.5) > (left(1.5) - left(1)) * 1.1);
+		arrive();
+		assert.equal(ship.transit?.wormhole, "Corvus conduit");
+		assert.equal(shipValues().transit, "Corvus conduit");
+		assert.equal(location(), "We are inside the anomaly, bound for the Grid 986 system.");
+		mock.timers.tick(ship.transit!.emerges - Date.now() + 1);
+		assert.equal(ship.system, "Grid 986");
+		assert.equal(findContact("Corvus", "anomaly"), null);
+		setReadings({});
+		setCondition("normal");
+		await run("go through the conduit");
+		while (ship.course) {
+			arrive();
+		}
+	});
+});
+
+describe("planets by kind", () => {
+	it("goes to the nearest planet in the system, or the nearest of a class", async () => {
+		mock.timers.tick(20000);
+		const corvus = findSystem("Corvus")!;
+		assert.equal(ship.system, "Corvus");
+		const nearest = corvus.planets.toSorted((a, b) => distance(ship.local!, spot(corvus, a.name)) - distance(ship.local!, spot(corvus, b.name)))[0];
+		assert.equal((await run("set a course for the planet")).reply, `Course laid in for ${nearest.name}.`);
+		assert.match((await run("set course for the class K planet and engage")).reply, /^Moving to Corvus II at /);
+		while (ship.course) {
+			arrive();
+		}
+		assert.equal(ship.orbit, "Corvus II");
+		assert.match((await run("orbit the class B planet")).reply, /^Breaking orbit\. Moving to Corvus I at /);
+		assert.equal((await run("set course for the class M planet")).reply, "Unable to locate class m planet on the star charts.");
+	});
+});
+
+describe("passing through", () => {
+	it("routes the ways of saying it, leaving orbit to the manoeuvres and courses to the helm", () => {
+		assert.equal(route("go through the wormhole"), "passage");
+		assert.equal(route("take us into the Bajoran wormhole"), "passage");
+		assert.equal(route("enter the conduit"), "passage");
+		assert.equal(route("go into orbit"), "manoeuvre");
+		assert.equal(route("enter standard orbit"), "manoeuvre");
+		assert.equal(route("take us into orbit of Mars"), "helm");
+	});
+
+	it("refuses to pass through a star, a planet or a sensor contact", async () => {
+		assert.equal((await run("fly into the sun")).reply, "Unable to comply. The ship would not survive passing through the star.");
+		assert.equal((await run("go through Corvus II")).reply, "Unable to comply. We cannot pass through Corvus II.");
+		addContact("energy signature", ["anomaly"], "Corvus", "Corvus I");
+		assert.equal((await run("go through the anomaly")).reply, "Unable to comply. We cannot pass through the energy signature.");
+		loseContact(null);
+	});
+
+	it("goes through a wormhole in the system at once, going to yellow alert as it is drawn in", async () => {
+		setCondition("normal");
+		assert.match((await run("go through the conduit")).reply, /the Corvus conduit at /);
+		while (ship.course?.warp) {
+			arrive();
+		}
+		mock.timers.tick(drawnFrom(legOf(ship.course!)) * 1000 - Date.now() - 10);
+		assert.equal(state.condition, "normal");
+		mock.timers.tick(20);
+		assert.equal(state.condition, "yellow");
+		arrive();
+		assert.equal(state.condition, "yellow");
+		setCondition("normal");
+		assert.equal(ship.transit?.wormhole, "Corvus conduit");
+		mock.timers.tick(ship.transit!.emerges - Date.now() + 1);
+		assert.equal(ship.system, "Grid 986");
+	});
+});
+
+describe("turning", () => {
+	// how far the ship's heading is from the way to a spot in its system, in radians either side
+	function off(target: Position): number {
+		return Math.abs(shortest(towards(ship.local!, target) - ship.heading));
+	}
+
+	it("routes the ways of saying it, leaving the star chart and the viewer to their own commands", () => {
+		assert.equal(route("turn to port"), "turn");
+		assert.equal(route("rotate 45 degrees to starboard"), "turn");
+		assert.equal(route("come about"), "turn");
+		assert.equal(route("bring us about"), "turn");
+		assert.equal(route("turn to face the star"), "turn");
+		assert.equal(route("show the planets on screen"), "show");
+		assert.equal(route("show star chart"), "display");
+		assert.equal(route("put it on screen"), "viewscreen");
+	});
+
+	it("turns where it is, to port, to starboard and about", async () => {
+		const heading = ship.heading;
+		assert.equal((await run("turn to port")).reply, "Turning 90 degrees to port.");
+		assert.ok(Math.abs(shortest(ship.heading - heading - Math.PI / 2)) < 1e-9);
+		assert.equal((await run("rotate 45 degrees to starboard")).reply, "Turning 45 degrees to starboard.");
+		assert.ok(Math.abs(shortest(ship.heading - heading - Math.PI / 4)) < 1e-9);
+		assert.equal((await run("come about")).reply, "Coming about.");
+		assert.ok(Math.abs(shortest(ship.heading - heading + Math.PI * 3 / 4)) < 1e-9);
+	});
+
+	it("turns to show the planets, a planet or the star, but not what is in another system", async () => {
+		const grid = findSystem("Grid 986")!,
+				shown = (await run("show the planets on screen")).reply;
+		assert.match(shown, /^On screen: Grid 986 (?:I|II) and Grid 986 (?:I|II)\.$/);
+		assert.ok(grid.planets.every(planet => off(spot(grid, planet.name)) <= 0.6));
+		assert.equal(ship.viewer, true);
+		assert.equal((await run("turn to face Grid 986 I")).reply, "On screen: Grid 986 I.");
+		assert.ok(off(spot(grid, "Grid 986 I")) < 1e-9);
+		assert.equal((await run("show me the star")).reply, "On screen: the star.");
+		assert.ok(off({ x: 0, y: 0 }) < 1e-9);
+		assert.equal((await run("show Mars on screen")).reply, "Unable to comply. Mars is not in this system.");
+	});
+
+	it("doesn't turn while under way", async () => {
+		await run("set course for Grid 986 I and engage");
+		assert.equal((await run("turn to port")).reply, "Unable to comply. We are under way to Grid 986 I.");
+		while (ship.course) {
+			arrive();
+		}
+	});
+});
+
+describe("the language model's helm", () => {
+	it("is told where the ship is, what is ahead and what is around it", async () => {
+		await run("show me the star");
+		const state = navigationState();
+		assert.match(state, /^We are in standard orbit of Grid 986 I, in the Grid 986 system\./);
+		assert.match(state, /Ahead of the ship, on the main viewer: the star\b/);
+		assert.match(state, /The nearest other planet is Grid 986 II\./);
+		assert.match(state, /Shields are (?:raised|lowered)\.$/);
+	});
+
+	it("carries out orders with the same navigation as the spoken ones", async () => {
+		assert.equal(await runTool("helm", { order: "turn", degrees: "-45" }), "Turning 45 degrees to starboard.");
+		assert.equal(await runTool("helm", { order: "show", target: "the star" }), "On screen: the star.");
+		assert.equal(await runTool("helm", { order: "through", target: "the star" }), "Unable to comply. The ship would not survive passing through the star.");
+		assert.match(await runTool("helm", { order: "course", target: "Grid 986 II", engage: "yes" }), /^Breaking orbit\. Moving to Grid 986 II at /);
+		assert.equal(ship.course?.planet, "Grid 986 II");
+		while (ship.course) {
+			arrive();
+		}
+		assert.equal(ship.orbit, "Grid 986 II");
+	});
+
+	it("sends back an order it can't carry out, for the model to put right", async () => {
+		assert.match(await runTool("helm", { order: "warp" }), /^Error: Unknown order warp\./);
+		assert.match(await runTool("helm", { order: "course" }), /^Error: The course order needs a target/);
+		assert.match(await runTool("helm", { order: "turn", degrees: "left" }), /^Error: The turn order needs degrees/);
+	});
+
+	it("looks places up on the star charts", async () => {
+		assert.match(await runTool("star_chart", { place: "Vulcan" }), /Vulcan is [\d.]+ light years away\./);
+		assert.equal(await runTool("star_chart", { place: "Nowhere" }), "Nowhere is not on the star charts.");
 	});
 });

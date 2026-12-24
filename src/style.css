@@ -16,6 +16,8 @@
 	--sky: #99ccff;
 	--red: #cc6666;
 	--grey: #666688;
+	--green: #99cc66;
+	--yellow: #ffcc00;
 	--black: #000;
 	--sidebar: 170px;
 	--bar: 22px;
@@ -130,7 +132,7 @@ button, input {
 	margin-left: calc(-1 * var(--gap));
 }
 
-/* the controls that apply everywhere, beside the ship's name */
+/* the alert condition, the journey and the ship's name */
 .lcars__top-row {
 	display: flex;
 	align-items: flex-end;
@@ -139,10 +141,64 @@ button, input {
 	padding-left: calc(var(--fillet) + var(--gap) * 2);
 }
 
-.lcars__controls {
+/* the alert conditions as one pill, in colours the alerts don't change: the current one lit, the others dark in their colour */
+.lcars__alerts {
 	display: flex;
-	gap: var(--gap);
+	flex: none;
+	gap: 3px;
 	margin-bottom: 8px;
+}
+
+.lcars__alert {
+	min-width: 90px;
+	padding: 5px 16px;
+	border: 0;
+	font: inherit;
+	font-size: 1.15rem;
+	text-align: right;
+	text-transform: uppercase;
+	background: color-mix(in srgb, var(--tone) 25%, var(--black));
+	color: var(--tone);
+	cursor: pointer;
+}
+
+.lcars__alert[aria-pressed="true"] {
+	background: var(--tone);
+	color: var(--black);
+}
+
+.lcars__alert:first-child {
+	border-radius: 999px 0 0 999px;
+}
+
+.lcars__alert:last-child {
+	border-radius: 0 999px 999px 0;
+}
+
+.lcars__alert:hover, .lcars__alert:focus-visible {
+	filter: brightness(1.3);
+	outline: none;
+}
+
+.lcars__alert:active {
+	filter: brightness(0.8);
+}
+
+.lcars__alert:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+
+.lcars__alert--green {
+	--tone: var(--green);
+}
+
+.lcars__alert--yellow {
+	--tone: var(--yellow);
+}
+
+.lcars__alert--red {
+	--tone: var(--red);
 }
 
 /* a pill as tall as its text needs, rounded at each end however tall that is */
@@ -168,69 +224,57 @@ button, input {
 	filter: brightness(0.8);
 }
 
-.lcars__control--peach {
-	background: var(--peach);
-}
-
-.lcars__control--red {
-	background: var(--red);
-}
-
-.lcars__control[aria-pressed="true"] {
-	background: var(--sky);
-}
-
-.lcars__control--listen[aria-pressed="true"] {
-	background: var(--red);
-}
-
-/* comms messages */
-.lcars__messages {
+/* the missions, each with its description and what can be done with it */
+.lcars__missions {
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
-.lcars__message {
+.lcars__mission-item {
 	display: grid;
-	grid-template-columns: 1fr auto auto;
+	grid-template-columns: 1fr auto;
 	align-items: center;
-	gap: 6px 16px;
+	gap: 4px 16px;
 	margin-bottom: 14px;
-	padding-bottom: 10px;
+	padding: 0 0 12px 14px;
 	border-bottom: 2px solid var(--grey);
+	border-left: 10px solid var(--lilac);
 }
 
-.lcars__message-from {
+.lcars__mission-item[data-running="true"] {
+	border-left-color: var(--sky);
+}
+
+.lcars__mission-title {
+	margin: 0;
+	font-size: 1.3rem;
+	font-weight: normal;
 	text-transform: uppercase;
 	color: var(--orange);
 }
 
-.lcars__message[data-read="false"] .lcars__message-from {
+.lcars__mission-item[data-running="true"] .lcars__mission-title::after {
+	content: " · under way";
 	color: var(--sky);
 }
 
-.lcars__message-time {
-	font-size: 0.9rem;
-	color: var(--lilac);
-}
-
-.lcars__message-text {
-	grid-column: 1 / -1;
+.lcars__mission-about {
+	grid-column: 1;
 	margin: 0;
 	color: var(--sky);
 }
 
-.lcars__message[data-read="false"] .lcars__message-text {
-	color: var(--grey);
-	text-transform: uppercase;
+.lcars__mission-actions {
+	grid-column: 2;
+	grid-row: 1 / span 2;
+	display: flex;
+	gap: 8px;
 }
 
-.lcars__message--empty {
-	display: block;
-	border: 0;
-	color: var(--grey);
-	text-transform: uppercase;
+.lcars__mission-actions .lcars__pill:disabled {
+	opacity: 0.4;
+	cursor: default;
 }
 
 /* a panel's own controls, kept in view at its top right as it scrolls */
@@ -381,15 +425,6 @@ button, input {
 	transition: width 0.1s linear;
 }
 
-.lcars__condition {
-	flex-basis: auto;
-	min-width: 60px;
-	padding: 0 8px;
-	font-size: 0.95rem;
-	text-transform: uppercase;
-	color: var(--black);
-}
-
 /* the ship's status and the mission under way, in the top bar */
 .lcars__indicator {
 	flex-basis: auto;
@@ -427,7 +462,22 @@ button, input {
 	background: var(--lilac);
 }
 
-/* the shields are a button that raises or lowers them */
+/* a transmission waiting to be answered */
+.lcars__hail {
+	background: var(--sky);
+	animation: blink 1.2s steps(2) infinite;
+}
+
+/* the sound, on or muted */
+.lcars__mute {
+	background: var(--grey);
+}
+
+.lcars__mute[aria-pressed="true"] {
+	background: var(--red);
+}
+
+/* the shields and the sound are buttons that switch them */
 button.lcars__indicator {
 	border: 0;
 	cursor: pointer;
@@ -537,15 +587,6 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	background: var(--sky);
 }
 
-/* comms lights up while a message waits to be played */
-.lcars__button--comms {
-	background: var(--lilac);
-}
-
-.lcars__button--comms:not([data-unread="0"]) {
-	background: var(--sky);
-	animation: blink 1.2s steps(2) infinite;
-}
 
 .lcars__sidebar-fill {
 	flex: 1 1 auto;
@@ -613,6 +654,235 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 
 .lcars__viewer-zoom:empty {
 	display: none;
+}
+
+/* the weather over the viewer: where, with a close button, then a card each for now, today and tomorrow, brought up as it is read */
+.lcars__weather {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: 18px;
+	padding: 24px;
+	background: rgba(0, 0, 0, 0.6);
+	color: var(--peach);
+	text-transform: uppercase;
+}
+
+.lcars__weather[hidden] {
+	display: none;
+}
+
+.lcars__weather-symbols {
+	position: absolute;
+	width: 0;
+	height: 0;
+}
+
+.lcars__weather-head {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding-left: 14px;
+	border-left: 14px solid var(--orange);
+	border-radius: 14px 0 0 14px;
+}
+
+.lcars__weather-place {
+	flex: 1 1 auto;
+	margin: 0;
+	font-size: 1.4rem;
+	font-weight: normal;
+	letter-spacing: 0.08em;
+	color: var(--orange);
+}
+
+.lcars__weather-parts {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 18px;
+}
+
+.lcars__weather-part {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 0 12px 16px;
+	border-top: 12px solid var(--accent);
+	border-radius: 0 0 18px 18px;
+	background: rgba(0, 0, 0, 0.75);
+	text-align: center;
+	opacity: 0;
+	transform: translateY(16px);
+	transition: opacity 0.6s, transform 0.6s;
+}
+
+.lcars__weather-part[data-shown="true"] {
+	opacity: 1;
+	transform: none;
+}
+
+.lcars__weather-part--now {
+	--accent: var(--orange);
+}
+
+.lcars__weather-part--today {
+	--accent: var(--lilac);
+}
+
+.lcars__weather-part--tomorrow {
+	--accent: var(--blue);
+}
+
+.lcars__weather-label {
+	align-self: stretch;
+	margin: 0;
+	padding: 4px 0;
+	font-size: 1.1rem;
+	font-weight: normal;
+	letter-spacing: 0.12em;
+	text-align: right;
+	color: var(--accent);
+}
+
+.lcars__weather-icon {
+	width: min(140px, 60%);
+	aspect-ratio: 1;
+	overflow: visible;
+}
+
+.lcars__weather-temperature {
+	margin: 4px 0 0;
+	font-size: 3rem;
+	line-height: 1;
+	color: var(--sky);
+}
+
+.lcars__weather-condition {
+	margin: 6px 0 0;
+	font-size: 1.4rem;
+}
+
+.lcars__weather-detail {
+	margin: 4px 0 0;
+	color: var(--lilac);
+}
+
+/* the weather icons' parts */
+.lcars__icon-sun {
+	fill: var(--orange);
+}
+
+.lcars__icon-rays {
+	fill: none;
+	stroke: var(--orange);
+	stroke-width: 3.5;
+	stroke-linecap: round;
+}
+
+.lcars__icon-cloud {
+	fill: #dfe6ff;
+}
+
+.lcars__icon-back {
+	opacity: 0.6;
+}
+
+.lcars__icon-fog, .lcars__icon-rain {
+	fill: none;
+	stroke-width: 3.5;
+	stroke-linecap: round;
+}
+
+.lcars__icon-fog {
+	stroke: #9aa3c8;
+}
+
+.lcars__icon-rain {
+	stroke: var(--sky);
+}
+
+.lcars__icon-snow {
+	fill: #fff;
+}
+
+.lcars__icon-bolt {
+	fill: #ffcc33;
+}
+
+/* a transmission on the viewer: the Starfleet emblem, glowing as it plays, with who it is from */
+.lcars__transmission {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	background: radial-gradient(circle, #0c1630 0%, #000 70%);
+	text-transform: uppercase;
+}
+
+.lcars__transmission[hidden] {
+	display: none;
+}
+
+.lcars__emblem {
+	height: 55%;
+	animation: transmitting 2.4s ease-in-out infinite;
+}
+
+.lcars__emblem-laurel {
+	fill: #dd8fe0;
+}
+
+.lcars__emblem-stem {
+	fill: none;
+	stroke: #dd8fe0;
+	stroke-width: 3;
+	stroke-linecap: round;
+}
+
+.lcars__emblem-globe {
+	fill: url(#lcars-emblem-space);
+	stroke: #7a2aa6;
+	stroke-width: 3;
+}
+
+.lcars__emblem-dust {
+	stroke: #e6a3f2;
+	stroke-width: 1.6;
+	stroke-linecap: round;
+	opacity: 0.8;
+}
+
+.lcars__emblem-dust--large {
+	stroke-width: 2.8;
+}
+
+.lcars__emblem-stars {
+	fill: #fff;
+	filter: drop-shadow(0 0 3px #fff) drop-shadow(0 0 6px #aee6ff);
+}
+
+.lcars__transmission-label {
+	margin: 0;
+	font-size: 1rem;
+	letter-spacing: 0.2em;
+	color: var(--lilac);
+}
+
+.lcars__transmission-from {
+	margin: 0;
+	font-size: 1.6rem;
+	color: var(--orange);
+}
+
+@keyframes transmitting {
+	50% {
+		filter: drop-shadow(0 0 18px rgba(110, 190, 255, 0.55));
+	}
 }
 
 /* the star chart: the map, a legend of the powers, and the selected system's details */
@@ -964,6 +1234,374 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	color: var(--orange);
 }
 
+/* setup: the model, the ship and the music folder, saved to config.local.json */
+.lcars__setup {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	max-width: 720px;
+}
+
+.lcars__setup-group {
+	display: grid;
+	gap: var(--gap);
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.lcars__setup-legend {
+	margin-bottom: 4px;
+	padding: 0;
+	font-size: 0.8rem;
+	text-transform: uppercase;
+	color: var(--orange);
+}
+
+.lcars__field {
+	display: grid;
+	grid-template-columns: 180px 1fr;
+	align-items: center;
+	gap: var(--gap);
+	text-transform: uppercase;
+	color: var(--lilac);
+}
+
+.lcars__field-input {
+	padding: 4px 14px;
+	border: 2px solid var(--orange);
+	border-radius: 18px;
+	background: var(--black);
+	color: var(--peach);
+	font: inherit;
+	text-transform: none;
+	outline: none;
+}
+
+.lcars__field-input:focus {
+	border-color: var(--peach);
+}
+
+/* a field with a note beside it, such as the stardate of a date */
+.lcars__field-row {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+}
+
+.lcars__stardate {
+	color: var(--sky);
+}
+
+.lcars__field-input[type="date"] {
+	color-scheme: dark;
+}
+
+.lcars__setup-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 14px;
+}
+
+.lcars__setup-message {
+	margin: 0;
+	color: var(--sky);
+}
+
+.lcars__setup-message[data-level="bad"] {
+	color: var(--red);
+}
+
+.lcars__setup-tabs {
+	justify-content: flex-start;
+	gap: var(--gap);
+	background: var(--black);
+}
+
+.lcars__setup-tabs [aria-pressed="true"] {
+	background: var(--sky);
+}
+
+.lcars__setup-page {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 14px;
+}
+
+.lcars__setup-page[hidden] {
+	display: none;
+}
+
+.lcars__setup-page > fieldset {
+	align-self: stretch;
+}
+
+/* ship designer: the decks from the top, each with its rooms */
+.lcars__decks, .lcars__rooms, .lcars__crew, .lcars__schedule {
+	display: grid;
+	gap: var(--gap);
+	align-self: stretch;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.lcars__decks, .lcars__crew {
+	gap: 14px;
+}
+
+.lcars__deck, .lcars__person {
+	display: grid;
+	gap: var(--gap);
+	padding: 8px 0 8px 14px;
+	border-left: 6px solid var(--lilac);
+}
+
+.lcars__deck-head, .lcars__person-head, .lcars__room-row, .lcars__rule {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--gap);
+}
+
+.lcars__deck-title {
+	min-width: 100px;
+	text-transform: uppercase;
+	color: var(--orange);
+}
+
+.lcars__occupants, .lcars__rule-days {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+	color: var(--lilac);
+}
+
+.lcars__check {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	cursor: pointer;
+}
+
+.lcars__check input {
+	accent-color: var(--orange);
+}
+
+/* crew manager: each person's details and schedule */
+.lcars__person-head .lcars__field-input {
+	flex: 1 1 160px;
+}
+
+.lcars__person-bio {
+	resize: vertical;
+}
+
+.lcars__person-quarters {
+	margin: 0;
+	color: var(--sky);
+}
+
+/* ship schematic: a side view of the decks, and the plan of the one picked */
+.lcars__panel--ship {
+	display: flex;
+}
+
+.lcars__schematic {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: 24px;
+	min-height: 0;
+}
+
+.lcars__schematic-side {
+	flex: 1 1 62%;
+	max-height: 100%;
+}
+
+.lcars__schematic-plan {
+	flex: 1 1 38%;
+	height: 100%;
+	max-height: 100%;
+}
+
+.lcars__schematic svg text {
+	font-family: inherit;
+	text-anchor: middle;
+	dominant-baseline: central;
+	text-transform: uppercase;
+}
+
+/* the side view: the ship drawn in outline, its systems picked out, and its decks picked by clicking */
+.lcars__schematic-outline {
+	fill: #0b0b22;
+	stroke: var(--blue);
+	stroke-width: 2.5;
+	stroke-linejoin: round;
+}
+
+.lcars__schematic-detail {
+	fill: none;
+	stroke: var(--sky);
+	stroke-width: 1.5;
+}
+
+.lcars__schematic-coil {
+	fill: var(--peach);
+}
+
+.lcars__schematic-warp-core, .lcars__schematic-deflector {
+	fill: var(--sky);
+}
+
+.lcars__schematic-bussard {
+	fill: var(--red);
+}
+
+.lcars__schematic-rim {
+	fill: none;
+	stroke: var(--blue);
+	stroke-width: 3;
+}
+
+.lcars__schematic-deck {
+	cursor: pointer;
+	outline: none;
+}
+
+.lcars__schematic-deck rect {
+	fill: #1a1a3a;
+	stroke: var(--blue);
+	stroke-width: 1.5;
+}
+
+.lcars__schematic-deck:hover rect, .lcars__schematic-deck:focus-visible rect {
+	fill: var(--lilac);
+}
+
+.lcars__schematic-deck--selected rect, .lcars__schematic-deck--selected:hover rect {
+	fill: var(--orange);
+}
+
+.lcars__schematic-title {
+	font-size: 40px;
+	fill: var(--orange);
+}
+
+.lcars__schematic svg .lcars__schematic-title, .lcars__schematic svg .lcars__schematic-stats {
+	text-anchor: start;
+}
+
+.lcars__schematic-stats {
+	font-size: 22px;
+	fill: var(--lilac);
+}
+
+/* labels, each joined by a line to the part of the ship it names */
+.lcars__callout path {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 3;
+}
+
+.lcars__callout circle, .lcars__callout-text {
+	fill: currentColor;
+}
+
+.lcars__callout-text {
+	font-size: 22px;
+}
+
+.lcars__schematic svg .lcars__callout-text--start {
+	text-anchor: start;
+}
+
+.lcars__schematic svg .lcars__callout-text--end {
+	text-anchor: end;
+}
+
+.lcars__callout-detail {
+	font-size: 16px;
+	fill: var(--sky);
+	opacity: 0.7;
+}
+
+.lcars__callout--deck {
+	cursor: pointer;
+	outline: none;
+}
+
+.lcars__callout--deck:hover, .lcars__callout--deck:focus-visible {
+	filter: brightness(1.25);
+}
+
+.lcars__callout--orange { color: var(--orange); }
+.lcars__callout--peach { color: var(--peach); }
+.lcars__callout--lilac { color: var(--lilac); }
+.lcars__callout--blue { color: var(--blue); }
+.lcars__callout--sky { color: var(--sky); }
+.lcars__callout--red { color: var(--red); }
+
+/* the deck plan: the saucer, the rooms, the corridor round the turbolift and the doors from it */
+.lcars__schematic-saucer {
+	fill: #111122;
+}
+
+.lcars__schematic-corridor, .lcars__schematic-door {
+	fill: #33334a;
+	stroke: #33334a;
+}
+
+.lcars__schematic-door {
+	stroke-width: 6;
+}
+
+.lcars__schematic-room path {
+	stroke: var(--black);
+	stroke-width: 3;
+	stroke-linejoin: round;
+}
+
+.lcars__schematic-lift rect {
+	fill: var(--peach);
+	stroke: var(--black);
+	stroke-width: 3;
+}
+
+.lcars__schematic-label {
+	font-size: 9px;
+	fill: var(--black);
+	pointer-events: none;
+}
+
+.lcars__schematic-occupant {
+	fill: #7a1530;
+}
+
+.lcars__schematic-centre {
+	font-size: 22px;
+	fill: var(--orange);
+}
+
+.lcars__schematic-name {
+	font-size: 12px;
+	fill: var(--lilac);
+}
+
+.lcars__room--bridge path { fill: var(--orange); }
+.lcars__room--engineering path { fill: var(--red); }
+.lcars__room--galley path { fill: var(--peach); }
+.lcars__room--astrometrics path { fill: var(--blue); }
+.lcars__room--holodeck path { fill: var(--sky); filter: brightness(0.75); }
+.lcars__room--tenForward path { fill: var(--lilac); }
+.lcars__room--cargoBay path { fill: var(--grey); }
+.lcars__room--quarters path { fill: var(--sky); }
+.lcars__room--bathroom path { fill: var(--blue); filter: brightness(0.75); }
+.lcars__room--toilet path { fill: var(--lilac); filter: brightness(0.75); }
+
 /* manual input */
 .lcars__input {
 	display: flex;
@@ -993,6 +1631,167 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	background: var(--orange);
 }
 
+.lcars__button--input[hidden] {
+	display: none;
+}
+
+.lcars__button--cancel {
+	background: var(--red);
+}
+
+/* voice commands, green when the microphone is on and red when it is off, in colours the alerts don't change */
+.lcars__button--voice {
+	min-height: 0;
+	align-items: center;
+	padding: 0 18px;
+	background: var(--red);
+}
+
+.lcars__button--voice[aria-pressed="true"] {
+	background: var(--green);
+}
+
 .lcars__entry-actions:empty, .lcars__entry-text:empty {
 	display: none;
+}
+
+/* help: the sections down the left, like the sidebar, and the chosen one with its features, and the commands of the chosen feature */
+.lcars__help {
+	display: grid;
+	grid-template-columns: 170px minmax(0, 1fr);
+	gap: 20px;
+	align-items: start;
+}
+
+.lcars__help-sections {
+	display: flex;
+	flex-direction: column;
+	gap: var(--gap);
+}
+
+.lcars__help-sections .lcars__button {
+	min-height: 48px;
+	border-radius: 24px 0 0 24px;
+}
+
+.lcars__help-page {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.lcars__help-code {
+	margin: 0;
+	font-size: 0.85rem;
+	letter-spacing: 0.15em;
+	color: var(--blue);
+}
+
+.lcars__help-title {
+	margin: -8px 0 0;
+	font-size: 2.2rem;
+	font-weight: normal;
+	line-height: 1.1;
+	text-transform: uppercase;
+	color: var(--orange);
+}
+
+.lcars__help-about {
+	max-width: 70ch;
+	margin: 0;
+	color: var(--peach);
+}
+
+.lcars__help-features {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--gap);
+}
+
+.lcars__help-features [aria-pressed="true"] {
+	background: var(--sky);
+}
+
+/* the chosen feature's commands, framed by a bar across the top that bends down the left side, as LCARS panels are */
+.lcars__help-frame {
+	margin-top: 6px;
+	padding-bottom: 14px;
+	border-left: 28px solid var(--lilac);
+	border-bottom-left-radius: 28px;
+}
+
+.lcars__help-feature {
+	margin: 0 0 10px -28px;
+	padding: 2px 14px;
+	border-top-left-radius: 28px;
+	background: var(--lilac);
+	color: var(--black);
+	text-align: right;
+	text-transform: uppercase;
+}
+
+.lcars__help-commands {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+	gap: 0 18px;
+	margin: 0;
+	padding: 0 0 0 14px;
+	list-style: none;
+}
+
+.lcars__help-command {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.lcars__help-command::before {
+	content: "";
+	flex: 0 0 auto;
+	width: 18px;
+	height: 10px;
+	border-radius: 5px;
+	background: var(--orange);
+}
+
+.lcars__help-say {
+	padding: 5px 8px;
+	border: 0;
+	background: none;
+	color: var(--sky);
+	font-size: 1.25rem;
+	text-align: left;
+	cursor: pointer;
+}
+
+.lcars__help-say::before {
+	content: "\201C";
+}
+
+.lcars__help-say::after {
+	content: "\201D";
+}
+
+.lcars__help-say:hover, .lcars__help-say:focus-visible {
+	color: var(--peach);
+	outline: none;
+}
+
+.lcars__help-note {
+	max-width: 70ch;
+	margin: 10px 0 0 14px;
+	color: var(--blue);
+}
+
+.lcars__help-note[hidden] {
+	display: none;
+}
+
+/* the help button, beside setup, lit while help is shown */
+.lcars__help-button {
+	background: var(--lilac);
+}
+
+.lcars__help-button[aria-pressed="true"] {
+	background: var(--sky);
 }

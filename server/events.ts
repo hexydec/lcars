@@ -1,11 +1,12 @@
 import type { ServerResponse } from "node:http";
 import type { ShipView } from "../shared/view.ts";
+import type { Part, Readings } from "../shared/weather.ts";
 import type { MessageView } from "./comms.ts";
 import type { Player } from "./music.ts";
 import type { Condition, Mode } from "./state.ts";
 
 // what the main panel of the interface shows when the computer changes it
-export type Panel = "log" | "chart" | "viewscreen" | "comms";
+export type Panel = "log" | "chart" | "viewscreen" | "missions";
 
 export type Broadcast =
 	| { type: "condition"; condition: Condition }
@@ -14,10 +15,12 @@ export type Broadcast =
 	| { type: "music"; player: Player }
 	| { type: "destruct"; remaining: number | null; detonated: boolean }
 	| { type: "ship"; ship: ShipView }
+	| { type: "chart" }
 	| { type: "panel"; panel: Panel }
 	| { type: "mission"; title: string | null }
 	| { type: "comms"; messages: MessageView[] }
 	| { type: "effect"; sound: string }
+	| { type: "weather"; readings: Readings; parts: Part[] }
 	| { type: "speech"; text: string; wav: string; sound: string | null; voice: string | null; clip: string | null; from: string | null };
 
 // a mission's values and the ship's, such as hull integrity or whether the shields are raised

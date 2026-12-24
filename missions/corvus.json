@@ -2,18 +2,7 @@
 	"title": "Corvus Anomaly",
 	"description": "Find the missing USS Tamsin in the Corvus system, and survive what you find there.",
 	"start": "briefing",
-	"systems": [
-		{
-			"name": "Corvus", "aliases": ["corvus system"], "x": 58, "y": 72, "power": "Federation", "star": "orange",
-			"description": "A remote system on the frontier, beyond Starbase 12. The USS Tamsin was surveying it when she disappeared.",
-			"main": "Corvus II",
-			"planets": [
-				{ "name": "Corvus I", "class": "B" },
-				{ "name": "Corvus II", "class": "K" },
-				{ "name": "Corvus III", "class": "J" }
-			]
-		}
-	],
+	"hidden": ["Corvus conduit", "Grid 986"],
 	"aliases": {
 		"corvus": ["c[ao]rv[aeiou]s", "carvers", "curves", "core vs", "corpus"],
 		"tamsin": ["tams[aeiouy]n", "tamzin", "tamsyn", "tam sin"],
@@ -23,6 +12,8 @@
 	},
 	"values": {
 		"lost": false,
+		"answered": false,
+		"attacking": false,
 		"adapted": 0,
 		"stress": 0,
 		"sif": false
@@ -32,6 +23,13 @@
 		"stress": [0, 150]
 	},
 	"routines": {
+		"boarding": [
+			{
+				"if": { "is": { "shields": true } },
+				"then": [{ "set": { "attacking": true } }, { "say": "The Borg vessel is firing." }, { "routine": "borgFire" }],
+				"else": [{ "say": "Borg drones have beamed aboard. Intruders on all decks. The ship is being assimilated." }, { "end": "captured" }]
+			}
+		],
 		"borgFire": [
 			{ "effect": "borgWeapon" },
 			{
@@ -75,16 +73,7 @@
 		{
 			"heard": ["where are we", "(?:what is|whats) our (?:location|position)", "our (?:location|position)", "(?:location|position) report"],
 			"when": { "is": { "lost": true } },
-			"do": [{ "say": "We are in the Delta Quadrant, forty thousand light years from the Corvus system. The wormhole was a transwarp conduit, and it is still open behind us." }]
-		},
-		{
-			"heard": [
-				"(?:set course|plot course|lay in course|lay in|plot|take us|bring us|get us|head|warp|navigate|go|return) .+",
-				"(?:standard orbit|enter orbit|establish orbit|dock|engage|all stop)(?: .*)?",
-				"nearest starbase"
-			],
-			"when": { "is": { "lost": true } },
-			"do": [{ "say": "Unable to comply. We are forty thousand light years from home, and none of our charts cover this region." }]
+			"do": [{ "say": "We are in Grid 986, in the Delta Quadrant, forty thousand light years from the Corvus system. The wormhole was a transwarp conduit, and it is still open behind us." }]
 		}
 	],
 	"stages": {
@@ -107,7 +96,7 @@
 				{ "when": { "is": { "destination": "Corvus" } }, "do": [{ "stage": "en route" }] },
 				{ "when": { "is": { "system": "Corvus" } }, "do": [{ "stage": "arrived" }] }
 			],
-			"hints": ["Play the message from Admiral Picard, then set a course for the Corvus system at maximum warp, and engage."]
+			"hints": ["Put Admiral Picard on screen, then set a course for the Corvus system at maximum warp, and engage."]
 		},
 		"en route": {
 			"watch": [
@@ -116,141 +105,72 @@
 			"hints": ["We are on our way to the Corvus system. Wait until we arrive."]
 		},
 		"arrived": {
-			"enter": [
-				{ "screen": "stars+sun:orange+anomaly" },
-				{ "say": "There is no sign of the Tamsin." }
+			"watch": [
+				{ "when": { "is": { "pulled": "Corvus conduit" } }, "do": [{ "stage": "opening" }] }
 			],
+			"readings": {
+				"Corvus": "There is no trace of the Tamsin. Her warp trail ends at the anomaly."
+			},
 			"commands": [
 				{
 					"heard": ["(?:scan|search|look) for tamsin", "where is tamsin", "(?:any )?sign of tamsin", "locate tamsin"],
-					"do": [{ "say": "There is no trace of the Tamsin. Her warp trail ends at an unusual energy signature." }]
-				},
-				{
-					"heard": ["scan(?: .*)?", "(?:run|perform|begin|do) (?:long range |sensor )?(?:scan|sweep)(?: .*)?", "what do sensors show"],
-					"do": [{ "say": "Sensors detect an unusual energy signature 2 million kilometres ahead. Readings are inconclusive at this range. Recommend moving closer." }]
+					"do": [{ "say": "There is no trace of the Tamsin. Her warp trail ends at the anomaly." }]
 				},
 				{
 					"heard": ["(?:analyse|analyze) (?:energy )?(?:signature|anomaly|reading|readings)", "what is(?: it| anomaly| energy signature)?"],
-					"do": [{ "say": "The energy signature is unlike anything in the Federation database. Gravimetric readings are fluctuating wildly. A closer reading is needed." }]
-				},
-				{
-					"heard": [
-						"(?:take|bring|move|get) us closer(?: .*)?",
-						"(?:move|go|get) closer(?: .*)?",
-						"(?:approach|close on|close in on|head for|head towards|investigate) (?:anomaly|energy signature|signature|it)",
-						"(?:set course|take us|go) (?:for|to) (?:anomaly|energy signature|signature)(?: .*)?",
-						"(?:ahead|move ahead) (?:one quarter |quarter |half |full )?impulse",
-						"(?:one quarter|quarter|half|full) impulse(?: .*)?",
-						"move in"
-					],
-					"do": [
-						{ "say": "Moving towards the energy signature at one quarter impulse." },
-						{ "after": 6, "do": [{ "stage": "opening" }] }
-					]
+					"do": [{ "say": "The anomaly is unlike anything in the Federation database. Gravimetric readings are fluctuating wildly. A closer reading is needed." }]
 				}
 			],
-			"hints": ["Scan the system, put it on screen and magnify. Then move closer to the energy signature."]
+			"hints": ["Scan the system, put it on screen and magnify. Then move closer to the anomaly."]
 		},
 		"opening": {
-			"enter": [
-				{ "alert": "red" },
-				{ "effect": "wormhole" },
-				{ "screen": "stars+wormhole" },
-				{ "say": "Warning: a wormhole is opening directly ahead. Graviton waves are pulling us in." },
-				{ "after": 14, "do": [{ "stage": "conduit" }] }
-			],
 			"every": [
 				{ "seconds": 3, "when": { "is": { "shields": false } }, "do": [{ "add": { "hull": -15 } }, { "breach": true }] },
 				{ "seconds": 3, "when": { "is": { "shields": true } }, "do": [{ "add": { "hull": -1 } }] }
 			],
-			"commands": [
-				{
-					"heard": [
-						"(?:full )?reverse(?: .*)?",
-						"(?:back|pull) (?:us )?(?:away|off|out)(?: .*)?",
-						"(?:get|take) us (?:out of here|away)(?: .*)?",
-						"(?:engage|go to|maximum) warp(?: .*)?",
-						"(?:full|maximum) impulse(?: .*)?",
-						"evasive (?:action|manoeuvres?|maneuvers?)(?: .*)?",
-						"turn (?:us )?around",
-						"break (?:free|away)",
-						"escape",
-						"(?:set course|plot course|lay in course|take us|head|warp|go|return) .+",
-						"all stop"
-					],
-					"do": [{ "say": "Unable to comply. The graviton pull is too strong." }]
-				},
-				{
-					"heard": ["scan(?: .*)?", "(?:run|perform|begin|do) (?:sensor )?(?:scan|sweep)(?: .*)?"],
-					"do": [{ "say": "Graviton waves are increasing. We cannot break free." }]
-				}
+			"watch": [
+				{ "when": { "is": { "transit": "Corvus conduit" } }, "do": [{ "stage": "conduit" }] }
 			],
+			"readings": {
+				"Corvus": "Graviton waves are increasing. We cannot break free."
+			},
 			"hints": ["Raise the shields before we are pulled in."]
 		},
 		"conduit": {
 			"enter": [
-				{ "screen": "conduit" },
-				{ "say": "We have been pulled into the wormhole." },
-				{ "if": { "is": { "shields": true } }, "then": [{ "say": "Shields are holding." }], "else": [{ "say": "Warning: the hull is taking heavy damage." }] },
-				{ "after": 15, "do": [{ "stage": "far side" }] }
+				{ "if": { "is": { "shields": true } }, "then": [{ "say": "We are inside the wormhole. Shields are holding." }], "else": [{ "say": "We are inside the wormhole. Warning: the hull is taking heavy damage." }] }
 			],
 			"every": [
 				{ "seconds": 3, "when": { "is": { "shields": false } }, "do": [{ "add": { "hull": -10 } }, { "breach": true }] }
 			],
+			"watch": [
+				{ "when": { "is": { "system": "Grid 986" } }, "do": [{ "stage": "far side" }] }
+			],
 			"commands": [
-				{
-					"heard": ["where are we", "(?:what is|whats) our (?:location|position)", "our (?:location|position)", "(?:location|position) report"],
-					"do": [{ "say": "We are inside the wormhole. Sensors cannot fix our position." }]
-				},
 				{
 					"heard": ["scan(?: .*)?", "(?:run|perform|begin|do) (?:sensor )?(?:scan|sweep)(?: .*)?"],
 					"do": [{ "say": "The wormhole has an artificial structure. It may be a transwarp conduit." }]
-				},
-				{
-					"heard": [
-						"(?:full )?reverse(?: .*)?",
-						"(?:get|take) us (?:out of here|away)(?: .*)?",
-						"(?:engage|go to|maximum) warp(?: .*)?",
-						"turn (?:us )?around",
-						"escape",
-						"(?:set course|plot course|lay in course|take us|head|warp|go|return) .+",
-						"all stop"
-					],
-					"do": [{ "say": "Unable to comply. We cannot leave the wormhole." }]
 				}
 			],
 			"hints": ["Hold on. Raise the shields if they are down, and seal any breached decks."]
 		},
 		"far side": {
 			"enter": [
-				{ "alert": "yellow" },
-				{ "effect": "warpExit" },
-				{ "set": { "lost": true } },
-				{ "screen": "stars+borg-planet" },
-				{ "say": "We have emerged from the wormhole." }
+				{ "set": { "lost": true } }
 			],
+			"watch": [
+				{ "when": { "is": { "orbit": "Grid 986 II" } }, "do": [{ "stage": "orbit" }] }
+			],
+			"readings": {
+				"Grid 986": "The Tamsin's warp trail leads towards Grid 986 II."
+			},
 			"commands": [
 				{
-					"heard": ["scan(?: .*)?", "(?:run|perform|begin|do) (?:long range |sensor )?(?:scan|sweep)(?: .*)?", "what do sensors show", "(?:scan|search|look) for tamsin", "where is tamsin"],
-					"do": [{ "say": "Sensors detect an M class planet 3 million kilometres away. The Tamsin's warp trail leads towards it." }]
+					"heard": ["(?:scan|search|look) for tamsin", "where is tamsin", "(?:any )?sign of tamsin", "locate tamsin"],
+					"do": [{ "say": "The Tamsin's warp trail leads towards Grid 986 II." }]
 				},
 				{
-					"heard": [
-						"(?:take|bring|move|get) us (?:closer|to planet|into orbit)(?: .*)?",
-						"(?:move|go|get) closer(?: .*)?",
-						"(?:approach|head for|head towards|investigate) planet",
-						"(?:set course|take us|go) (?:for|to) planet(?: .*)?",
-						"(?:standard orbit|enter orbit|establish orbit|assume orbit|enter standard orbit|establish standard orbit)(?: .*)?",
-						"(?:ahead|move ahead) (?:one quarter |quarter |half |full )?impulse",
-						"(?:one quarter|quarter|half|full) impulse(?: .*)?"
-					],
-					"do": [
-						{ "say": "Setting course for the planet. We will enter orbit shortly." },
-						{ "after": 6, "do": [{ "stage": "orbit" }] }
-					]
-				},
-				{
-					"heard": ["(?:set course|take us|go) (?:for|to|back to) (?:corvus|conduit|wormhole|home)(?: .*)?", "take us (?:back|home)(?: .*)?"],
+					"heard": ["(?:set course|take us|go|head|fly) (?:for|to|back to|through|back through|into) (?:corvus|conduit|wormhole|home)(?: .*)?", "enter (?:conduit|wormhole)(?: .*)?", "take us (?:back|home)(?: .*)?"],
 					"do": [{ "say": "Unable to comply. Our orders are to find the Tamsin." }]
 				}
 			],
@@ -258,8 +178,6 @@
 		},
 		"orbit": {
 			"enter": [
-				{ "screen": "stars+borg-orbit" },
-				{ "say": "We are in standard orbit." },
 				{ "after": 45, "do": [{ "stage": "borg" }] }
 			],
 			"commands": [
@@ -285,21 +203,44 @@
 		},
 		"borg": {
 			"enter": [
-				{ "alert": "red" },
-				{ "screen": "stars+borg-orbit+borg-ship" },
-				{ "set": { "adapted": 0 } },
-				{ "say": "Warning: a Borg vessel is approaching at high speed." },
-				{ "after": 3, "do": [{ "sound": "incoming" }, { "say": "The Borg vessel is hailing us." }, { "play": "star-trek-we-are-the-borg-lower-your-shield.mp3" }] }
+				{ "screen": "borg-ship" },
+				{ "set": { "adapted": 0, "answered": false, "attacking": false } },
+				{ "say": "Sensors detect a vessel on an intercept course." },
+				{ "after": 15, "do": [{ "say": "The vessel is a Borg cube." }] },
+				{
+					"after": 40,
+					"do": [
+						{
+							"message": {
+								"from": "the Borg Collective",
+								"text": "We are the Borg. Lower your shields and surrender your ship. We will add your biological and technological distinctiveness to our own. Resistance is futile.",
+								"answered": [
+									{ "set": { "answered": true } },
+									{
+										"after": 20,
+										"do": [{ "if": { "is": { "shields": false } }, "then": [{ "say": "The Borg are locking on to the crew. Recommend raising shields." }] }]
+									},
+									{ "after": 30, "do": [{ "routine": "boarding" }] }
+								]
+							}
+						}
+					]
+				},
+				{
+					"after": 85,
+					"do": [{ "if": { "is": { "answered": false } }, "then": [{ "say": "The Borg are not waiting for an answer." }, { "routine": "boarding" }] }]
+				}
 			],
 			"every": [
-				{ "seconds": 3, "when": { "is": { "shields": true } }, "do": [{ "add": { "adapted": 12 } }] },
-				{ "seconds": 5, "do": [{ "routine": "borgFire" }] }
+				{ "seconds": 4, "when": { "is": { "shields": true, "attacking": true } }, "do": [{ "add": { "adapted": 6 } }] },
+				{ "seconds": 10, "when": { "is": { "attacking": true } }, "do": [{ "routine": "borgFire" }] }
 			],
 			"watch": [
 				{
 					"when": { "is": { "shields": true }, "above": { "adapted": 59 } },
 					"do": [{ "effect": "borgAdapt" }, { "say": "Warning: the Borg have adapted to our shield frequency. Shields are failing." }]
-				}
+				},
+				{ "when": { "is": { "orbit": "" } }, "do": [{ "stage": "fleeing" }] }
 			],
 			"commands": [
 				{
@@ -314,56 +255,32 @@
 				{
 					"heard": ["(?:open|hailing) (?:a )?(?:channel|hailing frequencies|frequencies)(?: .*)?", "hail(?: .*)?", "(?:talk|speak) to (?:them|borg)"],
 					"do": [{ "say": "There is no response. The Borg do not negotiate." }]
-				},
-				{
-					"heard": [
-						"(?:set course|plot course|lay in course|take us|go|head) (?:for|to|back to|back through|through|into) (?:conduit|wormhole)(?: .*)?",
-						"(?:go|head|take us) back(?: .*)?",
-						"(?:get|take) us (?:out of here|away)(?: .*)?",
-						"(?:retreat|run|flee|withdraw|escape|leave)(?: .*)?",
-						"(?:engage|go to|maximum) warp(?: .*)?",
-						"(?:break|leave) orbit(?: .*)?",
-						"back to (?:conduit|wormhole)(?: .*)?"
-					],
-					"do": [
-						{ "say": "Breaking orbit. Heading for the conduit at maximum warp." },
-						{ "effect": "warp" },
-						{ "screen": "warp" },
-						{ "stage": "fleeing" }
-					]
 				}
 			],
-			"hints": ["Raise the shields, and rotate the shield harmonics when the Borg adapt. Then get us back to the conduit."]
+			"hints": ["Put the Borg on screen. Raise the shields, or they will board us. Rotate the shield harmonics when the Borg adapt, and set a course for the conduit."]
 		},
 		"fleeing": {
 			"enter": [
-				{ "say": "The Borg vessel is pursuing." },
-				{ "after": 10, "do": [{ "stage": "return" }] }
+				{ "say": "The Borg vessel is pursuing." }
 			],
 			"every": [
-				{ "seconds": 3, "when": { "is": { "shields": true } }, "do": [{ "add": { "adapted": 12 } }] },
-				{ "seconds": 4, "do": [{ "routine": "borgFire" }] }
+				{ "seconds": 4, "when": { "is": { "shields": true } }, "do": [{ "add": { "adapted": 6 } }] },
+				{ "seconds": 8, "do": [{ "routine": "borgFire" }] }
 			],
 			"watch": [
 				{
 					"when": { "is": { "shields": true }, "above": { "adapted": 59 } },
 					"do": [{ "effect": "borgAdapt" }, { "say": "Warning: the Borg have adapted to our shield frequency. Shields are failing." }]
-				}
+				},
+				{ "when": { "is": { "transit": "Corvus conduit" } }, "do": [{ "stage": "return" }] }
 			],
-			"commands": [
-				{
-					"heard": ["where are we", "(?:what is|whats) our (?:location|position)", "our (?:location|position)", "(?:location|position) report"],
-					"do": [{ "say": "We are at warp, heading for the conduit, with a Borg vessel in pursuit." }]
-				}
-			],
-			"hints": ["Keep the shields up and rotate their harmonics until we reach the conduit."]
+			"hints": ["Set a course for the conduit. Keep the shields up and rotate their harmonics until we reach it."]
 		},
 		"return": {
 			"enter": [
-				{ "screen": "conduit" },
+				{ "screen": null },
 				{ "set": { "stress": 0 } },
-				{ "say": "We have entered the conduit. The Borg vessel is not following." },
-				{ "after": 20, "do": [{ "stage": "home" }] }
+				{ "say": "We have entered the conduit. The Borg vessel is not following." }
 			],
 			"every": [
 				{
@@ -385,7 +302,8 @@
 			],
 			"watch": [
 				{ "when": { "above": { "stress": 99 } }, "do": [{ "say": "Warning: hull stress has exceeded maximum safety limits. Structural failure on all decks." }, { "end": "lost" }] },
-				{ "when": { "above": { "stress": 69 } }, "do": [{ "say": "Warning: hull stress is approaching maximum safety limits." }] }
+				{ "when": { "above": { "stress": 69 } }, "do": [{ "say": "Warning: hull stress is approaching maximum safety limits." }] },
+				{ "when": { "is": { "system": "Corvus" } }, "do": [{ "stage": "home" }] }
 			],
 			"commands": [
 				{
@@ -419,10 +337,8 @@
 		"home": {
 			"enter": [
 				{ "alert": "normal" },
-				{ "effect": "warpExit" },
 				{ "set": { "lost": false } },
-				{ "screen": "stars+sun:orange+wormhole" },
-				{ "say": "We have emerged in the Corvus system. The conduit is still open behind us." }
+				{ "say": "The conduit is still open behind us." }
 			],
 			"commands": [
 				{
@@ -472,14 +388,14 @@
 					"heard": ["(?:launch|deploy|place|drop|release|set|fire|leave|put) (?:a )?(?:warning )?(?:beacon|buoy|marker buoy|marker|probe)(?: .*)?", "(?:warning )?beacon(?: .*)?"],
 					"do": [
 						{ "effect": "beacon" },
-						{ "screen": "stars+sun:orange+wormhole+beacon" },
+						{ "screen": "beacon" },
 						{ "viewer": true },
 						{ "say": "Warning beacon deployed. It is broadcasting on all frequencies." },
 						{ "after": 6, "do": [{ "say": "The conduit is marked, and Starfleet has been warned." }, { "end": "won" }] }
 					]
 				}
 			],
-			"hints": ["Play Admiral Picard's message, then do as he orders."]
+			"hints": ["Put Admiral Picard on screen, then do as he orders."]
 		}
 	}
 }

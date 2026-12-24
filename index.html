@@ -11,10 +11,10 @@
 			<div class="lcars__elbow lcars__elbow--top">LCARS 47391</div>
 			<header class="lcars__top">
 				<div class="lcars__top-row">
-					<div class="lcars__controls">
-						<button class="lcars__control lcars__control--listen" type="button" data-action="listen">Start</button>
-						<button class="lcars__control lcars__control--peach" type="button" data-action="mute">Mute</button>
-						<button class="lcars__control lcars__control--red" type="button" data-action="cancel">Cancel</button>
+					<div class="lcars__alerts" role="group" aria-label="Alert condition">
+						<button class="lcars__alert lcars__alert--green" type="button" data-action="alert" data-condition="normal" aria-pressed="true" title="Stand down">Green</button>
+						<button class="lcars__alert lcars__alert--yellow" type="button" data-action="alert" data-condition="yellow" aria-pressed="false" title="Yellow alert">Yellow</button>
+						<button class="lcars__alert lcars__alert--red" type="button" data-action="alert" data-condition="red" aria-pressed="false" title="Red alert">Red</button>
 					</div>
 					<div class="lcars__journey" hidden>
 						<div class="lcars__journey-way">
@@ -26,17 +26,18 @@
 						</div>
 						<button class="lcars__control lcars__journey-engage" type="button" hidden>Engage</button>
 					</div>
-					<h1 class="lcars__title">USS Arundel</h1>
+					<h1 class="lcars__title"></h1>
 				</div>
 				<div class="lcars__bar">
 					<span class="lcars__bar-block lcars__bar-block--wide"></span>
-					<span class="lcars__bar-block lcars__bar-block--lilac lcars__condition"></span>
 					<span class="lcars__bar-block lcars__indicator lcars__mission" hidden></span>
+					<button class="lcars__bar-block lcars__indicator lcars__hail" type="button" data-action="answer" hidden>Incoming</button>
 					<span class="lcars__bar-block lcars__indicator lcars__speed">All stop</span>
 					<button class="lcars__bar-block lcars__indicator lcars__shields" type="button" data-action="shields" title="Raise or lower the shields">Shields down</button>
 					<span class="lcars__bar-block lcars__indicator lcars__weapons">Weapons ready</span>
 					<span class="lcars__bar-block lcars__indicator lcars__operational">Operational 100%</span>
 					<span class="lcars__meter" title="Microphone level"><span class="lcars__meter-level"></span></span>
+					<button class="lcars__bar-block lcars__indicator lcars__mute" type="button" data-action="mute" aria-pressed="false" title="Mute or unmute the computer">Sound on</button>
 					<span class="lcars__status" data-state="offline">Offline</span>
 					<span class="lcars__bar-block lcars__bar-block--blue"></span>
 				</div>
@@ -45,7 +46,8 @@
 			<nav class="lcars__sidebar">
 				<button class="lcars__button lcars__button--peach" type="button" data-action="viewscreen" aria-pressed="true">Viewscreen</button>
 				<button class="lcars__button lcars__button--blue" type="button" data-action="chart" aria-pressed="false">Star chart</button>
-				<button class="lcars__button lcars__button--comms" type="button" data-action="comms" data-unread="0" aria-pressed="false">Comms</button>
+				<button class="lcars__button lcars__button--lilac" type="button" data-action="ship" aria-pressed="false">Ship</button>
+				<button class="lcars__button lcars__button--lilac" type="button" data-action="missions" aria-pressed="false">Missions</button>
 				<button class="lcars__button lcars__button--peach" type="button" data-action="music" aria-pressed="false">Audio</button>
 				<button class="lcars__button lcars__button--blue" type="button" data-action="log" aria-pressed="false">Log</button>
 				<div class="lcars__sidebar-fill">03-<span class="lcars__counter">000</span></div>
@@ -55,6 +57,160 @@
 				<section class="lcars__viewer" hidden>
 					<canvas class="lcars__screen"></canvas>
 					<span class="lcars__viewer-zoom"></span>
+					<div class="lcars__weather" hidden>
+						<svg class="lcars__weather-symbols" aria-hidden="true">
+							<defs>
+								<g id="lcars-weather-sun-shape">
+									<circle class="lcars__icon-sun" cx="32" cy="32" r="11" />
+									<path class="lcars__icon-rays" d="M32 16V10M32 48v6M16 32h-6M48 32h6M43.3 20.7l4.3-4.3M20.7 43.3l-4.3 4.3M43.3 43.3l4.3 4.3M20.7 20.7l-4.3-4.3">
+										<animateTransform attributeName="transform" type="rotate" from="0 32 32" to="45 32 32" dur="6s" repeatCount="indefinite" />
+									</path>
+								</g>
+								<path id="lcars-weather-cloud-shape" class="lcars__icon-cloud" d="M17 46H47A10 10 0 0 0 47 26A13 13 0 0 0 23 23A11.5 11.5 0 0 0 17 46Z" />
+								<path id="lcars-weather-drop" class="lcars__icon-rain" d="M0 0l-2 6" />
+								<circle id="lcars-weather-flake" class="lcars__icon-snow" cx="0" cy="0" r="2.2" />
+								<symbol id="lcars-weather-clear" viewBox="0 0 64 64">
+									<use href="#lcars-weather-sun-shape" />
+								</symbol>
+								<symbol id="lcars-weather-partly" viewBox="0 0 64 64">
+									<use href="#lcars-weather-sun-shape" transform="translate(-4 -8) scale(0.8)" />
+									<use href="#lcars-weather-cloud-shape" transform="translate(4 6)" />
+								</symbol>
+								<symbol id="lcars-weather-cloudy" viewBox="0 0 64 64">
+									<use class="lcars__icon-back" href="#lcars-weather-cloud-shape" transform="translate(22 -2) scale(0.6)" />
+									<use href="#lcars-weather-cloud-shape" transform="translate(-2 4)" />
+								</symbol>
+								<symbol id="lcars-weather-fog" viewBox="0 0 64 64">
+									<use href="#lcars-weather-cloud-shape" transform="translate(0 -8)" />
+									<path class="lcars__icon-fog" d="M12 46h34M18 53h34M14 60h28">
+										<animateTransform attributeName="transform" type="translate" values="-3 0;3 0;-3 0" dur="5s" repeatCount="indefinite" />
+									</path>
+								</symbol>
+								<symbol id="lcars-weather-drizzle" viewBox="0 0 64 64">
+									<use href="#lcars-weather-cloud-shape" transform="translate(0 -8)" />
+									<g transform="translate(25 44)">
+										<use href="#lcars-weather-drop" transform="scale(0.7)" />
+										<animateTransform attributeName="transform" type="translate" values="25 42;22 54" dur="1.4s" repeatCount="indefinite" />
+										<animate attributeName="opacity" values="1;0" dur="1.4s" repeatCount="indefinite" />
+									</g>
+									<g transform="translate(39 44)">
+										<use href="#lcars-weather-drop" transform="scale(0.7)" />
+										<animateTransform attributeName="transform" type="translate" values="39 42;36 54" dur="1.4s" begin="0.7s" repeatCount="indefinite" />
+										<animate attributeName="opacity" values="1;0" dur="1.4s" begin="0.7s" repeatCount="indefinite" />
+									</g>
+								</symbol>
+								<symbol id="lcars-weather-rain" viewBox="0 0 64 64">
+									<use href="#lcars-weather-cloud-shape" transform="translate(0 -8)" />
+									<g transform="translate(22 42)">
+										<use href="#lcars-weather-drop" />
+										<animateTransform attributeName="transform" type="translate" values="22 41;18 55" dur="0.9s" repeatCount="indefinite" />
+										<animate attributeName="opacity" values="1;0" dur="0.9s" repeatCount="indefinite" />
+									</g>
+									<g transform="translate(32 42)">
+										<use href="#lcars-weather-drop" />
+										<animateTransform attributeName="transform" type="translate" values="32 41;28 55" dur="0.9s" begin="0.3s" repeatCount="indefinite" />
+										<animate attributeName="opacity" values="1;0" dur="0.9s" begin="0.3s" repeatCount="indefinite" />
+									</g>
+									<g transform="translate(42 42)">
+										<use href="#lcars-weather-drop" />
+										<animateTransform attributeName="transform" type="translate" values="42 41;38 55" dur="0.9s" begin="0.6s" repeatCount="indefinite" />
+										<animate attributeName="opacity" values="1;0" dur="0.9s" begin="0.6s" repeatCount="indefinite" />
+									</g>
+								</symbol>
+								<symbol id="lcars-weather-snow" viewBox="0 0 64 64">
+									<use href="#lcars-weather-cloud-shape" transform="translate(0 -8)" />
+									<g transform="translate(22 44)">
+										<use href="#lcars-weather-flake" />
+										<animateTransform attributeName="transform" type="translate" values="22 42;25 48;21 54;23 60" dur="3s" repeatCount="indefinite" />
+										<animate attributeName="opacity" values="1;1;0" dur="3s" repeatCount="indefinite" />
+									</g>
+									<g transform="translate(32 44)">
+										<use href="#lcars-weather-flake" />
+										<animateTransform attributeName="transform" type="translate" values="33 42;30 48;34 54;31 60" dur="3s" begin="1s" repeatCount="indefinite" />
+										<animate attributeName="opacity" values="1;1;0" dur="3s" begin="1s" repeatCount="indefinite" />
+									</g>
+									<g transform="translate(42 44)">
+										<use href="#lcars-weather-flake" />
+										<animateTransform attributeName="transform" type="translate" values="42 42;45 48;41 54;43 60" dur="3s" begin="2s" repeatCount="indefinite" />
+										<animate attributeName="opacity" values="1;1;0" dur="3s" begin="2s" repeatCount="indefinite" />
+									</g>
+								</symbol>
+								<symbol id="lcars-weather-thunder" viewBox="0 0 64 64">
+									<use href="#lcars-weather-cloud-shape" transform="translate(0 -8)" />
+									<path class="lcars__icon-bolt" d="M35 36L25 50h7l-4 12 12-16h-7l4-10Z">
+										<animate attributeName="opacity" values="1;1;0.2;1;0.2;1" keyTimes="0;0.7;0.75;0.8;0.85;1" dur="3s" repeatCount="indefinite" />
+									</path>
+								</symbol>
+							</defs>
+						</svg>
+						<header class="lcars__weather-head">
+							<h2 class="lcars__weather-place"></h2>
+							<button class="lcars__control lcars__control--red" type="button" data-action="close-weather">Close</button>
+						</header>
+						<div class="lcars__weather-parts">
+							<section class="lcars__weather-part lcars__weather-part--now" data-part="now">
+								<h3 class="lcars__weather-label">Now</h3>
+								<svg class="lcars__weather-icon" viewBox="0 0 64 64" aria-hidden="true"><use /></svg>
+								<p class="lcars__weather-temperature"></p>
+								<p class="lcars__weather-condition"></p>
+								<p class="lcars__weather-detail"></p>
+							</section>
+							<section class="lcars__weather-part lcars__weather-part--today" data-part="today">
+								<h3 class="lcars__weather-label">Today</h3>
+								<svg class="lcars__weather-icon" viewBox="0 0 64 64" aria-hidden="true"><use /></svg>
+								<p class="lcars__weather-temperature"></p>
+								<p class="lcars__weather-condition"></p>
+								<p class="lcars__weather-detail"></p>
+							</section>
+							<section class="lcars__weather-part lcars__weather-part--tomorrow" data-part="tomorrow">
+								<h3 class="lcars__weather-label">Tomorrow</h3>
+								<svg class="lcars__weather-icon" viewBox="0 0 64 64" aria-hidden="true"><use /></svg>
+								<p class="lcars__weather-temperature"></p>
+								<p class="lcars__weather-condition"></p>
+								<p class="lcars__weather-detail"></p>
+							</section>
+						</div>
+					</div>
+					<div class="lcars__transmission" hidden>
+						<svg class="lcars__emblem" viewBox="-100 -100 200 200" role="img" aria-label="Starfleet emblem">
+							<defs>
+								<radialGradient id="lcars-emblem-space" cx="0.45" cy="0.45" r="0.6">
+									<stop offset="0" stop-color="#7fdcff" />
+									<stop offset="0.35" stop-color="#2f86dc" />
+									<stop offset="0.8" stop-color="#1c3cae" />
+									<stop offset="1" stop-color="#1a2484" />
+								</radialGradient>
+								<path id="lcars-emblem-leaf" d="M-1 1C8 1 16-6 19-18C12-12 6-9 0-7ZM-1 1C-6-3-9-9-9-16C-5-12-2-9 1-7Z" />
+								<path id="lcars-emblem-sparkle" d="M0-1C.08-.2.2-.08 1 0C.2.08.08.2 0 1C-.08.2-.2.08-1 0C-.2-.08-.08-.2 0-1Z" />
+								<g id="lcars-emblem-branch">
+									<path class="lcars__emblem-stem" d="M29.6-63.4A70 70 0 0 1 6.1 69.7Q-4 76-16 73" />
+									<use href="#lcars-emblem-leaf" transform="translate(15 70.4) rotate(78) scale(1)" />
+									<use href="#lcars-emblem-leaf" transform="translate(35.2 62.8) rotate(60.8) scale(0.97)" />
+									<use href="#lcars-emblem-leaf" transform="translate(52.2 49.6) rotate(43.5) scale(0.94)" />
+									<use href="#lcars-emblem-leaf" transform="translate(64.6 31.8) rotate(26.3) scale(0.91)" />
+									<use href="#lcars-emblem-leaf" transform="translate(71.1 11.3) rotate(9) scale(0.88)" />
+									<use href="#lcars-emblem-leaf" transform="translate(71.3 -10.3) rotate(-8.3) scale(0.84)" />
+									<use href="#lcars-emblem-leaf" transform="translate(65 -31) rotate(-25.5) scale(0.81)" />
+									<use href="#lcars-emblem-leaf" transform="translate(52.9 -48.9) rotate(-42.8) scale(0.78)" />
+									<use href="#lcars-emblem-leaf" transform="translate(36 -62.4) rotate(-60) scale(0.75)" />
+								</g>
+							</defs>
+							<g class="lcars__emblem-laurel">
+								<use href="#lcars-emblem-branch" />
+								<use href="#lcars-emblem-branch" transform="scale(-1 1)" />
+							</g>
+							<circle class="lcars__emblem-globe" cx="0" cy="0" r="56" />
+							<path class="lcars__emblem-dust" d="M-15.4 -1.8h0M6.2 -16.6h0M-36.7 -7.4h0M3.3 -35.9h0M-48.2 7.6h0M45 -14.7h0M2.6 23.8h0M-12.8 -8.7h0M-5.8 -51h0M-36 23.4h0M13.3 -26.7h0M-9.6 19.2h0M-28 -10.2h0M-31.4 5.9h0M23.9 44.3h0M2.7 -5.6h0M-37.5 23.2h0M-7.1 -18.1h0M-15.4 37.5h0M-38.7 32.9h0M-45.3 -13.2h0M-10.9 -40.8h0M21.4 -34.1h0M18.1 16h0M-18.3 -2.8h0M-34.6 -29.1h0M12.1 37h0M-15.7 -30.8h0M49.3 -9.9h0M36.1 -1h0M23.2 43.5h0M6.1 9.7h0M31.2 4.6h0M-7.4 -28.7h0M-22.6 -27.8h0M7.9 -49.2h0M-8.2 3.2h0M-26.6 -16.9h0M-7.2 50.7h0M-14.4 -38.3h0M-37.5 19.2h0M37.8 30.4h0M-16.9 17.6h0M-41.9 15.8h0M6.6 -9.4h0M-17.5 41.5h0M18.6 -14.5h0M19.5 -36.6h0M-28.4 -18h0M8.5 21h0M0.3 -11.6h0M-12.9 -20.6h0M-5.8 13.5h0M-2.9 -13.1h0M-13.4 -6.3h0M27.9 39h0M12.3 47.3h0M-34.8 38.1h0M-21.4 37.1h0M42.5 -27.3h0M9.9 47.3h0M-37.5 19h0M-1.3 -16h0M-32.2 18.1h0M3.6 -20.7h0M-42.3 29.9h0M8.3 -8h0M2.9 -36.8h0M12.4 50.5h0M11.4 -27h0" />
+							<path class="lcars__emblem-dust lcars__emblem-dust--large" d="M-30.5 36.3h0M-10.6 -0.1h0M-5.1 -48.2h0M-37.4 9.2h0M22.9 -11.7h0M35.3 -18.4h0M-12.2 -16.5h0M36 32.5h0M-33 32.9h0M-2.9 40.6h0M-9.4 36.8h0M33.8 30.2h0M49.8 -13.6h0M20.9 -9.1h0M19.7 16.9h0M35.3 10.1h0M4.2 -38.9h0M37.6 -27.7h0M12.1 22.5h0M22.4 18.4h0M-30.5 -11.3h0M22 36.2h0M-29.2 -13.6h0M43.9 9.1h0M-18.6 19.9h0M-38.3 -25.3h0M46.9 -6.7h0M13.5 -34.1h0M-42.2 16.8h0M27 -26.6h0" />
+							<g class="lcars__emblem-stars">
+								<use href="#lcars-emblem-sparkle" transform="translate(-18 -4) scale(17)" />
+								<use href="#lcars-emblem-sparkle" transform="translate(14 -20) scale(13)" />
+								<use href="#lcars-emblem-sparkle" transform="translate(16 14) scale(13)" />
+							</g>
+						</svg>
+						<p class="lcars__transmission-label">Incoming transmission</p>
+						<p class="lcars__transmission-from"></p>
+					</div>
 				</section>
 				<section class="lcars__panel lcars__panel--log" hidden>
 					<div class="lcars__panel-tools">
@@ -68,11 +224,8 @@
 					<div class="lcars__chart-info" hidden></div>
 					<button class="lcars__pill lcars__chart-centre" type="button">Centre on ship</button>
 				</section>
-				<section class="lcars__panel lcars__panel--comms" hidden>
-					<div class="lcars__panel-tools">
-						<button class="lcars__control lcars__control--red" type="button" data-action="clear-messages">Clear messages</button>
-					</div>
-					<ol class="lcars__messages"></ol>
+				<section class="lcars__panel lcars__panel--missions" hidden>
+					<ol class="lcars__missions"></ol>
 				</section>
 				<section class="lcars__panel lcars__panel--music" hidden>
 					<div class="lcars__now">
@@ -105,9 +258,80 @@
 					<p class="lcars__destruct-detail">Time to warp core overload</p>
 					<p class="lcars__destruct-hint">All functions locked. To cancel: "Computer, cancel self-destruct sequence, command authorisation …"</p>
 				</section>
+				<section class="lcars__panel lcars__panel--ship" hidden>
+					<div class="lcars__schematic">
+						<svg class="lcars__schematic-side" role="img" aria-label="Side view of the ship's decks"></svg>
+						<svg class="lcars__schematic-plan" role="img" aria-label="Plan of the selected deck" viewBox="-200 -200 400 400"></svg>
+					</div>
+				</section>
+				<section class="lcars__panel lcars__panel--help" hidden>
+					<div class="lcars__help">
+						<nav class="lcars__help-sections" aria-label="Help sections"></nav>
+						<div class="lcars__help-page">
+							<p class="lcars__help-code"></p>
+							<h2 class="lcars__help-title"></h2>
+							<p class="lcars__help-about"></p>
+							<div class="lcars__help-features"></div>
+							<div class="lcars__help-frame">
+								<p class="lcars__help-feature"></p>
+								<ul class="lcars__help-commands"></ul>
+								<p class="lcars__help-note"></p>
+							</div>
+						</div>
+					</div>
+				</section>
+				<section class="lcars__panel lcars__panel--setup" hidden>
+					<div class="lcars__panel-tools lcars__setup-tabs">
+						<button class="lcars__pill lcars__pill--lilac" type="button" data-tab="general" aria-pressed="true">General</button>
+						<button class="lcars__pill lcars__pill--lilac" type="button" data-tab="decks" aria-pressed="false">Decks</button>
+						<button class="lcars__pill lcars__pill--lilac" type="button" data-tab="crew" aria-pressed="false">Crew</button>
+					</div>
+					<form class="lcars__setup" autocomplete="off">
+						<div class="lcars__setup-page" data-page="general">
+							<fieldset class="lcars__setup-group">
+								<legend class="lcars__setup-legend">Computer</legend>
+								<label class="lcars__field">Model <select class="lcars__field-input" name="model"></select></label>
+							</fieldset>
+							<fieldset class="lcars__setup-group">
+								<legend class="lcars__setup-legend">Ship</legend>
+								<label class="lcars__field">Name <input class="lcars__field-input" name="name" /></label>
+								<label class="lcars__field">Built <span class="lcars__field-row"><input class="lcars__field-input" name="built" type="date" /><span class="lcars__stardate"></span></span></label>
+							</fieldset>
+							<fieldset class="lcars__setup-group">
+								<legend class="lcars__setup-legend">Audio</legend>
+								<label class="lcars__field">Music folder <input class="lcars__field-input" name="root" placeholder="D:/Music" /></label>
+							</fieldset>
+						</div>
+						<div class="lcars__setup-page" data-page="decks" hidden>
+							<ol class="lcars__decks"></ol>
+							<button class="lcars__pill lcars__pill--blue" type="button" data-add="deck">Add deck</button>
+						</div>
+						<div class="lcars__setup-page" data-page="crew" hidden>
+							<ol class="lcars__crew"></ol>
+							<button class="lcars__pill lcars__pill--blue" type="button" data-add="person">Add crew member</button>
+							<datalist id="lcars-ranks">
+								<option value="Captain"></option>
+								<option value="Commander"></option>
+								<option value="Lieutenant Commander"></option>
+								<option value="Lieutenant"></option>
+								<option value="Lieutenant Junior Grade"></option>
+								<option value="Ensign"></option>
+								<option value="Chief Petty Officer"></option>
+								<option value="Crewman"></option>
+								<option value="Civilian"></option>
+							</datalist>
+						</div>
+						<div class="lcars__setup-actions">
+							<p class="lcars__setup-message" role="status"></p>
+							<button class="lcars__pill" type="submit">Save</button>
+						</div>
+					</form>
+				</section>
 				<form class="lcars__input" autocomplete="off">
 					<input class="lcars__input-text" name="command" placeholder="Enter command" />
+					<button class="lcars__button lcars__button--voice" type="button" data-action="listen" aria-pressed="false" title="Switch voice commands on or off">Voice off</button>
 					<button class="lcars__button lcars__button--input" type="submit">Execute</button>
+					<button class="lcars__button lcars__button--input lcars__button--cancel" type="button" data-action="cancel" hidden>Cancel</button>
 				</form>
 			</main>
 
@@ -116,7 +340,8 @@
 				<span class="lcars__bar-block lcars__bar-block--lilac"></span>
 				<span class="lcars__bar-block lcars__bar-block--wide"></span>
 				<span class="lcars__bar-block lcars__bar-block--peach"></span>
-				<span class="lcars__bar-block lcars__bar-block--blue"></span>
+				<button class="lcars__bar-block lcars__indicator lcars__help-button" type="button" data-action="help" aria-pressed="false">Help</button>
+				<button class="lcars__bar-block lcars__bar-block--blue lcars__indicator lcars__setup-button" type="button" data-action="setup" aria-pressed="false">Setup</button>
 			</footer>
 		</div>
 		<div class="lcars__detonation" hidden><span>Signal lost</span></div>

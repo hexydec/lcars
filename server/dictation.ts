@@ -1,6 +1,6 @@
 import type { Command } from "./command.ts";
+import { stardate } from "../shared/stardate.ts";
 import { appendMemory } from "./memory.ts";
-import { stardate } from "./prompt.ts";
 import { setMode } from "./state.ts";
 
 // closing the personal log: "end log", "stop recording", "close the entry"

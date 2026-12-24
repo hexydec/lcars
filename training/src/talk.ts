@@ -1,4 +1,4 @@
-import { stardate } from "../../server/prompt.ts";
+import { stardate } from "../../shared/stardate.ts";
 import { addDays, clock, longDate, reply, voice, type Scenario } from "./build.ts";
 import { alert, listTimers, musicControl, statusReport } from "./commands.ts";
 import { calendar, daylight, headlines, sea, weather } from "./information.ts";

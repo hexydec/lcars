@@ -2,6 +2,7 @@ import { along, timed } from "../shared/motion.ts";
 import { starChart, type Charted, type Position, type Ship, type StarChart } from "./api.ts";
 import { order } from "./conversation.ts";
 import { element } from "./dom.ts";
+import { on } from "./events.ts";
 import { register } from "./panels.ts";
 
 const dom = {
@@ -138,7 +139,7 @@ function drawShip(width: number, height: number, ratio: number, time: number): v
 	}
 }
 
-// the systems as stars, starbases ringed, with names where there is room for them, the ship's own system and destination first
+// the systems as stars, starbases boxed and wormholes ringed, with names where there is room for them, the ship's own system and destination first
 function drawSystems(width: number, height: number, ratio: number): void {
 	const placed: { x: number; y: number; w: number; h: number }[] = [];
 	const first = [ship?.system, ship?.course?.system, selected?.name];
@@ -156,6 +157,15 @@ function drawSystems(width: number, height: number, ratio: number): void {
 			ctx.strokeStyle = "#99ccff";
 			ctx.lineWidth = 1.5 * ratio;
 			ctx.strokeRect(at.x - r * 2, at.y - r * 2, r * 4, r * 4);
+		}
+		if (system.wormholes.length) {
+			ctx.strokeStyle = "#cc99ff";
+			ctx.lineWidth = 1.5 * ratio;
+			ctx.setLineDash([3 * ratio, 3 * ratio]);
+			ctx.beginPath();
+			ctx.arc(at.x, at.y, r * 2.6, 0, Math.PI * 2);
+			ctx.stroke();
+			ctx.setLineDash([]);
 		}
 		if (system === selected) {
 			ctx.strokeStyle = "#ff9900";
@@ -228,7 +238,7 @@ function orderButton(label: string, command: string): HTMLButtonElement {
 }
 
 // the selected system's details: its power, distance from the ship and description, with a course to set for the system
-// or for each of its planets and stations
+// or for each of its planets, stations and wormholes
 function showInfo(system: Charted | null): void {
 	selected = system;
 	dom.chartInfo.hidden = system === null;
@@ -241,7 +251,11 @@ function showInfo(system: Charted | null): void {
 		heading.textContent = system.name;
 		detail.textContent = `${system.power}${away === null || away < 0.05 ? "" : ` · ${away} light years`}. ${system.description}`;
 		places.className = "lcars__chart-places";
-		places.replaceChildren(...[...system.planets.map(planet => [planet.description, planet.name]), ...system.stations.map(station => [station, station])].map(([description, name]) => {
+		places.replaceChildren(...[
+			...system.planets.map(planet => [planet.description, planet.name]),
+			...system.stations.map(station => [station, station]),
+			...system.wormholes.map(wormhole => [`The ${wormhole.name}, leading to ${wormhole.to}`, `the ${wormhole.name}`])
+		].map(([description, name]) => {
 			const item = document.createElement("li");
 			const label = document.createElement("span");
 			label.textContent = description;
@@ -276,10 +290,33 @@ export async function showChart(visible: boolean): Promise<void> {
 	}
 }
 
+// whether a point on the chart is within its view
+function inView(point: Position): boolean {
+	const at = toScreen(point, dom.chart.width, dom.chart.height);
+	return at.x >= 0 && at.x <= dom.chart.width && at.y >= 0 && at.y <= dom.chart.height;
+}
+
+// follow the ship as the computer core sends it, centring on it when it leaves the view, as through a wormhole, unless the chart was
+// moved away from it
 export function updateChart(next: Ship): void {
+	const before = shipPosition();
 	ship = next;
 	received = performance.now() / 1000;
+	const after = shipPosition()!;
+	if (scale && before && inView(before) && !inView(after)) {
+		centre = after;
+	}
 }
+
+// load the chart again when the ship finds somewhere it hid, keeping the system shown
+on("chart", () => {
+	if (chart) {
+		starChart().then(next => {
+			chart = next;
+			showInfo(next.systems.find(system => system.name === selected?.name) ?? null);
+		});
+	}
+});
 
 // drag to move around, scroll to zoom in and out where the pointer is, and click a system for its details
 dom.chart.addEventListener("pointerdown", event => {

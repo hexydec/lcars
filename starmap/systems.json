@@ -8,6 +8,7 @@
 		"Breen": "#88cccc",
 		"Tholian": "#ff8866",
 		"Gorn": "#99bb55",
+		"Borg": "#44ee99",
 		"Neutral Zone": "#888888",
 		"Independent": "#cc99cc"
 	},
@@ -461,6 +462,9 @@
 			],
 			"stations": [
 				{ "name": "Deep Space 9", "kind": "starbase", "orbit": "Bajor", "aliases": ["deep space nine", "ds9", "ds nine", "terok nor"] }
+			],
+			"wormholes": [
+				{ "name": "Bajoran wormhole", "to": "Idran", "seconds": 10, "aliases": ["celestial temple", "gamma quadrant"] }
 			]
 		},
 		{
@@ -524,6 +528,55 @@
 			"description": "The home of the Tzenkethi, a coalition that has fought the Federation more than once.",
 			"planets": [
 				{ "name": "Tzenketh", "class": "M" }
+			]
+		},
+		{
+			"name": "Kaelon", "aliases": ["kaelon system"], "x": -12, "y": -27, "power": "Federation", "star": "white",
+			"description": "An uncharted system on the edge of Federation space, known for its ion storms.",
+			"main": "Kaelon II",
+			"planets": [
+				{ "name": "Kaelon I", "class": "D" },
+				{ "name": "Kaelon II", "class": "L" },
+				{ "name": "Kaelon III", "class": "J" }
+			]
+		},
+		{
+			"name": "Corvus", "aliases": ["corvus system"], "x": 58, "y": 72, "power": "Federation", "star": "orange",
+			"description": "A remote system on the frontier, beyond Starbase 12. The USS Tamsin was surveying it when she disappeared.",
+			"main": "Corvus II",
+			"planets": [
+				{ "name": "Corvus I", "class": "B" },
+				{ "name": "Corvus II", "class": "K" },
+				{ "name": "Corvus III", "class": "J" }
+			],
+			"wormholes": [
+				{
+					"name": "Corvus conduit", "to": "Grid 986", "seconds": 15, "undiscovered": true, "aliases": ["transwarp conduit", "corvus wormhole", "delta quadrant"],
+					"signature": { "name": "anomaly", "aliases": ["energy signature", "signature", "energy reading", "distortion"], "description": "an anomaly, with an unusual energy signature and gravimetric readings fluctuating wildly" },
+					"pull": 1
+				}
+			]
+		},
+		{
+			"name": "Idran", "aliases": ["idran system"], "x": -30000, "y": 63000, "power": "Independent", "star": "white",
+			"description": "A trinary star system in the Gamma Quadrant, seventy thousand light years from Bajor, at the far end of the Bajoran wormhole.",
+			"planets": [
+				{ "name": "Idran I", "class": "D" }
+			],
+			"wormholes": [
+				{ "name": "Bajoran wormhole", "to": "Bajor", "seconds": 10, "aliases": ["celestial temple", "alpha quadrant"] }
+			]
+		},
+		{
+			"name": "Grid 986", "aliases": ["grid 986 system", "grid nine eight six"], "x": 20000, "y": 34700, "power": "Borg", "star": "red", "undiscovered": true,
+			"description": "A system in the Delta Quadrant, forty thousand light years from Corvus, assimilated by the Borg.",
+			"main": "Grid 986 II",
+			"planets": [
+				{ "name": "Grid 986 I", "class": "B" },
+				{ "name": "Grid 986 II", "class": "M", "assimilated": true }
+			],
+			"wormholes": [
+				{ "name": "Corvus conduit", "to": "Corvus", "seconds": 20, "aliases": ["transwarp conduit", "alpha quadrant"] }
 			]
 		}
 	]

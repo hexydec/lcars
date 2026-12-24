@@ -10,6 +10,7 @@ import { updateChart } from "./starchart.ts";
 import { hit, viewShip } from "./viewscreen.ts";
 
 const dom = {
+	title: element(".lcars__title"),
 	speed: element(".lcars__speed"),
 	shields: element<HTMLButtonElement>(".lcars__shields"),
 	weapons: element(".lcars__weapons"),
@@ -20,9 +21,10 @@ const dom = {
 let ship: Ship | null = null;
 let replacement: Ship | null = null;
 
-// the ship's speed, shields, weapons and how operational it is, from 0 to 100 percent, in the top bar
+// the ship's name, and its speed, shields, weapons and how operational it is, from 0 to 100 percent, in the top bar
 function showStatus(next: Ship): void {
 	const hull = Math.max(0, Math.round(next.hull));
+	dom.title.textContent = next.name;
 	dom.speed.textContent = next.course ? speedName(next.course.warp, next.course.impulse) : "All stop";
 	dom.shields.textContent = next.shields ? "Shields up" : "Shields down";
 	dom.shields.dataset.level = next.shields ? "good" : "off";

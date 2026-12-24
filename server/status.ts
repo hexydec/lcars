@@ -47,7 +47,7 @@ async function models(): Promise<string> {
 	}
 }
 
-// the status_report tool: the condition of the computer's systems
+// the status_report tool: a diagnostic of the computer's own systems
 export async function statusReport(): Promise<string> {
 	const [load, disk, llm, files] = await Promise.all([cpuLoad(), statfs(root), models(), tree().then(count)]);
 	const free = os.freemem() / gigabyte;
@@ -64,9 +64,10 @@ export async function statusReport(): Promise<string> {
 	].join("\n");
 }
 
-// a status report: "status report", "system status", "systems report", "report status", and "systems data", as "status" is often heard
+// a diagnostic of the computer itself: "run a diagnostic", "level one diagnostic", "computer diagnostic" or "computer status"; the ship's
+// own status report is a ship command
 export const status = command("status_report", said => {
-	if (/^(?:(?:full|system|systems|computer|ship|ships) )?status(?: report)?$|^(?:system|systems|ship|ships) (?:report|data)$|^report status$/.test(said.words)) {
+	if (/^(?:run )?(?:level \w+ |full |computer |system |systems |self )?diagnostics?(?: report| on yourself)?$|^(?:computer|core|computer core) status(?: report)?$/.test(said.words)) {
 		return async reply => {
 			reply.push(await statusReport());
 		};
