@@ -13,6 +13,7 @@ import "./weather.ts";
 import "./comms.ts";
 import "./player.ts";
 import "./destruct.ts";
+import "./lost.ts";
 import "./setup.ts";
 import "./help.ts";
 import "./schematic.ts";

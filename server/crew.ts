@@ -1,5 +1,5 @@
 import { allRooms, days, fullName, type Day, type Person, type Rule } from "../shared/settings.ts";
-import { command } from "./command.ts";
+import { replies } from "./command.ts";
 import config from "./config.ts";
 import { placeName } from "./plan.ts";
 
@@ -58,9 +58,9 @@ function named(query: string): Person[] {
 	return matches.filter(match => match.length === best).map(match => match.person);
 }
 
-// whether a request names a crew member
-export function isCrew(query: string): boolean {
-	return named(query).length > 0;
+// whether some words are exactly a name a crew member goes by, as in "captain" or "Commander Patel"
+export function isCrewName(text: string): boolean {
+	return config.crew.some(person => names(person).map(simple).includes(simple(text)));
 }
 
 // a place or request without the small words, so "who is on the bridge" matches "on the bridge"
@@ -91,15 +91,10 @@ export function locate(query: string, now: Date = new Date()): string | null {
 	return null;
 }
 
-// where crew members are: "where is the captain", "who is on the bridge", "where is everyone";
-// "who is" asks after a place, as "who is the captain" asks who they are, which the language model answers
-export const crew = command("locate_crew", said => {
-	const [, asked = "", query = ""] = /^(where|who)(?: is| are|s) (.+)$/.exec(said.words) ?? [],
-			found = query && (asked === "where" || !isCrew(query)) ? locate(query) : null;
-	if (found) {
-		return reply => {
-			reply.push(found);
-		};
+// where crew members are: "where is the captain", "who is on the bridge", "where is everyone", from what follows "where is" or "who is"
+export const crewHandlers = replies({
+	locate_crew: ({ path, rest }) => reply => {
+		const query = [...path.slice(1), rest].join(" ").trim();
+		reply.push(locate(query) ?? `No crew member or place called ${query} is aboard.`);
 	}
-	return null;
 });

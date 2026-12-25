@@ -1,5 +1,5 @@
 import type { ServerResponse } from "node:http";
-import type { ShipView } from "../shared/view.ts";
+import type { PhenomenonView, ShipView, VesselView } from "../shared/view.ts";
 import type { Part, Readings } from "../shared/weather.ts";
 import type { MessageView } from "./comms.ts";
 import type { Player } from "./music.ts";
@@ -13,8 +13,11 @@ export type Broadcast =
 	| { type: "mode"; mode: Mode }
 	| { type: "alert"; kind: "timer" | "reminder"; text: string; wav: string | null }
 	| { type: "music"; player: Player }
-	| { type: "destruct"; remaining: number | null; detonated: boolean }
+	| { type: "destruct"; remaining: number | null }
+	| { type: "lost"; how: "destroyed" | "captured" }
 	| { type: "ship"; ship: ShipView }
+	| { type: "vessels"; vessels: VesselView[] }
+	| { type: "phenomena"; phenomena: PhenomenonView[] }
 	| { type: "chart" }
 	| { type: "panel"; panel: Panel }
 	| { type: "mission"; title: string | null }

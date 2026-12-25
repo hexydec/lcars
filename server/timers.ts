@@ -1,8 +1,10 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { replies } from "./command.ts";
 import config from "./config.ts";
 import { broadcast, connected, onConnect } from "./events.ts";
 import { synthesise } from "./speech.ts";
+import { numberWords } from "./words.ts";
 
 type Timer = {
 	kind: "timer" | "reminder";
@@ -59,9 +61,9 @@ function spokenDuration(seconds: number): string {
 function describe(timer: Timer): string {
 	const name = timer.label || "unnamed";
 	if (timer.kind === "timer") {
-		return `Timer ${name}: ${spokenDuration((timer.due - Date.now()) / 1000)} remaining`;
+		return `Timer ${name}: ${spokenDuration((timer.due - Date.now()) / 1000)} remaining.`;
 	}
-	return `Reminder ${name}: ${new Date(timer.due).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`;
+	return `Reminder ${name}: ${new Date(timer.due).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.`;
 }
 
 // the set_timer tool: a countdown from a duration, or a reminder at a time
@@ -101,6 +103,60 @@ export async function cancelTimer(label: string): Promise<string> {
 export function activeTimers(): number {
 	return timers.length;
 }
+
+// how a timer or reminder is said once bare: an amount of time, as in "for 1 hour 30 minutes", a time of day, as in "at 7 30 pm",
+// a number alone after "for" or "in", and what it is for, as in "called pasta" or "to call home"
+const amounts = /\b(?:(?:for|in) )?(\d+(?:\.\d+)?|an) (hours?|hrs?|minutes?|mins?|seconds?|secs?)\b/g,
+		clock = /\b(?:(?:at|for) )?([01]?\d|2[0-3])(?: (\d{2}))? ?(am|pm|a m|p m|oclock|o clock)\b|\bat ([01]?\d|2[0-3])(?: (\d{2}))?\b|\bfor ([01]?\d|2[0-3]) (\d{2})\b/,
+		alone = /\b(for|in) (\d+(?:\.\d+)?)\b/,
+		named = /\b(?:called|named|labelled) (.+)$/,
+		purpose = /\b(?:to|for) (?!\d)(.+)$/;
+
+// what a timer or reminder was asked for with, as set_timer takes it: a duration, or else a time of day, the next day when
+// "tomorrow" was said, and the label; a number alone is minutes for a timer and the hour for a reminder, except after "in"
+function asked(text: string, reminder: boolean): Record<string, string> {
+	const words = text.split(" ").map(word => numberWords[word] ?? word).join(" "),
+			lengths = [...words.matchAll(amounts)],
+			time = lengths.length ? null : clock.exec(words),
+			number = lengths.length || time ? null : alone.exec(words),
+			hour = time ? time[1] ?? time[4] ?? time[6] : number && reminder && number[1] === "for" ? number[2] : null,
+			minutes = time?.[2] ?? time?.[5] ?? time?.[7] ?? "00",
+			meridiem = /^[ap]/.test(time?.[3] ?? "") ? `${time![3][0]}m` : "",
+			left = [...lengths, time, number].reduce((so, match) => match ? so.replace(match[0], " ") : so, words).replace(/\s+/g, " ").trim(),
+			label = (named.exec(left) ?? purpose.exec(left))?.[1] ?? "";
+	return {
+		label,
+		...lengths.length ? { duration: lengths.map(([, amount, unit]) => `${amount === "an" ? 1 : amount} ${unit}`).join(" ") } : {},
+		...hour ? { time: `${/\btomorrow\b/.test(words) ? "tomorrow " : ""}${hour}:${minutes}${meridiem}` } : {},
+		...number && !hour ? { duration: `${number[2]} minutes` } : {}
+	};
+}
+
+// setting, listing and cancelling timers and reminders: "set a timer for 5 minutes called pasta", "remind me to call home at 3 pm",
+// "wake me at 7 tomorrow", "what timers are set", "cancel the pasta timer" or "cancel all timers"
+export const timerHandlers = replies({
+	set_timer: ({ path, rest }) => reply => {
+		const text = [...path, rest].join(" "),
+				reminder = /\b(?:remind|reminder|alarm|wake)\b/.test(text),
+				args = asked(text, reminder);
+		args.label ||= /^wake\b/.test(path[0]) ? "wake up" : "";
+		return (args.duration || args.time ? setTimer(args) : Promise.resolve(reminder ? "Please specify a time." : "Please specify a duration.")).then(said => {
+			reply.push(said);
+		});
+	},
+	list_timers: () => reply => listTimers().then(list => {
+		reply.push(list);
+	}),
+
+	// one timer, or all of them, by its label or when it is the only one; with several and no label, which one is asked
+	cancel_timer: ({ path, rest }) => reply => {
+		const label = rest.replace(/^(?:for|called|named|labelled) /, ""),
+				every = /^all |s$/.test(path.at(-1)!);
+		return (activeTimers() && (label || every || activeTimers() === 1) ? cancelTimer(label || "all") : listTimers().then(list => activeTimers() ? `Which one? ${list}` : list)).then(said => {
+			reply.push(said);
+		});
+	}
+});
 
 // announce a timer or reminder in every browser, spoken in the computer's voice
 async function announce(timer: Timer): Promise<void> {

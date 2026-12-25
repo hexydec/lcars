@@ -1,0 +1,989 @@
+{
+	"fluff": {
+		"before": [
+			"ok computer", "okay computer", "hey computer", "computer",
+			"can you", "could you", "would you", "will you", "can we", "could we",
+			"i want you to", "i need you to", "id like you to", "i would like you to",
+			"go ahead and", "lets", "kindly", "right", "now", "so", "ok", "okay",
+			"mr {crew}", "mister {crew}", "ensign", "lieutenant", "commander", "number one"
+		],
+		"after": [
+			"now", "immediately", "at once", "right away", "right now", "quickly", "as fast as you can",
+			"thank you", "thanks", "if you would", "if you please", "for me",
+			"mr {crew}", "mister {crew}", "ensign", "lieutenant", "commander", "number one"
+		]
+	},
+	"commands": {
+		"set_course": { "group": "helm" },
+		"set_speed": { "group": "helm" },
+		"engage": { "group": "helm" },
+		"all_stop": { "group": "helm" },
+		"approach": { "group": "helm" },
+		"go_through": { "group": "helm" },
+		"turn": { "group": "helm" },
+		"face": { "group": "helm" },
+		"show_on_viewer": { "group": "helm" },
+		"orbit": { "group": "helm" },
+		"break_orbit": { "group": "helm" },
+		"dock": { "group": "helm" },
+		"undock": { "group": "helm" },
+		"position_report": { "group": "charts" },
+		"arrival_time": { "group": "charts" },
+		"distance": { "group": "charts" },
+		"nearest_starbase": { "group": "charts" },
+		"nearby_systems": { "group": "charts" },
+		"sensor_scan": { "group": "charts" },
+		"about_place": { "group": "charts" },
+		"locate_place": { "group": "charts" },
+		"raise_shields": { "group": "systems" },
+		"lower_shields": { "group": "systems" },
+		"integrity_on": { "group": "systems" },
+		"integrity_off": { "group": "systems" },
+		"ship_status": { "group": "systems" },
+		"damage_report": { "group": "systems" },
+		"seal_breach": { "group": "systems" },
+		"send_repairs": { "group": "systems" },
+		"weapons_status": { "group": "systems" },
+		"fire": { "group": "combat" },
+		"hail_vessel": { "group": "combat" },
+		"rotate_harmonics": { "group": "combat" },
+		"remodulate_weapons": { "group": "combat" },
+		"viewer_on": { "group": "viewer" },
+		"viewer_off": { "group": "viewer" },
+		"magnify": { "group": "viewer" },
+		"zoom_out": { "group": "viewer" },
+		"normal_view": { "group": "viewer" },
+		"star_chart_open": { "group": "viewer" },
+		"star_chart_close": { "group": "viewer" },
+		"set_alert": { "group": "alert" },
+		"stand_down": { "group": "alert" },
+		"self_destruct": { "group": "destruct" },
+		"cancel_destruct": { "group": "destruct" },
+		"lockdown": { "group": "destruct" },
+		"answer_hail": { "group": "comms", "when": "hail waiting" },
+		"check_messages": { "group": "comms" },
+		"replay_message": { "group": "comms" },
+		"clear_messages": { "group": "comms" },
+		"begin_mission": { "group": "missions" },
+		"list_missions": { "group": "missions" },
+		"abort_mission": { "group": "missions" },
+		"mission_hints": { "group": "missions" },
+		"restart": { "group": "lost" },
+		"lost_ship": { "group": "lost" },
+		"locate_crew": { "group": "crew" },
+		"status_report": { "group": "computer" },
+		"weather": { "group": "information" },
+		"headlines": { "group": "information" },
+		"daylight": { "group": "information" },
+		"sea": { "group": "information" },
+		"calendar": { "group": "information" },
+		"calculate": { "group": "information" },
+		"wikipedia": { "group": "information" },
+		"write_memory": { "group": "memory" },
+		"search_memory": { "group": "memory" },
+		"set_timer": { "group": "timers" },
+		"list_timers": { "group": "timers" },
+		"cancel_timer": { "group": "timers" },
+		"play_music": { "group": "music" },
+		"search_music": { "group": "music" },
+		"music_status": { "group": "music" },
+		"pause_music": { "group": "music" },
+		"resume_music": { "group": "music" },
+		"next_track": { "group": "music" },
+		"previous_track": { "group": "music" },
+		"stop_music": { "group": "music" },
+		"start_personal_log": { "group": "personal log" },
+		"end_log": { "group": "personal log" },
+		"personal_log": { "group": "personal log" }
+	},
+	"modes": {
+		"command": [
+			{
+				"keywords": ["plot course", "plotting course", "plotted course", "lay in course", "laying in course", "lay course", "laying course", "chart course", "charting course", "setting course", "course", "heading", "head for", "head to", "head towards", "head toward", "navigate to", "travel to", "fly to", "proceed to", "return to"],
+				"command": "set_course"
+			},
+			{
+				"keywords": ["set"],
+				"next": [
+					{ "keywords": ["course", "heading", "our course", "new course", "our heading"], "command": "set_course" },
+					{ "keywords": ["speed"], "command": "set_speed" },
+					{ "keywords": ["timer", "reminder", "alarm", "an alarm", "{number} minute timer", "{number} minutes timer", "{number} second timer", "{number} hour timer"], "command": "set_timer" },
+					{ "keywords": ["red alert", "yellow alert", "blue alert", "condition"], "command": "set_alert" },
+					{ "keywords": ["self destruct", "auto destruct", "autodestruct", "destruct"], "command": "self_destruct" }
+				],
+				"unknown": "Set what?"
+			},
+			{
+				"keywords": ["change", "alter"],
+				"next": [
+					{ "keywords": ["course", "heading"], "command": "set_course" },
+					{ "keywords": ["speed"], "command": "set_speed" },
+					{ "keywords": ["shield", "shields", "harmonics", "shield harmonics", "shield frequency"], "command": "rotate_harmonics" },
+					{ "keywords": ["phaser", "phasers", "weapons", "phaser frequency"], "command": "remodulate_weapons" }
+				],
+				"unknown": "Change what?"
+			},
+			{
+				"keywords": ["go"],
+				"next": [
+					{
+						"keywords": ["to"],
+						"next": [
+							{ "keywords": ["warp", "impulse", "full impulse", "half impulse", "quarter impulse", "one quarter impulse", "maximum warp", "max warp", "maximum speed"], "command": "set_speed" },
+							{ "keywords": ["red alert", "yellow alert", "blue alert", "condition"], "command": "set_alert" },
+							{ "keywords": ["*"], "command": "set_course" }
+						]
+					},
+					{ "keywords": ["through"], "command": "go_through" },
+					{
+						"keywords": ["into"],
+						"next": [
+							{ "keywords": ["orbit", "standard orbit"], "command": "orbit" },
+							{ "keywords": ["*"], "command": "go_through" }
+						]
+					},
+					{
+						"keywords": ["back"],
+						"next": [
+							{ "keywords": [""], "command": "previous_track" },
+							{ "keywords": ["*"], "command": "set_course" }
+						]
+					}
+				],
+				"unknown": "Go where?"
+			},
+			{
+				"keywords": ["take us", "bring us", "get us"],
+				"next": [
+					{ "keywords": ["closer"], "command": "approach" },
+					{ "keywords": ["into orbit", "into standard orbit", "in to orbit"], "command": "orbit" },
+					{ "keywords": ["out of orbit"], "command": "break_orbit" },
+					{ "keywords": ["in to dock", "into dock"], "command": "dock" },
+					{ "keywords": ["through", "into"], "command": "go_through" },
+					{ "keywords": ["about", "around"], "command": "turn" },
+					{ "keywords": ["*"], "command": "set_course" }
+				]
+			},
+			{
+				"keywords": ["warp", "warp factor", "maximum warp", "max warp", "maximum speed", "max speed", "impulse", "full impulse", "half impulse", "quarter impulse", "one quarter impulse", "ahead", "speed", "accelerate to", "slow to", "come to"],
+				"command": "set_speed"
+			},
+			{
+				"keywords": ["increase"],
+				"next": [
+					{ "keywords": ["speed", "to"], "command": "set_speed" },
+					{ "keywords": ["magnification"], "command": "magnify" }
+				],
+				"unknown": "Increase what?"
+			},
+			{
+				"keywords": ["reduce", "decrease"],
+				"next": [
+					{ "keywords": ["speed", "to"], "command": "set_speed" },
+					{ "keywords": ["magnification"], "command": "zoom_out" },
+					{ "keywords": ["structural integrity"], "command": "integrity_off" }
+				],
+				"unknown": "Reduce what?"
+			},
+			{
+				"keywords": ["engage"],
+				"next": [
+					{ "keywords": [""], "command": "engage" },
+					{ "keywords": ["shields"], "command": "raise_shields" },
+					{ "keywords": ["structural integrity", "structural integrity field"], "command": "integrity_on" },
+					{ "keywords": ["red alert", "yellow alert", "blue alert"], "command": "set_alert" },
+					{ "keywords": ["self destruct", "auto destruct", "autodestruct", "destruct"], "command": "self_destruct" },
+					{ "keywords": ["mission"], "command": "begin_mission" }
+				],
+				"unknown": "Engage what?"
+			},
+			{
+				"keywords": ["make it so", "punch it"],
+				"command": "engage"
+			},
+			{
+				"keywords": ["all stop", "full stop", "drop out of warp", "come out of warp", "drop to impulse"],
+				"command": "all_stop"
+			},
+			{
+				"keywords": ["stop"],
+				"next": [
+					{ "keywords": [""], "command": "stop_music" },
+					{ "keywords": ["engines", "ship"], "command": "all_stop" },
+					{ "keywords": ["music", "it", "song", "track", "playback"], "command": "stop_music" },
+					{ "keywords": ["alert", "red alert", "yellow alert", "blue alert"], "command": "stand_down" },
+					{ "keywords": ["self destruct", "auto destruct", "autodestruct", "destruct"], "command": "cancel_destruct" },
+					{ "keywords": ["mission"], "command": "abort_mission" },
+					{ "keywords": ["timer", "timers", "reminder", "reminders", "alarm"], "command": "cancel_timer" }
+				],
+				"unknown": "Stop what?"
+			},
+			{
+				"keywords": ["disengage"],
+				"next": [
+					{ "keywords": ["warp", "warp drive"], "command": "all_stop" },
+					{ "keywords": ["docking clamps"], "command": "undock" },
+					{ "keywords": ["shields"], "command": "lower_shields" },
+					{ "keywords": ["structural integrity", "structural integrity field"], "command": "integrity_off" },
+					{ "keywords": ["alert"], "command": "stand_down" },
+					{ "keywords": ["self destruct", "auto destruct", "autodestruct", "destruct"], "command": "cancel_destruct" }
+				],
+				"unknown": "Disengage what?"
+			},
+			{
+				"keywords": ["deactivate"],
+				"next": [
+					{ "keywords": ["shields"], "command": "lower_shields" },
+					{ "keywords": ["structural integrity", "structural integrity field"], "command": "integrity_off" },
+					{ "keywords": ["viewer", "viewscreen", "screen", "main viewer"], "command": "viewer_off" },
+					{ "keywords": ["alert", "red alert", "yellow alert", "blue alert"], "command": "stand_down" },
+					{ "keywords": ["self destruct", "auto destruct", "autodestruct", "destruct"], "command": "cancel_destruct" }
+				],
+				"unknown": "Deactivate what?"
+			},
+			{
+				"keywords": ["approach", "close in", "close on", "move closer", "move in", "come closer", "move towards", "move toward", "investigate"],
+				"command": "approach"
+			},
+			{
+				"keywords": ["fly through", "fly into", "pass through"],
+				"command": "go_through"
+			},
+			{
+				"keywords": ["enter"],
+				"next": [
+					{ "keywords": ["orbit", "standard orbit"], "command": "orbit" },
+					{ "keywords": ["{wormhole}", "{system}"], "command": "go_through" }
+				],
+				"unknown": "Unable to locate {rest}."
+			},
+			{
+				"keywords": ["turn"],
+				"next": [
+					{ "keywords": ["port", "starboard", "left", "right", "hard", "to port", "to starboard", "to left", "to right", "around", "about", "{number}", "us port", "us starboard", "us left", "us right", "us to port", "us to starboard", "us to left", "us to right", "us around", "us {number}"], "command": "turn" },
+					{ "keywords": ["to face", "towards", "toward", "to", "us to face", "us towards", "us toward", "us to"], "command": "face" },
+					{ "keywords": ["off viewer", "off screen", "off viewscreen"], "command": "viewer_off" },
+					{ "keywords": ["on viewer", "on screen", "on viewscreen"], "command": "viewer_on" },
+					{ "keywords": ["off music", "music off", "off", "it off"], "command": "stop_music" }
+				],
+				"unknown": "Turn which way?"
+			},
+			{
+				"keywords": ["rotate"],
+				"next": [
+					{ "keywords": ["shield", "shields", "harmonics", "shield harmonics", "frequency", "shield frequency"], "command": "rotate_harmonics" },
+					{ "keywords": ["phaser", "phasers", "weapons"], "command": "remodulate_weapons" },
+					{ "keywords": ["port", "starboard", "left", "right", "to port", "to starboard", "to left", "to right", "{number}", "us port", "us starboard", "us to port", "us to starboard", "us {number}"], "command": "turn" }
+				],
+				"unknown": "Rotate what?"
+			},
+			{
+				"keywords": ["swing", "yaw", "bear", "come about", "about face", "about turn", "reverse heading"],
+				"command": "turn"
+			},
+			{
+				"keywords": ["face", "point us at", "point us towards", "point at"],
+				"command": "face"
+			},
+			{
+				"keywords": ["show", "show me", "show us", "display", "bring up"],
+				"next": [
+					{ "keywords": [""], "command": "viewer_on" },
+					{ "keywords": ["chart", "charts", "map", "star chart", "star map", "starchart"], "command": "star_chart_open" },
+					{ "keywords": ["missions", "assignments"], "command": "list_missions" },
+					{ "keywords": ["viewer", "viewscreen", "screen", "main viewer", "main viewscreen"], "command": "viewer_on" },
+					{ "keywords": ["shields"], "command": "raise_shields" },
+					{ "keywords": ["*"], "command": "show_on_viewer" }
+				]
+			},
+			{
+				"keywords": ["view"],
+				"command": "show_on_viewer"
+			},
+			{
+				"keywords": ["put"],
+				"next": [
+					{ "keywords": ["it on screen", "him on screen", "her on screen", "them on screen", "us on screen"], "command": ["answer_hail", "viewer_on"] },
+					{ "keywords": ["it through", "him through", "her through", "them through"], "command": "answer_hail" },
+					{ "keywords": ["on"], "command": "play_music" },
+					{ "keywords": ["up shields", "shields up"], "command": "raise_shields" },
+					{ "keywords": ["us in orbit", "us into orbit"], "command": "orbit" },
+					{ "keywords": ["*"], "command": "show_on_viewer" }
+				]
+			},
+			{
+				"keywords": ["orbit", "standard orbit", "assume orbit", "assume standard orbit", "establish orbit"],
+				"command": "orbit"
+			},
+			{
+				"keywords": ["break orbit"],
+				"command": "break_orbit"
+			},
+			{
+				"keywords": ["leave", "depart"],
+				"next": [
+					{ "keywords": ["orbit"], "command": "break_orbit" },
+					{ "keywords": ["*"], "command": "undock" }
+				]
+			},
+			{
+				"keywords": ["dock", "request docking", "request permission to dock", "docking request"],
+				"command": "dock"
+			},
+			{
+				"keywords": ["undock", "release docking clamps", "clear moorings", "pull out of", "back out of"],
+				"command": "undock"
+			},
+			{
+				"keywords": ["where is", "wheres", "where are"],
+				"next": [
+					{ "keywords": ["we", "ship", "our ship"], "command": "position_report" },
+					{ "keywords": ["nearest starbase", "closest starbase"], "command": "nearest_starbase" },
+					{ "keywords": ["everyone", "everybody", "crew", "all crew"], "command": "locate_crew" },
+					{ "keywords": ["{crew}"], "command": "locate_crew" },
+					{ "keywords": ["{place}"], "command": "locate_place" }
+				],
+				"unknown": "Unable to locate {rest}."
+			},
+			{
+				"keywords": ["what is", "whats"],
+				"next": [
+					{ "keywords": ["our position", "our location", "position", "location"], "command": "position_report" },
+					{ "keywords": ["nearest starbase", "closest starbase"], "command": "nearest_starbase" },
+					{ "keywords": ["nearby"], "command": "nearby_systems" },
+					{ "keywords": ["in system"], "command": "sensor_scan" },
+					{ "keywords": ["weather", "forecast"], "command": "weather" },
+					{ "keywords": ["news", "in news"], "command": "headlines" },
+					{ "keywords": ["playing", "this song", "this track"], "command": "music_status" },
+					{ "keywords": ["on my calendar", "on today", "on tomorrow"], "command": "calendar" },
+					{ "keywords": ["{number}"], "command": "calculate" },
+					{ "keywords": ["{place}"], "command": "about_place" },
+					{ "keywords": ["*"], "command": "{model}" }
+				]
+			},
+			{
+				"keywords": ["who is", "whos", "who are"],
+				"next": [
+					{ "keywords": ["on", "in", "at", "aboard"], "command": "locate_crew" },
+					{ "keywords": ["this"], "command": "music_status" },
+					{ "keywords": ["*"], "command": "{model}" }
+				]
+			},
+			{
+				"keywords": ["our position", "current position", "current location", "position", "location", "position report", "navigation report"],
+				"command": "position_report"
+			},
+			{
+				"keywords": ["eta", "estimated time of arrival", "time to arrival", "time to destination", "are we there yet"],
+				"command": "arrival_time"
+			},
+			{
+				"keywords": ["how long"],
+				"next": [
+					{ "keywords": ["until we arrive", "till we arrive", "before we arrive", "until arrival", "until we get there", "till we get there"], "command": "arrival_time" },
+					{ "keywords": ["until sunset", "until sunrise", "till sunset", "till sunrise"], "command": "daylight" },
+					{ "keywords": ["to", "to get to", "to reach", "would it take to get to", "would it take to reach", "would it take"], "command": "distance" },
+					{ "keywords": ["left on", "is left"], "command": "list_timers" },
+					{ "keywords": ["*"], "command": "{model}" }
+				]
+			},
+			{
+				"keywords": ["when"],
+				"next": [
+					{ "keywords": ["will we arrive", "do we arrive", "will we get there"], "command": "arrival_time" },
+					{ "keywords": ["is sunrise", "is sunset", "does sun rise", "does sun set"], "command": "daylight" },
+					{ "keywords": ["is high tide", "is low tide"], "command": "sea" },
+					{ "keywords": ["*"], "command": "{model}" }
+				]
+			},
+			{
+				"keywords": ["how far", "distance to", "distance from"],
+				"command": "distance"
+			},
+			{
+				"keywords": ["nearest starbase", "closest starbase"],
+				"command": "nearest_starbase"
+			},
+			{
+				"keywords": ["nearby systems", "what systems are nearby", "which systems are nearby", "what star systems are nearby", "what systems are near us", "what systems are close by"],
+				"command": "nearby_systems"
+			},
+			{
+				"keywords": ["scan", "sensor scan", "sensor sweep", "long range scan", "perform scan", "perform sensor scan", "planets", "planets in", "what planets are", "which planets are"],
+				"command": "sensor_scan"
+			},
+			{
+				"keywords": ["run"],
+				"next": [
+					{ "keywords": ["scan", "sensor scan", "sensor sweep"], "command": "sensor_scan" },
+					{ "keywords": ["diagnostic", "diagnostics", "level", "self diagnostic", "full diagnostic"], "command": "status_report" },
+					{ "keywords": ["mission"], "command": "begin_mission" }
+				],
+				"unknown": "Run what?"
+			},
+			{
+				"keywords": ["begin", "start", "commence", "initiate", "activate", "energise", "energize"],
+				"next": [
+					{ "keywords": ["scan", "sensor scan", "sensor sweep"], "command": "sensor_scan" },
+					{ "keywords": ["mission"], "command": "begin_mission" },
+					{ "keywords": ["repairs"], "command": "send_repairs" },
+					{ "keywords": ["personal log", "log", "recording"], "command": "start_personal_log" },
+					{ "keywords": ["timer", "{number} minute timer", "{number} minutes timer", "{number} second timer", "{number} hour timer"], "command": "set_timer" },
+					{ "keywords": ["shields"], "command": "raise_shields" },
+					{ "keywords": ["structural integrity", "structural integrity field"], "command": "integrity_on" },
+					{ "keywords": ["viewer", "viewscreen", "main viewer"], "command": "viewer_on" },
+					{ "keywords": ["red alert", "yellow alert", "blue alert"], "command": "set_alert" },
+					{ "keywords": ["self destruct", "auto destruct", "autodestruct", "destruct", "destruct sequence"], "command": "self_destruct" }
+				],
+				"unknown": "Unable to comply. I do not know how to start {rest}."
+			},
+			{
+				"keywords": ["list"],
+				"next": [
+					{ "keywords": ["planets"], "command": "sensor_scan" },
+					{ "keywords": ["nearby systems", "systems"], "command": "nearby_systems" },
+					{ "keywords": ["missions", "assignments"], "command": "list_missions" },
+					{ "keywords": ["timers", "reminders"], "command": "list_timers" }
+				],
+				"unknown": "List what?"
+			},
+			{
+				"keywords": ["tell me"],
+				"next": [
+					{ "keywords": ["about"], "command": "about_place" },
+					{ "keywords": ["weather", "forecast"], "command": "weather" },
+					{ "keywords": ["*"], "command": "{model}" }
+				]
+			},
+			{
+				"keywords": ["what do you know about", "describe", "information on", "info on"],
+				"command": "about_place"
+			},
+			{
+				"keywords": ["raise shields", "shields to maximum"],
+				"command": "raise_shields"
+			},
+			{
+				"keywords": ["shields"],
+				"next": [
+					{ "keywords": ["up", "on", "to maximum"], "command": "raise_shields" },
+					{ "keywords": ["down", "off"], "command": "lower_shields" }
+				],
+				"unknown": "Raise or lower the shields?"
+			},
+			{
+				"keywords": ["lower shields"],
+				"command": "lower_shields"
+			},
+			{
+				"keywords": ["drop"],
+				"next": [
+					{ "keywords": ["shields"], "command": "lower_shields" },
+					{ "keywords": ["out of warp", "to impulse"], "command": "all_stop" }
+				],
+				"unknown": "Drop what?"
+			},
+			{
+				"keywords": ["divert", "route", "transfer"],
+				"next": [
+					{ "keywords": ["power to structural integrity", "all power to structural integrity", "auxiliary power to structural integrity", "emergency power to structural integrity", "reserve power to structural integrity"], "command": "integrity_on" }
+				],
+				"unknown": "Unable to comply. Power can only be diverted to the structural integrity field."
+			},
+			{
+				"keywords": ["reinforce", "strengthen", "boost", "maximise", "maximize"],
+				"next": [
+					{ "keywords": ["structural integrity", "structural integrity field", "hull"], "command": "integrity_on" }
+				],
+				"unknown": "Unable to comply."
+			},
+			{
+				"keywords": ["structural integrity", "structural integrity field"],
+				"next": [
+					{ "keywords": ["on", "to maximum", "full", "maximum"], "command": "integrity_on" },
+					{ "keywords": ["off", "to normal", "normal"], "command": "integrity_off" }
+				],
+				"unknown": "Structural integrity field on or off?"
+			},
+			{
+				"keywords": ["restore normal power", "return to normal power"],
+				"command": "integrity_off"
+			},
+			{
+				"keywords": ["status"],
+				"next": [
+					{ "keywords": ["", "report", "of ship"], "command": "ship_status" },
+					{ "keywords": ["of hull"], "command": "damage_report" },
+					{ "keywords": ["of weapons"], "command": "weapons_status" }
+				],
+				"unknown": "Status of what?"
+			},
+			{
+				"keywords": ["full status", "full status report", "ship status", "ships status", "system status", "systems status", "systems report", "ship report", "systems data"],
+				"command": "ship_status"
+			},
+			{
+				"keywords": ["report"],
+				"next": [
+					{ "keywords": ["status"], "command": "ship_status" },
+					{ "keywords": ["damage"], "command": "damage_report" },
+					{ "keywords": ["position"], "command": "position_report" }
+				],
+				"unknown": "Report what?"
+			},
+			{
+				"keywords": ["damage report", "hull integrity", "hull status", "hull report"],
+				"command": "damage_report"
+			},
+			{
+				"keywords": ["how is", "hows"],
+				"next": [
+					{ "keywords": ["hull", "ship"], "command": "damage_report" },
+					{ "keywords": ["weather"], "command": "weather" },
+					{ "keywords": ["sea", "waves", "surf"], "command": "sea" },
+					{ "keywords": ["*"], "command": "{model}" }
+				]
+			},
+			{
+				"keywords": ["seal", "seal off", "force field on"],
+				"command": "seal_breach"
+			},
+			{
+				"keywords": ["send"],
+				"next": [
+					{ "keywords": ["repair crews", "repair teams", "damage control", "damage control teams"], "command": "send_repairs" }
+				],
+				"unknown": "Send what?"
+			},
+			{
+				"keywords": ["repair", "effect repairs"],
+				"command": "send_repairs"
+			},
+			{
+				"keywords": ["weapons"],
+				"next": [
+					{ "keywords": ["status", "report"], "command": "weapons_status" }
+				],
+				"unknown": "Weapons are not under voice control. Say fire, or weapons status."
+			},
+			{
+				"keywords": ["are weapons ready", "are weapons online", "are weapons available", "arm weapons", "ready weapons"],
+				"command": "weapons_status"
+			},
+			{
+				"keywords": ["fire", "return fire", "attack"],
+				"command": "fire"
+			},
+			{
+				"keywords": ["open"],
+				"next": [
+					{ "keywords": ["fire"], "command": "fire" },
+					{ "keywords": ["channel", "a channel"], "command": ["answer_hail", "hail_vessel"] },
+					{ "keywords": ["hailing frequencies", "hailing frequency"], "command": "hail_vessel" },
+					{ "keywords": ["chart", "star chart", "map", "star map"], "command": "star_chart_open" },
+					{ "keywords": ["viewer", "viewscreen", "main viewer"], "command": "viewer_on" },
+					{ "keywords": ["personal log", "log"], "command": "start_personal_log" }
+				],
+				"unknown": "Open what?"
+			},
+			{
+				"keywords": ["hail", "talk to", "speak to"],
+				"command": "hail_vessel"
+			},
+			{
+				"keywords": ["remodulate", "modulate", "randomise", "randomize", "cycle", "adjust", "shift"],
+				"next": [
+					{ "keywords": ["shield", "shields", "harmonics", "shield harmonics", "shield frequency", "frequency"], "command": "rotate_harmonics" },
+					{ "keywords": ["phaser", "phasers", "weapons", "phaser frequency"], "command": "remodulate_weapons" }
+				],
+				"unknown": "Shields or phasers?"
+			},
+			{
+				"keywords": ["on screen", "onscreen", "on viewer", "on main viewer"],
+				"command": ["answer_hail", "viewer_on"]
+			},
+			{
+				"keywords": ["viewer", "viewscreen", "screen", "main viewer"],
+				"next": [
+					{ "keywords": ["on"], "command": "viewer_on" },
+					{ "keywords": ["off"], "command": "viewer_off" }
+				],
+				"unknown": "Viewer on or off?"
+			},
+			{
+				"keywords": ["off screen", "offscreen"],
+				"command": "viewer_off"
+			},
+			{
+				"keywords": ["close", "hide"],
+				"next": [
+					{ "keywords": ["viewer", "viewscreen", "screen", "main viewer"], "command": "viewer_off" },
+					{ "keywords": ["chart", "star chart", "map", "star map"], "command": "star_chart_close" },
+					{ "keywords": ["in", "on"], "command": "approach" }
+				],
+				"unknown": "Close what?"
+			},
+			{
+				"keywords": ["clear"],
+				"next": [
+					{ "keywords": ["viewer", "viewscreen", "screen"], "command": "viewer_off" },
+					{ "keywords": ["chart", "star chart", "map"], "command": "star_chart_close" },
+					{ "keywords": ["messages", "all messages", "my messages"], "command": "clear_messages" },
+					{ "keywords": ["alert"], "command": "stand_down" },
+					{ "keywords": ["timers", "all timers", "reminders"], "command": "cancel_timer" },
+					{ "keywords": ["moorings"], "command": "undock" }
+				],
+				"unknown": "Clear what?"
+			},
+			{
+				"keywords": ["magnify", "enhance"],
+				"command": "magnify"
+			},
+			{
+				"keywords": ["magnification"],
+				"next": [
+					{ "keywords": ["off"], "command": "normal_view" },
+					{ "keywords": ["*"], "command": "magnify" }
+				]
+			},
+			{
+				"keywords": ["zoom"],
+				"next": [
+					{ "keywords": ["in"], "command": "magnify" },
+					{ "keywords": ["out"], "command": "zoom_out" }
+				],
+				"unknown": "Zoom in or out?"
+			},
+			{
+				"keywords": ["normal view"],
+				"command": "normal_view"
+			},
+			{
+				"keywords": ["reset"],
+				"next": [
+					{ "keywords": ["view", "magnification"], "command": "normal_view" }
+				],
+				"unknown": "Reset what?"
+			},
+			{
+				"keywords": ["star chart", "starchart", "star map"],
+				"command": "star_chart_open"
+			},
+			{
+				"keywords": ["red alert", "yellow alert", "blue alert"],
+				"next": [
+					{ "keywords": [""], "command": "set_alert" },
+					{ "keywords": ["off"], "command": "stand_down" }
+				],
+				"unknown": "Unable to comply."
+			},
+			{
+				"keywords": ["condition"],
+				"next": [
+					{ "keywords": ["red", "yellow", "blue"], "command": "set_alert" },
+					{ "keywords": ["green"], "command": "stand_down" }
+				],
+				"unknown": "Condition red, yellow or blue?"
+			},
+			{
+				"keywords": ["sound", "declare", "call"],
+				"next": [
+					{ "keywords": ["red alert", "yellow alert", "blue alert"], "command": "set_alert" }
+				],
+				"unknown": "Unable to comply."
+			},
+			{
+				"keywords": ["stand down", "all clear", "alert off", "secure from alert"],
+				"command": "stand_down"
+			},
+			{
+				"keywords": ["cancel"],
+				"next": [
+					{ "keywords": ["alert", "red alert", "yellow alert", "blue alert"], "command": "stand_down" },
+					{ "keywords": ["self destruct", "auto destruct", "autodestruct", "destruct"], "command": "cancel_destruct" },
+					{ "keywords": ["mission"], "command": "abort_mission" },
+					{ "keywords": ["timer", "timers", "all timers", "reminder", "reminders", "alarm"], "command": "cancel_timer" },
+					{ "keywords": ["structural integrity", "structural integrity field"], "command": "integrity_off" },
+					{ "keywords": ["magnification"], "command": "normal_view" }
+				],
+				"unknown": "Cancel what?"
+			},
+			{
+				"keywords": ["end"],
+				"next": [
+					{ "keywords": ["alert", "red alert", "yellow alert", "blue alert"], "command": "stand_down" },
+					{ "keywords": ["mission"], "command": "abort_mission" },
+					{ "keywords": ["self destruct", "auto destruct", "autodestruct", "destruct"], "command": "cancel_destruct" },
+					{ "keywords": ["music"], "command": "stop_music" }
+				],
+				"unknown": "End what?"
+			},
+			{
+				"keywords": ["abort", "terminate", "halt", "belay"],
+				"next": [
+					{ "keywords": ["mission"], "command": "abort_mission" },
+					{ "keywords": ["self destruct", "auto destruct", "autodestruct", "destruct"], "command": "cancel_destruct" },
+					{ "keywords": ["alert"], "command": "stand_down" },
+					{ "keywords": [""], "command": "stop_music" }
+				],
+				"unknown": "Abort what?"
+			},
+			{
+				"keywords": ["self destruct", "auto destruct", "autodestruct", "destruct sequence"],
+				"command": "self_destruct"
+			},
+			{
+				"keywords": ["answer", "respond"],
+				"command": "answer_hail"
+			},
+			{
+				"keywords": ["accept"],
+				"next": [
+					{ "keywords": ["", "hail", "transmission"], "command": "answer_hail" },
+					{ "keywords": ["mission"], "command": "begin_mission" }
+				],
+				"unknown": "Accept what?"
+			},
+			{
+				"keywords": ["messages", "new messages", "are there any messages"],
+				"command": "check_messages"
+			},
+			{
+				"keywords": ["check"],
+				"next": [
+					{ "keywords": ["messages", "comms"], "command": "check_messages" }
+				],
+				"unknown": "Check what?"
+			},
+			{
+				"keywords": ["any"],
+				"next": [
+					{ "keywords": ["messages", "new messages", "comms"], "command": "check_messages" },
+					{ "keywords": ["missions"], "command": "list_missions" }
+				],
+				"unknown": "Any what?"
+			},
+			{
+				"keywords": ["do i have", "do we have"],
+				"next": [
+					{ "keywords": ["messages", "any messages", "new messages", "any new messages"], "command": "check_messages" },
+					{ "keywords": ["any music by", "music by"], "command": "search_music" },
+					{ "keywords": ["*"], "command": "{model}" }
+				]
+			},
+			{
+				"keywords": ["replay", "repeat"],
+				"command": "replay_message"
+			},
+			{
+				"keywords": ["play"],
+				"next": [
+					{ "keywords": ["", "it"], "command": "resume_music" },
+					{ "keywords": ["message", "messages", "transmission", "last message", "latest message", "new message", "my message", "my last message", "again"], "command": "replay_message" },
+					{ "keywords": ["*"], "command": "play_music" }
+				]
+			},
+			{
+				"keywords": ["read"],
+				"next": [
+					{ "keywords": ["message", "messages", "transmission", "last message", "latest message", "new message", "my message", "my last message", "it"], "command": "replay_message" },
+					{ "keywords": ["news", "headlines"], "command": "headlines" },
+					{ "keywords": ["*"], "command": "{model}" }
+				]
+			},
+			{
+				"keywords": ["delete", "erase"],
+				"next": [
+					{ "keywords": ["messages", "all messages", "my messages"], "command": "clear_messages" },
+					{ "keywords": ["timer", "timers", "reminder", "reminders"], "command": "cancel_timer" }
+				],
+				"unknown": "Delete what?"
+			},
+			{
+				"keywords": ["load mission"],
+				"command": "begin_mission"
+			},
+			{
+				"keywords": ["missions", "available missions", "what missions", "which missions", "what assignments"],
+				"command": "list_missions"
+			},
+			{
+				"keywords": ["exit mission", "abandon mission"],
+				"command": "abort_mission"
+			},
+			{
+				"keywords": ["options", "hint", "hints", "orders", "what now", "what are our orders", "what are my orders", "what can i do", "what should i do", "what do i do", "what can we do", "what should we do", "what do we do"],
+				"command": "mission_hints"
+			},
+			{
+				"keywords": ["diagnostic", "diagnostics", "full diagnostic", "computer diagnostic", "system diagnostic", "systems diagnostic", "self diagnostic", "level", "computer status", "core status", "computer core status"],
+				"command": "status_report"
+			},
+			{
+				"keywords": ["weather", "forecast", "give me weather", "give me forecast"],
+				"next": [
+					{ "keywords": ["", "today", "tomorrow", "in", "for", "like", "report", "forecast", "outside", "here"], "command": "weather" },
+					{ "keywords": ["*"], "command": "{model}" }
+				]
+			},
+			{
+				"keywords": ["headlines", "news", "latest news", "news headlines"],
+				"command": "headlines"
+			},
+			{
+				"keywords": ["sunrise", "sunset", "daylight", "how much daylight", "what time is sunrise", "what time is sunset"],
+				"command": "daylight"
+			},
+			{
+				"keywords": ["sea temperature", "sea conditions", "tide", "tides", "tide times", "surf", "surf report"],
+				"command": "sea"
+			},
+			{
+				"keywords": ["calendar", "my calendar", "appointments", "my appointments", "what appointments", "what meetings"],
+				"command": "calendar"
+			},
+			{
+				"keywords": ["calculate", "compute", "work out"],
+				"command": "calculate"
+			},
+			{
+				"keywords": ["wikipedia", "look up"],
+				"command": "wikipedia"
+			},
+			{
+				"keywords": ["search"],
+				"next": [
+					{ "keywords": ["music", "for music"], "command": "search_music" },
+					{ "keywords": ["memory", "memory banks", "your memory"], "command": "search_memory" },
+					{ "keywords": ["wikipedia"], "command": "wikipedia" },
+					{ "keywords": ["*"], "command": "{model}" }
+				]
+			},
+			{
+				"keywords": ["remember", "note that", "take a note", "take note"],
+				"command": "write_memory"
+			},
+			{
+				"keywords": ["make"],
+				"next": [
+					{ "keywords": ["a note", "note"], "command": "write_memory" }
+				],
+				"unknown": "Make what?"
+			},
+			{
+				"keywords": ["do you remember", "recall", "what do you remember about"],
+				"command": "search_memory"
+			},
+			{
+				"keywords": ["timer", "timer for", "remind me", "wake me"],
+				"command": "set_timer"
+			},
+			{
+				"keywords": ["timers", "reminders", "what timers", "which timers", "what reminders"],
+				"command": "list_timers"
+			},
+			{
+				"keywords": ["shuffle"],
+				"command": "play_music"
+			},
+			{
+				"keywords": ["what song is this", "what track is this"],
+				"command": "music_status"
+			},
+			{
+				"keywords": ["pause"],
+				"next": [
+					{ "keywords": ["", "music", "it", "song", "track", "playback"], "command": "pause_music" },
+					{ "keywords": ["*"], "command": "{model}" }
+				]
+			},
+			{
+				"keywords": ["resume", "unpause", "continue", "carry on"],
+				"next": [
+					{ "keywords": ["", "music", "it", "song", "track", "playback"], "command": "resume_music" },
+					{ "keywords": ["*"], "command": "{model}" }
+				]
+			},
+			{
+				"keywords": ["next", "skip", "forward"],
+				"next": [
+					{ "keywords": ["", "music", "it", "song", "track", "playback"], "command": "next_track" },
+					{ "keywords": ["*"], "command": "{model}" }
+				]
+			},
+			{
+				"keywords": ["previous", "back", "last"],
+				"next": [
+					{ "keywords": ["", "music", "it", "song", "track", "playback"], "command": "previous_track" },
+					{ "keywords": ["*"], "command": "{model}" }
+				]
+			},
+			{
+				"keywords": ["music"],
+				"next": [
+					{ "keywords": ["off", "stop"], "command": "stop_music" },
+					{ "keywords": ["pause"], "command": "pause_music" },
+					{ "keywords": ["resume", "on"], "command": "resume_music" }
+				],
+				"unknown": "Unable to comply."
+			},
+			{
+				"keywords": ["silence", "kill music"],
+				"command": "stop_music"
+			},
+			{
+				"keywords": ["switch"],
+				"next": [
+					{ "keywords": ["off music", "music off", "it off", "off"], "command": "stop_music" },
+					{ "keywords": ["on viewer", "on screen", "viewer on", "screen on"], "command": "viewer_on" },
+					{ "keywords": ["off viewer", "off screen", "viewer off", "screen off"], "command": "viewer_off" }
+				],
+				"unknown": "Switch what?"
+			},
+			{
+				"keywords": ["personal log", "record personal log", "record log"],
+				"command": "start_personal_log"
+			},
+			{
+				"keywords": ["*"],
+				"command": "{model}"
+			}
+		],
+		"dictation": [
+			{
+				"keywords": ["end", "stop", "close", "finish", "terminate"],
+				"next": [
+					{ "keywords": ["log", "personal log", "recording", "entry", "dictation"], "command": "end_log" },
+					{ "keywords": ["*"], "command": "personal_log" }
+				]
+			},
+			{
+				"keywords": ["*"],
+				"command": "personal_log"
+			}
+		],
+		"countdown": [
+			{
+				"keywords": ["cancel", "abort", "terminate", "stop", "halt", "disengage", "deactivate", "belay", "end"],
+				"next": [
+					{ "keywords": ["self destruct", "auto destruct", "autodestruct", "destruct", "destruct sequence"], "command": "cancel_destruct" },
+					{ "keywords": ["*"], "command": "lockdown" }
+				]
+			},
+			{
+				"keywords": ["*"],
+				"command": "lockdown"
+			}
+		],
+		"lost": [
+			{
+				"keywords": ["restart", "start again", "start over", "begin again", "new ship", "commission new ship", "request new ship"],
+				"command": "restart"
+			},
+			{
+				"keywords": ["*"],
+				"command": "lost_ship"
+			}
+		]
+	}
+}

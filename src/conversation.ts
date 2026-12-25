@@ -303,7 +303,7 @@ export function afterNarration(action: () => void): void {
 }
 
 // pushed speech plays once the computer is free, then a reply is taken without the wake word; a transmission is logged with who sent
-// it, and shown on the main viewer while it plays
+// it, shown on the main viewer while it plays, and sounds the end of transmission as it closes
 on("speech", ({ text, wav, sound, voice, clip, from }) => {
 	afterNarration(async () => {
 		await whenFree();
@@ -318,6 +318,7 @@ on("speech", ({ text, wav, sound, voice, clip, from }) => {
 		await utter(wav, sound, voice, clip).catch((error: Error) => addEntry("error", `Unable to play pushed speech: ${error.message}`));
 		if (from) {
 			signal({ type: "transmission", from: null });
+			await chirp("transmissionEnd");
 		}
 		listener?.resume();
 		awaitFollowUp();

@@ -17,23 +17,28 @@ const dom = {
 	operational: element(".lcars__operational")
 };
 
-// the ship as last shown, and a lost ship's replacement, held back until the viewer goes dead
+// the ship as last shown
 let ship: Ship | null = null;
-let replacement: Ship | null = null;
 
-// the ship's name, and its speed, shields, weapons and how operational it is, from 0 to 100 percent, in the top bar
+// the ship's name, and its speed, shields and the energy they hold, weapons and how operational it is, from 0 to 100 percent, in the
+// top bar, with what is wrong with it on hover
 function showStatus(next: Ship): void {
-	const hull = Math.max(0, Math.round(next.hull));
+	const hull = Math.max(0, Math.round(next.hull)),
+			charge = Math.round(next.charge),
+			offline = next.parts.filter(part => part.status !== "online").map(part => part.name);
 	dom.title.textContent = next.name;
 	dom.speed.textContent = next.course ? speedName(next.course.warp, next.course.impulse) : "All stop";
-	dom.shields.textContent = next.shields ? "Shields up" : "Shields down";
-	dom.shields.dataset.level = next.shields ? "good" : "off";
+	dom.shields.textContent = next.shields ? `Shields ${charge}%` : "Shields down";
+	dom.shields.dataset.level = !next.shields ? "off" : charge >= 50 ? "good" : charge > 0 ? "fair" : "bad";
 	dom.weapons.textContent = next.weapons ? "Weapons ready" : "Weapons offline";
 	dom.weapons.dataset.level = next.weapons ? "good" : "bad";
 	dom.operational.textContent = `Operational ${hull}%`;
-	dom.operational.dataset.level = hull === 100 ? "good" : hull >= 50 ? "fair" : "bad";
+	dom.operational.dataset.level = hull === 100 && !offline.length ? "good" : hull >= 50 ? "fair" : "bad";
 	dom.operational.title = [
+		next.plating < 100 ? `Hull plating ${Math.round(next.plating)}%` : "",
 		next.breaches.length ? `Hull breach on deck ${next.breaches.join(", ")}` : "",
+		offline.length ? `Offline: ${offline.join(", ")}` : "",
+		next.integrity ? "Structural integrity field at maximum" : "",
 		next.repairing ? "Repairs under way" : ""
 	].filter(Boolean).join(". ");
 }
@@ -49,13 +54,13 @@ async function struck(shielded: boolean): Promise<void> {
 	}
 }
 
-// show the ship's status, view and position, sounding a hit when its hull integrity falls short of failing; the viewscreen shows
-// while the viewer is on, from the start, and turning it off shows the log, unless the interface is locked
+// show the ship's status, view and position, sounding a hit as it is struck, on the shields when they took it all, unless its hull
+// failed; the viewscreen shows while the viewer is on, from the start, and turning it off shows the log, unless the interface is locked
 function showShip(next: Ship): void {
 	const first = ship === null;
 	const turned = shown() !== "destruct" && (first || next.screen.on !== ship!.screen.on);
-	if (ship && next.hull < ship.hull && next.hull > 0) {
-		struck(next.shields);
+	if (ship && next.struck !== ship.struck && next.hull > 0) {
+		struck(next.hull >= ship.hull);
 	}
 	ship = next;
 	showStatus(next);
@@ -69,22 +74,7 @@ function showShip(next: Ship): void {
 	}
 }
 
-// show the lost ship's replacement, once the viewer has gone dead
-export function showReplacement(): void {
-	if (replacement) {
-		showShip(replacement);
-		replacement = null;
-	}
-}
-
-// a lost ship's replacement waits until the detonation is shown
-on("ship", event => {
-	if (ship?.hull === 0) {
-		replacement = event.ship;
-	} else {
-		showShip(event.ship);
-	}
-});
+on("ship", event => showShip(event.ship));
 
 // the shields in the top bar raise or lower them, as the order would
 dom.shields.addEventListener("click", () => {

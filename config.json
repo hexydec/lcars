@@ -129,6 +129,17 @@
 		"ventSeconds": 6,
 		"ventDamage": 3,
 		"weaponsMinimum": 40,
+		"phaserPower": 30,
+		"torpedoPower": 80,
+		"weaponsRange": 1.5,
+		"shieldCapacity": 100,
+		"shieldRecharge": 5,
+		"shieldDelay": 4,
+		"hullStrength": 400,
+		"plating": 0.5,
+		"integrityProtection": 0.5,
+		"failureChance": 0.04,
+		"systemRepairSeconds": 10,
 		"maxMagnify": 16
 	},
 	"crew": [

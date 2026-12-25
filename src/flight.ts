@@ -1,7 +1,8 @@
 import { bayAside, bayBack, berthAt, inBay } from "../shared/dock.ts";
 import { atWarp, drawnFrom, ends, shortest, through, timed, turnFor, unberthing, warpingOn, way, type Leg } from "../shared/motion.ts";
-import type { Layout, Ship } from "./api.ts";
+import type { Layout, PhenomenonView, Ship, VesselView } from "./api.ts";
 import type { Pose } from "./bodies.ts";
+import type { Combat } from "./vessels.ts";
 
 // the ship's own view on the main viewer: a camera moving through space as the ship does, to the times the computer core gives, at
 // its real speed, slowly at impulse and fast at warp; every star, planet and station of the systems it is in, has left and is bound
@@ -15,9 +16,9 @@ type Point = { x: number; y: number; h: number };
 // where the camera is, and the way it faces in radians anticlockwise from east
 type Camera = Point & { yaw: number };
 
-// a star, planet, station, wormhole or sensor contact: what it is, how it looks, its name, where it lies, its radius, or a station's
-// size, and the way a station's docking bay runs
-type Body = { kind: "star" | "planet" | "station" | "wormhole" | "contact"; look: string; name: string; x: number; y: number; r: number; bay: number };
+// a star, planet, station, wormhole, sensor contact, vessel or phenomenon: what it is, how it looks, its name, where it lies, its
+// radius, or a station's size, the way a station's docking bay runs, and a vessel's part in a fight
+type Body = { kind: "star" | "planet" | "station" | "wormhole" | "contact" | "vessel" | "phenomenon"; look: string; name: string; x: number; y: number; r: number; bay: number; combat?: Combat };
 
 // how the camera moves: from where it was, turning to a heading between two times, and moving to where it is going along a leg, on
 // the clock the frames are drawn by, as the ship does, or gliding there at impulse when it comes to rest somewhere new; leaving a dock
@@ -29,13 +30,15 @@ type Plan = { from: Camera; to: Camera; turn: [number, number]; leg: Leg; out: C
 // along and across it, in a system's units
 export type Bay = { forward: number; side: number; up: number; along: { f: number; s: number }; across: { f: number; s: number }; station: { along: number; across: number } };
 
-// a body as the camera sees it this frame: what it is, its name, and where it is drawn, or for a station's docking bay, how it lies
-export type Sight = { kind: Body["kind"] | "bay"; look: string; name: string; pose: Pose; bay: Bay | null };
+// a body as the camera sees it this frame: what it is, its name, and where it is drawn, or for a station's docking bay, how it lies,
+// and for a vessel, its part in a fight
+export type Sight = { kind: Body["kind"] | "bay"; look: string; name: string; pose: Pose; bay: Bay | null; combat: Combat | null };
 
 // what the ship's view shows this frame: the way the camera faces, what it sees from far to near, the subject magnification brings to
 // the middle, how fast the stars stream past, only at warp, how bright the flash of the jump to warp is, and, inside a wormhole, how far
-// ahead its conduit ends at the far mouth, as far off as the stars are, or null outside one
-export type Frame = { yaw: number; sights: Sight[]; focus: { x: number; y: number }; pace: number; flash: number; shake: number; conduit: number | null };
+// ahead its conduit ends at the far mouth, as far off as the stars are, or null outside one, and the phenomenon the camera is inside,
+// by how it looks, and how far inside, from 0 at its edge to 1, or null outside any
+export type Frame = { yaw: number; sights: Sight[]; focus: { x: number; y: number }; pace: number; flash: number; shake: number; conduit: number | null; immersion: { look: string; amount: number } | null };
 
 // how far across the view, as a share of its smaller side, something appears one unit to the side at one unit ahead
 const focal = 1;
@@ -74,6 +77,9 @@ const entering = 0.2;
 // how far ahead the end of a conduit comes into view, as far off as the furthest of the stars and its rings, in a system's units
 const sighting = 3;
 
+// how far either side of a phenomenon's edge the view passes from outside it to inside, as a share of its radius
+const immersing = 0.15;
+
 // how fast the stars stream past at warp 1 and at the highest warp factor; faster in between as the ship's speed rises, and slower as
 // it slows from warp; otherwise they stay still
 const paces = { light: 0.8, top: 2.2 };
@@ -81,6 +87,10 @@ const paces = { light: 0.8, top: 2.2 };
 let plan: Plan = still({ x: 0, y: 0, h: 0, yaw: 0 });
 let bodies: Body[] = [];
 let ship: Ship | null = null;
+
+// the vessels and phenomena as the computer core last sent them, each with when it arrived, in seconds on the frames' clock
+let fleet: { vessel: VesselView; at: number }[] = [];
+let drifting: { phenomenon: PhenomenonView; at: number }[] = [];
 
 // each wormhole's mouth the ship has come near, by where it lies: whether it is opening or closing, since when, and how open it was then
 const mouths = new Map<string, { open: boolean; since: number; from: number }>();
@@ -111,9 +121,64 @@ function layout(systems: Layout[]): Body[] {
 		{ kind: "star", look: system.star, name: system.name, x: system.x, y: system.y, r: starRadius, bay: 0 },
 		...system.planets.map((planet): Body => ({ kind: "planet", look: planet.assimilated ? "borg" : planet.class, name: planet.name, x: planet.x, y: planet.y, r: planet.moon ? moonRadius : radii[planet.class] ?? planetRadius, bay: 0 })),
 		...system.stations.map((station): Body => ({ kind: "station", look: station.look, name: station.name, x: station.x, y: station.y, r: stationSize, bay: station.bay })),
-		...system.wormholes.map((wormhole): Body => ({ kind: "wormhole", look: "", name: wormhole.name, x: wormhole.x, y: wormhole.y, r: wormholeRadius, bay: 0 })),
+		...system.wormholes.map((wormhole): Body => ({ kind: "wormhole", look: wormhole.look, name: wormhole.name, x: wormhole.x, y: wormhole.y, r: wormholeRadius, bay: 0 })),
 		...system.contacts.map((contact): Body => ({ kind: "contact", look: "", name: contact.name, x: contact.x, y: contact.y, r: contactRadius, bay: 0 }))
 	]);
+}
+
+// the vessels as the computer core sends them, as they arrive on the frames' clock
+export function setVessels(list: VesselView[], now: number): void {
+	fleet = list.map(vessel => ({ vessel, at: now }));
+}
+
+// the phenomena as the computer core sends them, as they arrive on the frames' clock
+export function setPhenomena(list: PhenomenonView[], now: number): void {
+	drifting = list.map(phenomenon => ({ phenomenon, at: now }));
+}
+
+// the phenomena this frame, each moved on along its heading at its speed since it was sent, for no more than the second until the next
+function phenomena(time: number): Body[] {
+	return drifting.map(({ phenomenon, at }) => {
+		const gone = Math.min(1, Math.max(0, time - at));
+		return {
+			kind: "phenomenon",
+			look: phenomenon.look,
+			name: phenomenon.name,
+			x: phenomenon.x + Math.cos(phenomenon.heading) * phenomenon.speed * gone,
+			y: phenomenon.y + Math.sin(phenomenon.heading) * phenomenon.speed * gone,
+			r: phenomenon.radius,
+			bay: 0
+		};
+	});
+}
+
+// the phenomenon the camera is deepest inside, and how far, rising from nothing just outside its edge to full just inside it
+function immersion(drifts: Body[], at: Camera): Frame["immersion"] {
+	return drifts.map(body => ({ look: body.look, amount: Math.min(1, Math.max(0, (body.r * (1 + immersing) - Math.hypot(body.x - at.x, body.y - at.y)) / (body.r * immersing * 2))) }))
+		.filter(inside => inside.amount > 0)
+		.sort((a, b) => b.amount - a.amount)[0] ?? null;
+}
+
+// a time the computer core gives, in milliseconds from when it was sent, on the frames' clock, or null for never
+function clocked(from: number | null, at: number): number | null {
+	return from === null ? null : at + from / 1000;
+}
+
+// the vessels this frame, each moved on along its heading at its speed since it was sent, for no more than the second until the next
+function vessels(time: number): Body[] {
+	return fleet.map(({ vessel, at }) => {
+		const gone = Math.min(1, Math.max(0, time - at));
+		return {
+			kind: "vessel",
+			look: vessel.look,
+			name: vessel.name,
+			x: vessel.x + Math.cos(vessel.heading) * vessel.speed * gone,
+			y: vessel.y + Math.sin(vessel.heading) * vessel.speed * gone,
+			r: vessel.size,
+			bay: 0,
+			combat: { beam: vessel.beam, fired: clocked(vessel.fired, at), struck: clocked(vessel.struck, at), weapon: vessel.weapon, destroyed: clocked(vessel.destroyed, at) }
+		};
+	});
 }
 
 // the way along a heading, and to its right
@@ -206,12 +271,12 @@ function camera(time: number): Camera {
 	return { ...at, yaw: plan.from.yaw + shortest(facing - plan.from.yaw) * ease(through(time, ...plan.turn)) };
 }
 
-// how fast the stars stream past: only at warp, faster as the ship's speed rises from warp 1 towards its highest warp factor, in
-// steps of the logarithm of its speed, so they slow with it as it drops out
+// how fast the stars stream past: only while the ship is going faster than light, faster as its speed rises from warp 1 towards its
+// highest warp factor, in steps of the logarithm of its speed, so they slow with it as it drops out and stop as it falls below light
 export function pace(time: number): number {
-	const speeds = ship!.speeds;
-	const speed = warpingOn(plan.leg, span(), time);
-	return atWarp(plan.leg, time) && time < plan.leg.arrives ? Math.max(0, paces.light + (paces.top - paces.light) * Math.log(speed / speeds.light) / Math.log(speeds.top / speeds.light)) : 0;
+	const speeds = ship!.speeds,
+			speed = warpingOn(plan.leg, span(), time);
+	return atWarp(plan.leg, time) && time < plan.leg.arrives && speed >= speeds.light ? paces.light + (paces.top - paces.light) * Math.log(speed / speeds.light) / Math.log(speeds.top / speeds.light) : 0;
 }
 
 // inside a wormhole, how far ahead its conduit ends at the far mouth, as far off as the stars are, or null outside one
@@ -276,12 +341,14 @@ export function follow(next: Ship, now: number, running: boolean): void {
 
 // the ship's view this frame: each body in front of the camera, in perspective, from the furthest to the nearest, if it is big enough
 // to see, with a wormhole as open as the ship's nearness makes it, but not the far mouth of the one the ship is passing through, so its
-// conduit ends in open space, and the docking bay of each station near enough, by its middle; the subject is the station docked at,
-// the planet orbited or bound for, the wormhole or contact bound for, or the star
+// conduit ends in open space, the vessels and phenomena where they are now, and the docking bay of each station near enough, by its
+// middle; the subject is a vessel in view, a phenomenon in view, the station docked at, the planet orbited or bound for, the wormhole or
+// contact bound for, or the star
 export function frame(time: number): Frame {
 	const at = camera(time);
 	const { ahead, right } = axes(at.yaw);
-	const seen = bodies.filter(body => !(body.kind === "wormhole" && body.name === ship?.transit?.wormhole)).map(body => {
+	const drifts = phenomena(time);
+	const seen = [...bodies, ...vessels(time), ...drifts].filter(body => !(body.kind === "wormhole" && body.name === ship?.transit?.wormhole)).map(body => {
 		const forward = (body.x - at.x) * ahead.x + (body.y - at.y) * ahead.y;
 		const side = (body.x - at.x) * right.x + (body.y - at.y) * right.y;
 		const r = (body.kind === "station" ? body.r / (0.14 * forward) : body.r / forward) * openness(body, at, time);
@@ -302,7 +369,7 @@ export function frame(time: number): Frame {
 		return { body, forward, pose: { x: 0, y: 0, r: 0 }, bay, near: Math.hypot(middle.x - at.x, middle.y - at.y) };
 	}).filter(({ near }) => near < bayRange);
 	const name = ship?.docked ?? ship?.orbit ?? ship?.course?.station ?? ship?.course?.wormhole ?? ship?.course?.contact ?? ship?.course?.planet ?? "";
-	const subject = seen.find(({ body }) => body.kind !== "star" && body.name === name) ?? seen.find(({ body }) => body.kind === "star");
+	const subject = seen.find(({ body }) => body.kind === "vessel") ?? seen.find(({ body }) => body.kind === "phenomenon") ?? seen.find(({ body }) => body.kind !== "star" && body.name === name) ?? seen.find(({ body }) => body.kind === "star");
 	const jump = plan.leg.jumps;
 	const flash = jump === null ? 0 : time < jump ? Math.max(0, 1 - (jump - time) / flashRise) : Math.max(0, 1 - (time - jump) / flashFor);
 
@@ -310,11 +377,12 @@ export function frame(time: number): Frame {
 	const shake = plan.leg.drawn && time < plan.leg.arrives ? through(time, drawnFrom(plan.leg), plan.leg.arrives) ** 2 : 0;
 	return {
 		yaw: at.yaw,
-		sights: [...seen, ...bays].sort((a, b) => b.forward - a.forward).map(({ body, pose, bay }) => ({ kind: bay ? "bay" : body.kind, look: body.look, name: body.name, pose, bay })),
+		sights: [...seen, ...bays].sort((a, b) => b.forward - a.forward).map(({ body, pose, bay }) => ({ kind: bay ? "bay" : body.kind, look: body.look, name: body.name, pose, bay, combat: body.combat ?? null })),
 		focus: subject ? { x: Math.max(-0.45, Math.min(0.45, subject.pose.x)), y: Math.max(-0.45, Math.min(0.45, subject.pose.y)) } : { x: 0, y: 0 },
 		pace: pace(time),
 		flash,
 		shake,
-		conduit: tunnel(time)
+		conduit: tunnel(time),
+		immersion: immersion(drifts, at)
 	};
 }

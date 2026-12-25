@@ -1,12 +1,15 @@
 import { describeSystem, findSystem, known, placeSpot, wormholeSpot, type Position, type System } from "../starmap.ts";
 import { spokenList } from "../../shared/spoken.ts";
 import { bare } from "../words.ts";
+import { phenomenaIn } from "./phenomena.ts";
+import { vesselsIn } from "./vessels.ts";
 import { update } from "./view.ts";
 
 // something the sensors have found in a system that the chart does not show, such as an energy signature: what it is called and the
 // other names it is said or heard as, how a scan describes it, the system it is in, and where it lies there, in the system's own
-// units from its star
-export type Contact = { name: string; aliases: string[]; description: string; system: string; at: Position };
+// units from its star, and the hidden wormhole it is the signature of, or whether it is a vessel or a phenomenon, which the main viewer
+// draws as itself
+export type Contact = { name: string; aliases: string[]; description: string; system: string; at: Position; wormhole?: string; vessel?: boolean; phenomenon?: boolean };
 
 const contacts: Contact[] = [];
 
@@ -36,14 +39,21 @@ function signatures(system: System): Contact[] {
 		aliases: wormhole.signature!.aliases ?? [],
 		description: wormhole.signature!.description,
 		system: system.name,
-		at: wormholeSpot(system, wormhole)
+		at: wormholeSpot(system, wormhole),
+		wormhole: wormhole.name
 	}));
 }
 
-// the contacts in a system: the signatures of its hidden wormholes, then what a mission has found
+// the contacts in a system: the signatures of its hidden wormholes, what a mission has found, then the vessels and phenomena there, where
+// they are now
 export function contactsIn(name: string): Contact[] {
 	const system = findSystem(name);
-	return [...system ? signatures(system) : [], ...contacts.filter(contact => contact.system === name)];
+	return [
+		...system ? signatures(system) : [],
+		...contacts.filter(contact => contact.system === name),
+		...vesselsIn(name).map(vessel => ({ name: vessel.spec.name, aliases: vessel.spec.aliases, description: vessel.spec.description, system: name, at: vessel.at, vessel: true })),
+		...phenomenaIn(name).map(phenomenon => ({ name: phenomenon.spec.name, aliases: phenomenon.spec.aliases, description: phenomenon.spec.description, system: name, at: phenomenon.at, phenomenon: true }))
+	];
 }
 
 // a contact in a system by a name it goes by, or its first when none is given

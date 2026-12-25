@@ -344,7 +344,14 @@
 				<button class="lcars__bar-block lcars__bar-block--blue lcars__indicator lcars__setup-button" type="button" data-action="setup" aria-pressed="false">Setup</button>
 			</footer>
 		</div>
-		<div class="lcars__detonation" hidden><span>Signal lost</span></div>
+		<div class="lcars__lost" hidden>
+			<div class="lcars__lost-blast" hidden></div>
+			<div class="lcars__lost-note" hidden>
+				<p class="lcars__lost-title"></p>
+				<p class="lcars__lost-text"></p>
+				<button class="lcars__pill lcars__pill--red lcars__lost-restart" type="button" data-action="restart">Restart</button>
+			</div>
+		</div>
 		<script type="module" src="/src/main.ts"></script>
 	</body>
 </html>

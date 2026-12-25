@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
+import { subscribe } from "../server/events.ts";
 import { addContact, findContact, loseContact, setReadings } from "../server/ship/contacts.ts";
 import { legOf, ship } from "../server/ship/model.ts";
 import { laidInCourse, location, navigationState } from "../server/ship/navigation.ts";
 import { shipValues } from "../server/ship/systems.ts";
-import { bayHeading, baySpot, chart, discover, distance, edgeOf, findPlace, forget, findSystem, spot, wormholeSpot, type Position } from "../server/starmap.ts";
+import { bayHeading, baySpot, chart, discover, distance, edgeOf, findPlace, forget, findSystem, spot, stationSpot, systems, wormholeSpot, type Position } from "../server/starmap.ts";
 import { berthAt, clearing, lineUp } from "../shared/dock.ts";
 import { asking, setCondition, state } from "../server/state.ts";
 import { runTool } from "../server/tools.ts";
 import { along, berthing, drawnFrom, ends, shortest, turnFor, unberthing, way } from "../shared/motion.ts";
+import type { ShipView } from "../shared/view.ts";
 import { route, run } from "./helpers.ts";
 
 // move the clock on to the end of the journey under way
@@ -25,6 +27,27 @@ function jump(): void {
 function towards(from: Position, to: Position): number {
 	return Math.atan2(to.y - from.y, to.x - from.x);
 }
+
+// the ship as the browser is sent it, by connecting just long enough to be sent it
+function seen(): ShipView {
+	let found: ShipView | null = null,
+			closing = () => {};
+	subscribe({
+		writeHead() {},
+		write(text: string) {
+			const event = JSON.parse(/^data: (.*)/.exec(text)?.[1] ?? "null");
+			found = event?.type === "ship" ? event.ship : found;
+		},
+		on(name: string, done: () => void) {
+			closing = done;
+		}
+	} as never);
+	closing();
+	return found!;
+}
+
+// the ship's journeys are tested without wormholes' forces striking it, which the damage tests cover, so it is never lost on the way
+systems.forEach(system => system.wormholes?.forEach(wormhole => delete wormhole.damage));
 
 describe("navigation", () => {
 	it("starts docked at Earth Spacedock, in the berth of its docking bay, facing along it", () => {
@@ -136,11 +159,19 @@ describe("navigation", () => {
 		await run("lower shields");
 	});
 
-	it("docks at a station named in the course", async () => {
+	it("holds position near a station named in the course, and docks at the nearest station when told to", async () => {
+		const bajor = findSystem("Bajor")!,
+				station = bajor.stations!.find(item => item.name === "Deep Space 9")!;
 		await run("set course for Deep Space 9 and engage");
 		arrive();
 		assert.equal(ship.course?.station, "Deep Space 9");
+		assert.equal(ship.course!.short, true);
 		assert.equal(ship.course!.moves, ship.course!.departs);
+		arrive();
+		assert.equal(ship.docked, null);
+		assert.ok(Math.abs(distance(ship.local!, stationSpot(bajor, station)) - 0.25) < 1e-9);
+		assert.equal((await run("approach Deep Space 9")).reply, "We are holding position near Deep Space 9.");
+		assert.equal((await run("dock")).reply, "Moving to Deep Space 9 at full impulse.");
 		arrive();
 		assert.equal(ship.docked, "Deep Space 9");
 		assert.equal(ship.orbit, "Bajor");
@@ -254,6 +285,16 @@ describe("navigation", () => {
 		assert.equal(ship.local, null);
 	});
 
+	it("docks on arrival at a station in another system when told to dock there", async () => {
+		assert.match((await run("dock at Earth Spacedock")).reply, /^Course laid in for Earth Spacedock, /);
+		await run("engage");
+		arrive();
+		assert.equal(ship.course?.station, "Earth Spacedock");
+		assert.equal(ship.course!.short, false);
+		arrive();
+		assert.equal(ship.docked, "Earth Spacedock");
+	});
+
 	it("refuses an unknown place and a warp factor beyond the maximum", async () => {
 		assert.equal((await run("set course for Atlantis")).reply, "Unable to locate atlantis on the star charts.");
 		assert.equal((await run("warp 10")).reply, "Unable to comply. Maximum warp is 9.6.");
@@ -328,7 +369,7 @@ describe("approaching", () => {
 		assert.equal(route("move closer"), "approach");
 		assert.equal(route("take us closer to the wormhole"), "approach");
 		assert.equal(route("approach the anomaly at half impulse"), "approach");
-		assert.equal(route("take us to Mars"), "helm");
+		assert.equal(route("take us to Mars"), "set_course");
 	});
 
 	it("enters orbit of a planet it approaches", async () => {
@@ -361,7 +402,7 @@ describe("approaching", () => {
 		assert.equal((await run("move closer")).reply, "Please specify what to approach.");
 	});
 
-	it("detects a hidden wormhole as a signature, and is drawn in from its speed only once it comes within its pull, which the helm can't stop", async () => {
+	it("detects a hidden wormhole as a signature, which the viewer sees as the wormhole, and is drawn in from its speed only once it comes within its pull, which the helm can't stop", async () => {
 		const corvus = findSystem("Corvus")!,
 				mouth = wormholeSpot(corvus, corvus.wormholes![0]);
 		await run("go through the conduit");
@@ -378,6 +419,9 @@ describe("approaching", () => {
 		mock.timers.tick(1000);
 		assert.equal(ship.orbit, "Corvus II");
 		assert.equal(findContact("Corvus", "energy signature")?.name, "anomaly");
+		const layout = seen().systems.find(system => system.name === "Corvus")!;
+		assert.deepEqual(layout.wormholes.map(wormhole => [wormhole.name, wormhole.look]), [["Corvus conduit", "vortex"]]);
+		assert.deepEqual(layout.contacts, []);
 		assert.match((await run("scan")).reply, /\. Sensors detect an anomaly, with an unusual energy signature and gravimetric readings fluctuating wildly\. The warp trail ends here\.$/);
 		assert.equal((await run("approach the anomaly")).reply, "Breaking orbit. Approaching the anomaly at full impulse.");
 		while (!shipValues().pulled) {
@@ -416,7 +460,7 @@ describe("approaching", () => {
 });
 
 describe("planets by kind", () => {
-	it("goes to the nearest planet in the system, or the nearest of a class", async () => {
+	it("goes to the nearest planet in the system, or the nearest of a class, however the class is put", async () => {
 		mock.timers.tick(20000);
 		const corvus = findSystem("Corvus")!;
 		assert.equal(ship.system, "Corvus");
@@ -429,17 +473,18 @@ describe("planets by kind", () => {
 		assert.equal(ship.orbit, "Corvus II");
 		assert.match((await run("orbit the class B planet")).reply, /^Breaking orbit\. Moving to Corvus I at /);
 		assert.equal((await run("set course for the class M planet")).reply, "Unable to locate class m planet on the star charts.");
+		assert.equal((await run("set course for the K class planet")).reply, "Course laid in for Corvus II.");
 	});
 });
 
 describe("passing through", () => {
 	it("routes the ways of saying it, leaving orbit to the manoeuvres and courses to the helm", () => {
-		assert.equal(route("go through the wormhole"), "passage");
-		assert.equal(route("take us into the Bajoran wormhole"), "passage");
-		assert.equal(route("enter the conduit"), "passage");
-		assert.equal(route("go into orbit"), "manoeuvre");
-		assert.equal(route("enter standard orbit"), "manoeuvre");
-		assert.equal(route("take us into orbit of Mars"), "helm");
+		assert.equal(route("go through the wormhole"), "go_through");
+		assert.equal(route("take us into the Bajoran wormhole"), "go_through");
+		assert.equal(route("enter the conduit"), "go_through");
+		assert.equal(route("go into orbit"), "orbit");
+		assert.equal(route("enter standard orbit"), "orbit");
+		assert.equal(route("take us into orbit of Mars"), "orbit");
 	});
 
 	it("refuses to pass through a star, a planet or a sensor contact", async () => {
@@ -480,10 +525,10 @@ describe("turning", () => {
 		assert.equal(route("rotate 45 degrees to starboard"), "turn");
 		assert.equal(route("come about"), "turn");
 		assert.equal(route("bring us about"), "turn");
-		assert.equal(route("turn to face the star"), "turn");
-		assert.equal(route("show the planets on screen"), "show");
-		assert.equal(route("show star chart"), "display");
-		assert.equal(route("put it on screen"), "viewscreen");
+		assert.equal(route("turn to face the star"), "face");
+		assert.equal(route("show the planets on screen"), "show_on_viewer");
+		assert.equal(route("show star chart"), "star_chart_open");
+		assert.equal(route("put it on screen"), "viewer_on");
 	});
 
 	it("turns where it is, to port, to starboard and about", async () => {

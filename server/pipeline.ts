@@ -1,7 +1,7 @@
 import type { ServerResponse } from "node:http";
 import { authorised } from "./authorise.ts";
-import { hear, type Command, type Confirm, type Event, type Run, type Said, type Turn } from "./command.ts";
-import { commands } from "./commands.ts";
+import { hear, type Confirm, type Event, type Turn } from "./command.ts";
+import { recognise } from "./commands.ts";
 import config from "./config.ts";
 import { appendMemory } from "./memory.ts";
 import { replyStarted, voice } from "./speech.ts";
@@ -44,18 +44,11 @@ function log(question: string, reply: string): Promise<string> {
 	return appendMemory(`data/logs/${now.toISOString().slice(0, 10)}.md`, `- ${time} Crew: ${question.replace(/\s+/g, " ")} / Computer: ${reply}`);
 }
 
-// the first command that recognises what was said, which each mode's last command always does, with how to carry it out
-export function recognise(said: Said): { command: Command; run: Run } {
-	return commands().values()
-		.map(command => ({ command, run: command.match(said) }))
-		.find((found): found is { command: Command; run: Run } => found.run !== null)!;
-}
-
 // carry out what was said, restricted commands waiting for the authorisation code
 export function handler(history: Turn[], question: string): AsyncGenerator<Event> {
-	const said = hear(question, history);
-	const { command, run } = recognise(said);
-	return config.auth.tools.includes(command.name) ? authorised(said.code, said.text, run) : run();
+	const said = hear(question, history),
+			{ name, run } = recognise(said);
+	return config.auth.tools.includes(name) ? authorised(said.code, said.text, run) : run();
 }
 
 // stream an answer as newline-delimited JSON: sentences as they complete, then their audio, in order

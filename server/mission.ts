@@ -1,13 +1,16 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { changeAlert } from "./alert.ts";
-import { command, type Act, type Command, type Said } from "./command.ts";
+import { command, replies, type Act, type Command, type Handler, type Heard, type Said } from "./command.ts";
 import { announcement, receive } from "./comms.ts";
 import config from "./config.ts";
 import { broadcast, onConnect, type Value } from "./events.ts";
 import { push } from "./narrate.ts";
 import { addContact, loseContact, setReadings } from "./ship/contacts.ts";
-import { destroyShip, onDestroyed, openBreach, setShipValue, shipValues } from "./ship/systems.ts";
+import { findPhenomenonSpec, phenomenonValues } from "./ship/phenomena.ts";
+import { addPhenomenon, addVessel, clearSpace, dismissVessel } from "./ship/programs.ts";
+import { onLost, shipValues } from "./ship/systems.ts";
+import { findSpec, vesselValues, type Hail } from "./ship/vessels.ts";
 import { setMissionScene, setViewer, update } from "./ship/view.ts";
 import { hasVoice, keep, prepareLine } from "./speech.ts";
 import { discover, forget } from "./starmap.ts";
@@ -25,12 +28,13 @@ type Test = {
 // what a mission can do; text can include values in braces, such as "Hull integrity at {hull} percent."; a message is a hail that
 // waits to be answered, with what to do once it is, if the stage that sent it is still under way; a hidden system or wormhole can be
 // added to the chart; the sensors can find a contact the ship can approach, where a planet, station or wormhole of a system lies, even
-// a hidden one, and lose it again; the ship can be lost with it destroyed or captured
+// a hidden one, and lose it again; a vessel can be brought in, from a place in a system or ahead of the ship, arriving in about so many
+// seconds, with a hail of its own, and sent away to warp; a phenomenon can be brought in the same way, to drift through; the ship's
+// systems are its own, so a mission changes only its own values, and is won by ending it, or lost when the ship is
 type Action =
 	| { say: string }
 	| { message: { from: string; text: string; voice?: string; answered?: Action[] } }
 	| { sound: string }
-	| { effect: string }
 	| { play: string }
 	| { set: Record<string, Value> }
 	| { add: Record<string, number> }
@@ -40,13 +44,15 @@ type Action =
 	| { screen: string | null }
 	| { viewer: boolean }
 	| { alert: AlertCondition }
-	| { breach: true }
 	| { discover: string }
 	| { contact: { name: string; system: string; at: string; aliases?: string[] } }
 	| { lose: string }
+	| { vessel: { name: string; system?: string; from?: string; arrives?: number; hail?: Hail } }
+	| { dismiss: string }
+	| { phenomenon: { name: string; system?: string; from?: string; arrives?: number } }
 	| { after: number; do: Action[] }
 	| { if: Test; then: Action[]; else?: Action[] }
-	| { end: "won" | "lost" | "captured" };
+	| { end: "won" };
 
 // a command the mission understands: the ways of saying it, as patterns over the simplified words, and what it does;
 // the first whose pattern matches and whose test passes is used, and what a pattern captures is available as {1}, {2} and so on
@@ -103,8 +109,8 @@ type Running = {
 	clock: NodeJS.Timeout;
 };
 
-// the ship's values a mission can change
-const shipSettable = new Set(["hull", "shields", "weapons"]);
+// about how long a vessel or phenomenon brought in takes to reach the ship, in seconds, when the mission doesn't say
+const defaultArrival = 30;
 
 const folder = path.resolve(import.meta.dirname, "..", config.missions.folder);
 
@@ -125,9 +131,10 @@ function show(): void {
 	broadcast({ type: "mission", title: running?.mission.title ?? null });
 }
 
-// a value by name: the ship's own, such as hull, shields or the system it is in, or the mission's
+// a value by name: the ship's own, such as hull, shields or the system it is in, a vessel's or phenomenon's state by its name, or
+// the mission's
 function valueOf(sim: Running, name: string): Value | undefined {
-	return shipValues()[name] ?? sim.values[name];
+	return shipValues()[name] ?? vesselValues()[name] ?? phenomenonValues()[name] ?? sim.values[name];
 }
 
 // put values into text, whole numbers for numbers, and what a command captured for {1}, {2} and so on
@@ -147,14 +154,10 @@ function passes(test: Test | undefined, sim: Running): boolean {
 	);
 }
 
-// change a value: the ship's hull, shields or weapons, or one of the mission's own, kept within the mission's limits for it
+// change one of the mission's values, kept within the mission's limits for it
 function change(sim: Running, name: string, value: Value): void {
 	const limit = sim.mission.limits?.[name];
-	if (shipSettable.has(name)) {
-		setShipValue(name, value);
-	} else {
-		sim.values[name] = limit && typeof value === "number" ? Math.min(limit[1], Math.max(limit[0], value)) : value;
-	}
+	sim.values[name] = limit && typeof value === "number" ? Math.min(limit[1], Math.max(limit[0], value)) : value;
 }
 
 // carry out a mission's actions; what is said goes in the reply when there is one, and is pushed to the browser otherwise
@@ -178,8 +181,6 @@ function run(actions: Action[], reply: string[] | null): void {
 				});
 			} else if ("sound" in action) {
 				push("", action.sound);
-			} else if ("effect" in action) {
-				broadcast({ type: "effect", sound: action.effect });
 			} else if ("play" in action) {
 				push("", null, null, action.play);
 			} else if ("set" in action) {
@@ -201,8 +202,6 @@ function run(actions: Action[], reply: string[] | null): void {
 				setViewer(action.viewer);
 			} else if ("alert" in action) {
 				changeAlert(action.alert);
-			} else if ("breach" in action) {
-				openBreach();
 			} else if ("discover" in action) {
 				discover(action.discover);
 				update();
@@ -210,14 +209,17 @@ function run(actions: Action[], reply: string[] | null): void {
 				addContact(action.contact.name, action.contact.aliases ?? [], action.contact.system, action.contact.at);
 			} else if ("lose" in action) {
 				loseContact(action.lose);
+			} else if ("vessel" in action) {
+				addVessel(action.vessel.name, action.vessel.system ?? null, action.vessel.from ?? null, action.vessel.arrives ?? defaultArrival, action.vessel.hail ?? null);
+			} else if ("dismiss" in action) {
+				dismissVessel(action.dismiss);
+			} else if ("phenomenon" in action) {
+				addPhenomenon(action.phenomenon.name, action.phenomenon.system ?? null, action.phenomenon.from ?? null, action.phenomenon.arrives ?? defaultArrival);
 			} else if ("after" in action) {
 				sim.timers.push({ at: Date.now() + action.after * 1000, do: action.do });
 			} else if ("if" in action) {
 				run(passes(action.if, sim) ? action.then : action.else ?? [], reply);
-			} else if (action.end === "lost" || action.end === "captured") {
-				finish(action.end, reply);
-				destroyShip();
-			} else {
+			} else if ("end" in action) {
 				finish(action.end, reply);
 			}
 		}
@@ -235,14 +237,15 @@ function enter(name: string, reply: string[] | null): void {
 	run(sim.mission.stages[name].enter ?? [], reply);
 }
 
-// end the mission: won, lost with the ship destroyed or captured, or aborted; the ship keeps whatever damage it took, and the sensors
-// lose whatever the mission had them find
+// end the mission: won, lost with the ship destroyed or captured, or aborted; the ship keeps whatever damage it took, the sensors
+// lose whatever the mission had them find, and the vessels and phenomena it brought in are gone
 function finish(outcome: "won" | "lost" | "captured" | "ended", reply: string[] | null): void {
 	const sim = running!;
 	clearInterval(sim.clock);
 	running = null;
 	setCondition("normal");
 	loseContact(null);
+	clearSpace();
 	setReadings({});
 	setMissionScene(null);
 	const closing = outcome === "won" ? "Mission complete."
@@ -347,6 +350,13 @@ function lines(mission: Mission): [string, string][] {
 		} else if ("message" in action) {
 			found.push([announcement(action.message.from), "computer"], [action.message.text, action.message.voice && hasVoice(action.message.voice) ? action.message.voice : "computer"]);
 			walk(action.message.answered ?? []);
+		} else if ("phenomenon" in action) {
+			found.push(...Object.values(findPhenomenonSpec(action.phenomenon.name)?.lines ?? {}).map((line): [string, string] => [line, "computer"]));
+		} else if ("vessel" in action) {
+			const spec = findSpec(action.vessel.name),
+					hail = action.vessel.hail ?? spec?.hail;
+			found.push(...Object.values(spec?.lines ?? {}).map((line): [string, string] => [line, "computer"]));
+			found.push(...hail ? [[announcement(hail.from), "computer"], [hail.text, hail.voice && hasVoice(hail.voice) ? hail.voice : "computer"]] as [string, string][] : []);
 		} else if ("after" in action) {
 			walk(action.do);
 		} else if ("if" in action) {
@@ -384,13 +394,21 @@ export async function clip(name: string): Promise<Buffer | null> {
 	return valid ? readFile(path.join(folder, name)).catch(() => null) : null;
 }
 
-// starting a mission: "begin mission ion storm", or "start mission" for a list of them
-const begin = missionCommand("begin_mission", said => {
-	const asked = /^(?:begin|start|accept|load|initiate|commence|engage|run) (?:mission|missions)(?: (.+))?$/.exec(said.words);
-	return asked && (async reply => {
-		const all = await missions();
-		const name = squash(asked[1] ?? "");
-		const wanted = name ? all.find(item => squash(item.title).includes(name) || name.includes(squash(item.title))) : undefined;
+// mission commands the phrase tree reaches, by name, each reply kept so it is voiced from the store when said again
+function missionReplies(acts: Record<string, (heard: Heard) => Act>): Record<string, Handler> {
+	return replies(Object.fromEntries(Object.entries(acts).map(([name, act]) => [name, (heard: Heard): Act => async reply => {
+		await act(heard)(reply);
+		keep(reply.join(" "));
+	}])));
+}
+
+// starting a mission by name, "begin mission ion storm", or the list of them when none is named; listing them in the missions panel;
+// aborting the one under way; and its hints, "what now", "what are our orders"
+export const missionHandlers = missionReplies({
+	begin_mission: ({ rest }) => async reply => {
+		const all = await missions(),
+				name = squash(rest),
+				wanted = name ? all.find(item => squash(item.title).includes(name) || name.includes(squash(item.title))) : undefined;
 		if (running) {
 			reply.push(`Unable to comply. The ${running.mission.title} mission is under way. Say abort mission first.`);
 		} else if (wanted) {
@@ -398,36 +416,27 @@ const begin = missionCommand("begin_mission", said => {
 		} else {
 			reply.push(`Missions available: ${all.map(item => item.title).join(", ")}. Say begin mission, then its name.`);
 		}
-	});
-});
-
-// "list missions", "what missions are available", "show missions", which opens the missions panel
-const list = missionCommand("list_missions", said => /\b(?:missions|assignments)\b/.test(said.words) && /\b(?:list|what|which|available|show|any)\b/.test(said.words) ? async reply => {
-	const all = await missions();
-	broadcast({ type: "panel", panel: "missions" });
-	reply.push(all.map(item => `${item.title}: ${item.description}`).join(" "));
-} : null);
-
-// "abort mission", "end mission"
-const abort = missionCommand("abort_mission", said => /^(?:end|exit|stop|terminate|abort|cancel|abandon) (?:mission|missions)$/.test(said.words) ? reply => {
-	if (running) {
-		finish("ended", reply);
-	} else {
-		reply.push("No mission is in progress.");
+	},
+	list_missions: () => async reply => {
+		const all = await missions();
+		broadcast({ type: "panel", panel: "missions" });
+		reply.push(all.map(item => `${item.title}: ${item.description}`).join(" "));
+	},
+	abort_mission: () => reply => {
+		if (running) {
+			finish("ended", reply);
+		} else {
+			reply.push("No mission is in progress.");
+		}
+	},
+	mission_hints: () => reply => {
+		const given = running?.mission.stages[running.stage].hints ?? [];
+		reply.push(!running ? "No mission is in progress." : given.length ? given.join(" ") : "No suggestions at this time.");
 	}
-} : null);
-
-// "what now", "what are our orders", while a mission is under way
-const hints = missionCommand("mission_hints", said => {
-	const asked = running && /^(?:options|help|hints?|what (?:can|should|do) (?:i|we) do(?: now)?|what now|orders|what are (?:our|my) orders)$/.test(said.words);
-	const given = running?.mission.stages[running.stage].hints ?? [];
-	return asked ? reply => {
-		reply.push(given.length ? given.join(" ") : "No suggestions at this time.");
-	} : null;
 });
 
-// the commands of the mission under way
-const own = missionCommand("mission", said => {
+// the commands of the mission under way, which come before the phrase tree
+export const missionOwn = missionCommand("mission", said => {
 	const found = running ? understood(said.words) : null;
 	return found && (reply => {
 		running!.captured = found.captured;
@@ -435,12 +444,10 @@ const own = missionCommand("mission", said => {
 	});
 });
 
-export const missionCommands = [begin, list, abort, hints, own];
-
-// the ship lost to a failing hull ends the mission under way
-onDestroyed(() => {
+// the ship lost ends the mission under way, as it was destroyed or captured
+onLost(how => {
 	if (running) {
-		finish("lost", null);
+		finish(how === "captured" ? "captured" : "lost", null);
 	}
 });
 

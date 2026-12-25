@@ -232,7 +232,8 @@ export function star({ ctx, size, time }: View, arg: string | undefined, at: Pos
 	glow(ctx, size * at.x, size * at.y, r, [[0, "rgba(255, 255, 255, 1)"], [0.4, `rgba(${colour}, 0.9)`], [1, `rgba(${colour}, 0)`]]);
 }
 
-// an energy distortion, as a sensor contact appears: a pulsing core in turning wisps, with sparks circling it
+// an energy distortion, as a sensor contact or a wormhole of the anomaly look appears: a pulsing core in turning wisps, with sparks
+// circling it
 export function anomaly({ ctx, size, time }: View, at: Pose): void {
 	const r = size * at.r;
 	const pulse = 1 + 0.15 * Math.sin(time * 2.3);

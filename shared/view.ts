@@ -2,13 +2,13 @@
 
 export type Position = { x: number; y: number };
 
-// what the main viewer shows over the ship's own view: a mission's scene, its layers such as "borg-ship+beacon", or none when that
+// what the main viewer shows over the ship's own view: a mission's scene, its layers such as "beacon", or none when that
 // is null, its magnification, and whether it is on
 export type Screen = { scene: string | null; magnify: number; on: boolean };
 
 // a system as the main viewer flies through it: its name, the colour of its star, and where its star, planets, moons, stations,
-// wormholes and the sensor contacts in it lie in space, with each planet's class and whether it is a moon or assimilated, and how each
-// station looks and the way its docking bay runs
+// wormholes and the sensor contacts in it lie in space, with each planet's class and whether it is a moon or assimilated, how each
+// station looks and the way its docking bay runs, and how each wormhole looks
 export type Layout = {
 	name: string;
 	star: string;
@@ -16,8 +16,38 @@ export type Layout = {
 	y: number;
 	planets: { name: string; class: string; moon: boolean; assimilated: boolean; x: number; y: number }[];
 	stations: { name: string; look: string; bay: number; x: number; y: number }[];
-	wormholes: { name: string; x: number; y: number }[];
+	wormholes: { name: string; look: string; x: number; y: number }[];
 	contacts: { name: string; x: number; y: number }[];
+};
+
+// a vessel as the main viewer draws it: its name, how it looks and its radius, where it is in space, the way it is heading and how far
+// it moves each second, so it can be drawn moving until the next update, the colour of its weapon's beam, when it last fired at the ship
+// and when the ship last hit it and with which weapon, and when it was destroyed, in milliseconds from now, or null for never
+export type VesselView = {
+	name: string;
+	look: string;
+	size: number;
+	x: number;
+	y: number;
+	heading: number;
+	speed: number;
+	beam: string;
+	fired: number | null;
+	struck: number | null;
+	weapon: "phaser" | "torpedo" | null;
+	destroyed: number | null;
+};
+
+// a phenomenon as the main viewer draws it: its name, how it looks and its radius, where it is in space, the way it drifts and how far
+// each second, so it can be drawn moving until the next update
+export type PhenomenonView = {
+	name: string;
+	look: string;
+	radius: number;
+	x: number;
+	y: number;
+	heading: number;
+	speed: number;
 };
 
 // the ship: its name, the system it is in, if any, its passage through a wormhole, if it is in one: when it entered, telling one from
@@ -34,7 +64,10 @@ export type Layout = {
 // begins, in shares of the leg each second, and how long it spends clearing a docking bay and gliding into one, in milliseconds; the
 // course laid in at the helm,
 // waiting to be engaged: where it would set off from and go to, at what speed, and how long it would take, in milliseconds, unless it
-// cannot be done at that speed; its systems, and what the main viewer shows
+// cannot be done at that speed; its systems: whether the shields are raised and the energy they hold, the hull and its plating, as
+// percentages, the breached decks, each part and whether it works, whether the structural integrity field is on, when it was last hit,
+// in milliseconds, repairs, and whether the weapons are ready; what the main viewer shows; and whether the ship has been lost, destroyed
+// or captured, until a new one is commissioned
 export type ShipView = {
 	name: string;
 	system: string | null;
@@ -78,9 +111,19 @@ export type ShipView = {
 	} | null;
 	laidIn: { leaving: string; to: string; warp: number; impulse: number; takes: number | null } | null;
 	shields: boolean;
+	charge: number;
 	hull: number;
+	plating: number;
 	breaches: number[];
+	parts: PartView[];
+	integrity: boolean;
+	struck: number;
 	repairing: boolean;
 	weapons: boolean;
 	screen: Screen;
+	lost: "destroyed" | "captured" | null;
 };
+
+// one of the ship's parts a hit can knock out: what it is, as the computer core knows it, its name, and whether it is working, knocked
+// out, or knocked out and being repaired
+export type PartView = { part: string; name: string; status: "online" | "offline" | "repairing" };

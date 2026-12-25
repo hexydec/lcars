@@ -1,6 +1,6 @@
 import ical, { type ParameterValue } from "node-ical";
 import type { Day, Icon, Part, Readings } from "../shared/weather.ts";
-import { command } from "./command.ts";
+import { replies } from "./command.ts";
 import config from "./config.ts";
 import { broadcast } from "./events.ts";
 import { setViewer } from "./ship/view.ts";
@@ -276,25 +276,18 @@ export async function getCalendar(days: number): Promise<string> {
 	return "No calendar is configured. The user must add their published Outlook calendar link to config.local.json.";
 }
 
-// the only words a quick weather request may hold before any place, so that anything more specific, such as "will it rain at the weekend",
-// goes to the language model
-const weatherWords = new Set(["what", "whats", "s", "is", "how", "weather", "forecast", "today", "todays", "tomorrow", "tomorrows", "now", "currently", "current", "like", "going", "to", "be", "for", "it", "gonna", "will", "tell", "me", "give", "outside", "out", "there"]);
-
 // a weather request with an optional place after "in", and an optional day at the end
 const weatherPattern = /^(.*?)(?: in ((?:(?!today\b|tomorrow\b|now\b)\S+ ?)+?))?(?: (today|tomorrow|now))?$/u;
 
-// simple weather requests: now and today, or tomorrow, at home or in a named place, such as "what's the weather like in Paris tomorrow"
-export const weather = command("get_weather", said => {
-	const [, request = "", place = "", when = ""] = weatherPattern.exec(said.words) ?? [];
-	if (/\b(?:weather|forecast)\b/.test(request) && request.split(" ").every(word => weatherWords.has(word))) {
-		return async reply => {
-			const found = place ? await findPlace(place) : home;
-			if (found) {
-				reply.push(...await forecast(found, /\btomorrows?\b/.test(`${request} ${when}`) ? ["tomorrow"] : ["now", "today"]));
-			} else {
-				reply.push(`Unable to locate ${place}.`);
-			}
-		};
+// weather requests: now and today, or tomorrow, at home or in a named place, such as "what's the weather like in Paris tomorrow"
+export const weatherHandlers = replies({
+	weather: ({ path, rest }) => async reply => {
+		const [, request = "", place = "", when = ""] = weatherPattern.exec([...path, rest].join(" ")) ?? [],
+				found = place ? await findPlace(place) : home;
+		if (found) {
+			reply.push(...await forecast(found, /\btomorrows?\b/.test(`${request} ${when}`) ? ["tomorrow"] : ["now", "today"]));
+		} else {
+			reply.push(`Unable to locate ${place}.`);
+		}
 	}
-	return null;
 });

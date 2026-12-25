@@ -1,8 +1,8 @@
 import { authorised } from "./authorise.ts";
-import { say, type Command, type Event } from "./command.ts";
+import { say, type Command, type Event, type Handler } from "./command.ts";
 import config from "./config.ts";
 import { controlMusic, musicPlayer } from "./music.ts";
-import { destroyShip } from "./ship/systems.ts";
+import { loseShip } from "./ship/systems.ts";
 import { setCondition, setDestruct, state } from "./state.ts";
 
 // "self-destruct", "auto-destruct" or "destruct sequence"
@@ -21,10 +21,10 @@ function spoken(seconds: number): string {
 	return [minutes ? `${minutes} ${minutes === 1 ? "minute" : "minutes"}` : "", rest ? `${rest} ${rest === 1 ? "second" : "seconds"}` : ""].filter(Boolean).join(" ");
 }
 
-// the warp core overloads: the sequence ends, the ship is lost, and the interface shows the detonation
+// the warp core overloads: the sequence ends, the ship is lost, and the interface shows the explosion
 function detonate(): void {
-	state.destruct = null;
-	destroyShip();
+	setDestruct(null);
+	loseShip("destroyed");
 	setCondition("normal");
 }
 
@@ -69,8 +69,10 @@ export const destruct: Command = {
 	}
 };
 
-// every other command while the sequence runs
-export const lockdown: Command = {
-	name: "lockdown",
-	match: () => say("Unable to comply. Self-destruct sequence in progress.")
+// starting or cancelling the sequence as the phrase tree reaches it, which the command above has always taken first, and every other
+// command while the sequence runs
+export const destructHandlers: Record<string, Handler> = {
+	self_destruct: ({ said }) => destruct.match(said) ?? say("Unable to comply."),
+	cancel_destruct: ({ said }) => destruct.match(said) ?? say("Unable to comply."),
+	lockdown: () => say("Unable to comply. Self-destruct sequence in progress.")
 };

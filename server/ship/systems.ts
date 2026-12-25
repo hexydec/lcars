@@ -1,15 +1,15 @@
-import { receive } from "../comms.ts";
 import config from "../config.ts";
 import { broadcast, type Value } from "../events.ts";
 import { afterPushed, push } from "../narrate.ts";
-import { findSystem } from "../starmap.ts";
+import { findSystem, type Wormhole } from "../starmap.ts";
 import { state } from "../state.ts";
-import { launch, ship, weaponsReady } from "./model.ts";
-import { contactRange, halt, laidInCourse, location } from "./navigation.ts";
+import { hit, offlineList, onlineSaid, recharge, type Build, type Outcome, type Part } from "./damage.ts";
+import { launch, online, ship, weaponsReady, type Loss } from "./model.ts";
+import { contactRange, exposure, halt, laidInCourse, location } from "./navigation.ts";
 import { setMissionScene, update } from "./view.ts";
 
 // anything waiting on the ship being lost, such as a mission
-const destroyed: (() => void)[] = [];
+const lost: ((how: Loss) => void)[] = [];
 let vented = 0;
 
 // the decks, as said: "deck 3", or "decks 2 and 3"
@@ -17,11 +17,39 @@ export function decks(list: number[]): string {
 	return list.length === 1 ? `deck ${list[0]}` : `decks ${list.slice(0, -1).join(", ")} and ${list.at(-1)}`;
 }
 
+// how the ship is built, as its hits are worked out
+export function shipBuild(): Build {
+	return {
+		capacity: config.ship.shieldCapacity,
+		recharge: config.ship.shieldRecharge,
+		delay: config.ship.shieldDelay,
+		strength: config.ship.hullStrength,
+		plating: config.ship.plating,
+		integrity: config.ship.integrityProtection,
+		failure: config.ship.failureChance,
+		decks: config.ship.decks.length
+	};
+}
+
+// whether the ship has damage for repair crews to see to: a weakened hull, worn plating or a part knocked out
+export function damaged(): boolean {
+	return ship.hull < 100 || ship.plating < 100 || ship.offline.length > 0;
+}
+
+// the damage as said: the hull, the plating when it is worn, the breaches, the parts knocked out, the weapons when the hull is too weak
+// for them, and repairs under way
 export function damageReport(): string {
+	const plating = ship.plating < 100 ? ` Hull plating at ${Math.round(ship.plating)} percent.` : "";
 	const breaches = ship.breaches.length ? ` Hull breach${ship.breaches.length === 1 ? "" : "es"} on ${decks(ship.breaches)}.` : "";
-	const weapons = weaponsReady() ? "" : " Weapons are offline.";
+	const offline = ship.offline.length ? ` ${offlineList(ship.offline)}` : "";
+	const weak = online("weapons") && !weaponsReady() ? " Weapons are offline." : "";
 	const repairs = ship.repairing ? " Repair crews are at work." : "";
-	return ship.hull >= 100 && !breaches && !weapons ? "Hull integrity at 100 percent. All systems are operational." : `Hull integrity at ${Math.round(ship.hull)} percent.${breaches}${weapons}${repairs}`;
+	return !damaged() && !breaches ? "Hull integrity at 100 percent. All systems are operational." : `Hull integrity at ${Math.round(ship.hull)} percent.${plating}${breaches}${offline}${weak}${repairs}`;
+}
+
+// the shields as said: offline, lowered, or raised and how much of their energy they hold
+function shieldState(): string {
+	return !online("shields") ? offlineList(["shields"]) : ship.shields ? `Shields are raised, at ${Math.round(ship.charge / config.ship.shieldCapacity * 100)} percent.` : "Shields are lowered.";
 }
 
 // the ship's status, as said: the alert condition, where it is and how fast it is going, any course laid in, the shields and weapons,
@@ -33,7 +61,8 @@ export function shipStatus(): string {
 		location(),
 		ship.course || ship.orbit || ship.docked ? "" : "All stop.",
 		laid ? `A course is laid in for ${laid.to}, not yet engaged.` : "",
-		`Shields are ${ship.shields ? "raised" : "lowered"}.`,
+		shieldState(),
+		ship.integrity ? "Power is diverted to the structural integrity field." : "",
 		weaponsReady() ? "Weapons are ready." : "",
 		damageReport()
 	].filter(Boolean).join(" ");
@@ -45,28 +74,69 @@ function atStarbase(): boolean {
 	return station !== undefined && station.kind !== "station";
 }
 
-// once a second: open breaches vent atmosphere and weaken the hull, a starbase takes over repairs when the ship docks damaged,
-// and repairs go on until the ship is whole, which the computer announces
+// the wormhole whose forces are on the ship, and for how many seconds they have been
+let exposed: { wormhole: Wormhole | null; seconds: number } = { wormhole: null, seconds: 0 };
+
+// how many seconds repair crews have been at a part that is knocked out
+let restoring = 0;
+
+// once a second: the shields recharge, a wormhole's forces strike the ship as often as they do, open breaches vent atmosphere and
+// weaken the hull, a starbase takes over repairs when the ship docks damaged, and repairs go on until the ship is whole, restoring
+// the hull and its plating, and the parts knocked out one at a time, which the computer announces
 function tick(): void {
-	const starbase = atStarbase();
+	const starbase = atStarbase(),
+			wormhole = exposure(),
+			before = ship.charge;
+	recharge(ship, shipBuild(), Date.now());
+	if (ship.charge !== before) {
+		update();
+	}
+	exposed = { wormhole, seconds: wormhole === exposed.wormhole ? exposed.seconds + 1 : 1 };
+	if (wormhole?.damage && exposed.seconds % wormhole.damage.every === 0) {
+		hitShip(wormhole.damage.power);
+	}
 	vented = ship.breaches.length ? vented + 1 : 0;
 	if (vented && vented % config.ship.ventSeconds === 0) {
 		setHull(ship.hull - config.ship.ventDamage);
 	}
-	if (starbase && !ship.repairing && (ship.hull < 100 || ship.breaches.length || !ship.weapons)) {
+	if (starbase && !ship.repairing && (damaged() || ship.breaches.length)) {
 		ship.breaches = [];
 		ship.repairing = true;
 		push(`${ship.docked} repair crews are at work.`);
 		update();
 	}
 	if (ship.repairing && !ship.breaches.length) {
-		ship.hull = Math.min(100, ship.hull + (starbase ? config.ship.dockRepairRate : config.ship.repairRate));
-		if (ship.hull >= 100) {
-			ship.repairing = false;
-			ship.weapons = true;
-			push("Repairs are complete. All systems are operational.");
-		}
-		update();
+		repair(starbase ? config.ship.dockRepairRate : config.ship.repairRate, starbase ? 2 : 1);
+	}
+}
+
+// a second of repairs, at a rate in percent each second and a pace for bringing parts back, until the ship is whole
+function repair(rate: number, pace: number): void {
+	const part = ship.offline[0];
+	restoring = part ? restoring + pace : 0;
+	ship.hull = Math.min(100, ship.hull + rate);
+	ship.plating = Math.min(100, ship.plating + rate);
+	if (part && restoring >= config.ship.systemRepairSeconds) {
+		restoring = 0;
+		ship.offline = ship.offline.slice(1);
+		push(onlineSaid(part));
+	}
+	if (!damaged()) {
+		ship.repairing = false;
+		push("Repairs are complete. All systems are operational.");
+	}
+	update();
+}
+
+// the hull integrity as it falls, with warnings as it weakens, and the ship is lost when it fails
+function warnHull(before: number): void {
+	if (ship.hull <= 0) {
+		push("Warning: hull failure.");
+		loseShip("destroyed");
+	} else if (before >= 25 && ship.hull < 25) {
+		push("Warning: hull integrity critical.");
+	} else if (before >= 50 && ship.hull < 50) {
+		push(`Warning: hull integrity at ${Math.round(ship.hull)} percent.`);
 	}
 }
 
@@ -74,41 +144,77 @@ function tick(): void {
 function setHull(value: number): void {
 	const before = ship.hull;
 	ship.hull = Math.min(100, Math.max(0, value));
-	if (ship.hull <= 0) {
-		push("Warning: hull failure.");
-		destroyShip();
-	} else if (before >= 25 && ship.hull < 25) {
-		push("Warning: hull integrity critical.");
-	} else if (before >= 50 && ship.hull < 50) {
-		push(`Warning: hull integrity at ${Math.round(ship.hull)} percent.`);
-	}
+	warnHull(before);
 	update();
 }
 
-// the ship is lost: anything waiting on it hears first, the viewer goes dead after what is being said,
-// and Starfleet commissions a new ship where the config says
-export function destroyShip(): void {
-	ship.hull = 0;
+// what a part knocked out does at once: without warp drive or impulse engines the ship stops, unless something is drawing it in,
+// without the shield generator the shields fall, and without the structural integrity field its power is lost
+function knockedOut(part: Part): string {
+	const course = ship.course,
+			stops = course !== null && !course.pulled && ((part === "warp" && course.warp > 0) || (part === "impulse" && course.warp === 0));
+	if (stops) {
+		halt();
+	}
+	if (part === "shields") {
+		ship.shields = false;
+	}
+	if (part === "integrity") {
+		ship.integrity = false;
+	}
+	return [`Warning: ${offlineList([part]).toLowerCase()}`, stops && part === "warp" ? "Dropping out of warp." : stops ? "All stop." : "", part === "shields" ? "Shields are down." : ""].filter(Boolean).join(" ");
+}
+
+// the ship is hit with so much energy, a share of it passing through the shields: they take what they can, and the computer warns as
+// they empty, as the hull is breached or a part knocked out, and as the hull weakens
+export function hitShip(power: number, bypass = 0): Outcome {
+	const before = ship.hull,
+			outcome = hit(ship, shipBuild(), power, Date.now(), bypass);
+	if (outcome.emptied) {
+		push("Warning: shields have failed.");
+	}
+	if (outcome.breached) {
+		push(`Hull breach on deck ${outcome.breached}.`);
+	}
+	if (outcome.failed) {
+		push(knockedOut(outcome.failed));
+	}
+	warnHull(before);
 	update();
-	destroyed.forEach(handler => handler());
-	afterPushed(() => broadcast({ type: "destruct", remaining: null, detonated: true }));
+	return outcome;
+}
+
+// the ship is lost, destroyed or captured, where it is: anything waiting on it hears first, and the interface shows the loss after what
+// is being said, until a new ship is commissioned
+export function loseShip(how: Loss): void {
 	halt();
+	ship.hull = how === "destroyed" ? 0 : ship.hull;
+	ship.lost = how;
+	lost.forEach(handler => handler(how));
+	update();
+	afterPushed(() => broadcast({ type: "lost", how }));
+}
+
+// Starfleet commissions a new ship where the config says, in place of the one lost
+export function restartShip(): void {
 	Object.assign(ship, launch());
 	setMissionScene(null);
-	afterPushed(() => receive("Starfleet Command", `Captain, your ship has been lost. A replacement has been commissioned, and is waiting for you at ${config.ship.start}.`, "admiral"));
 }
 
 // run something when the ship is lost, such as failing a mission
-export function onDestroyed(handler: () => void): void {
-	destroyed.push(handler);
+export function onLost(handler: (how: Loss) => void): void {
+	lost.push(handler);
 }
 
 // the ship as a mission sees it: values it can test, such as the contact it is approaching, how far the nearest contact is, or the
-// wormhole it is passing through, of which it can change the hull, shields and weapons
+// wormhole it is passing through
 export function shipValues(): Record<string, Value> {
 	return {
 		hull: ship.hull,
 		shields: ship.shields,
+		charge: ship.charge,
+		plating: ship.plating,
+		integrity: ship.integrity,
 		weapons: weaponsReady(),
 		breaches: ship.breaches.length,
 		repairing: ship.repairing,
@@ -124,26 +230,9 @@ export function shipValues(): Record<string, Value> {
 	};
 }
 
-export function setShipValue(name: string, value: Value): void {
-	if (name === "hull") {
-		setHull(Number(value));
-	} else if (name === "shields") {
-		ship.shields = value === true;
-	} else if (name === "weapons") {
-		ship.weapons = value === true;
+// the ship's second goes on until it is lost, as a lost ship neither recharges, vents nor is repaired
+setInterval(() => {
+	if (!ship.lost) {
+		tick();
 	}
-	update();
-}
-
-// a hull breach opens on a deck that has none, which the computer announces
-export function openBreach(): void {
-	const intact = Array.from({ length: config.ship.decks.length },(_, i) => i + 1).filter(deck => !ship.breaches.includes(deck));
-	if (intact.length) {
-		const deck = intact[Math.floor(Math.random() * intact.length)];
-		ship.breaches = [...ship.breaches, deck].sort();
-		push(`Hull breach on deck ${deck}.`);
-		update();
-	}
-}
-
-setInterval(tick, 1000);
+}, 1000);

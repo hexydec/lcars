@@ -29,40 +29,28 @@
 		"arrived": {
 			"enter": [
 				{ "say": "Beginning charting." },
-				{ "after": 10, "do": [{ "stage": "storm" }] }
+				{ "after": 8, "do": [{ "phenomenon": { "name": "ion storm", "arrives": 25 } }, { "stage": "storm" }] }
 			],
-			"commands": [
-				{
-					"heard": ["scan(?: .*)?", "(?:run|perform|begin) (?:a )?(?:sensor )?(?:scan|sweep)(?: .*)?"],
-					"do": [{ "say": "Sensors detect an ion storm approaching at high speed. Recommend raising shields." }]
-				}
-			],
-			"hints": ["Try a sensor scan of the system, or put it on screen and magnify."]
+			"hints": ["Charting is under way. Try a sensor scan of the system."]
 		},
 		"storm": {
 			"enter": [
 				{ "alert": "yellow" },
-				{ "screen": "storm" },
 				{ "sound": "warning" },
-				{ "say": "Warning: the ion storm is upon us." },
-				{ "after": 24, "do": [{ "stage": "clear" }] }
+				{ "say": "Sensors detect an ion storm approaching at high speed. Recommend raising shields." }
 			],
-			"every": [
-				{ "seconds": 4, "when": { "is": { "shields": false } }, "do": [{ "add": { "hull": -20 } }, { "if": { "above": { "hull": 50 } }, "then": [{ "say": "Hull integrity at {hull} percent." }] }] }
+			"readings": {
+				"Kaelon": "An ion storm is crossing the system. It will strike the hull while the ship is inside it."
+			},
+			"watch": [
+				{ "when": { "is": { "ion storm": "passed" } }, "do": [{ "stage": "clear" }] }
 			],
-			"commands": [
-				{
-					"heard": ["scan(?: .*)?", "(?:run|perform|begin) (?:a )?(?:sensor )?(?:scan|sweep)(?: .*)?"],
-					"do": [{ "say": "The ion storm surrounds the ship. It will pass in a few moments." }]
-				}
-			],
-			"hints": ["The storm is damaging the hull. Raise the shields."]
+			"hints": ["Raise the shields before the storm reaches us, and keep them up until it has passed. Put it on screen to watch it come."]
 		},
 		"clear": {
 			"enter": [
 				{ "alert": "normal" },
-				{ "screen": null },
-				{ "say": "We are clear of the ion storm. Hull integrity at {hull} percent." },
+				{ "say": "Hull integrity at {hull} percent." },
 				{ "if": { "above": { "hull": 50 } }, "then": [{ "say": "Charting of the Kaelon system is complete." }], "else": [{ "say": "The ship is badly damaged, but charting is complete." }] },
 				{ "message": { "from": "Starfleet Command", "voice": "admiral", "text": "Well done. Your charts of the Kaelon system will be of great use to the fleet. Return to a starbase at your convenience. Starfleet out." } },
 				{ "after": 2, "do": [{ "end": "won" }] }

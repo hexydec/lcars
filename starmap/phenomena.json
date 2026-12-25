@@ -1,0 +1,17 @@
+{
+	"phenomena": [
+		{
+			"name": "ion storm",
+			"aliases": ["storm", "ion storms", "the storm"],
+			"description": "an ion storm",
+			"look": "storm",
+			"radius": 0.8,
+			"speed": 0.5,
+			"damage": { "power": 20, "every": 3 },
+			"lines": {
+				"engulfing": "Warning: the ion storm is upon us.",
+				"passed": "We are clear of the ion storm."
+			}
+		}
+	]
+}

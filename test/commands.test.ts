@@ -13,15 +13,15 @@ const routes: [string, string][] = [
 	["red alert", "set_alert"],
 	["Go to yellow alert.", "set_alert"],
 	["condition blue", "set_alert"],
-	["stand down", "set_alert"],
-	["cancel red alert", "set_alert"],
+	["stand down", "stand_down"],
+	["cancel red alert", "stand_down"],
 	["What does red alert mean?", "model"],
-	["status report", "ship_systems"],
-	["systems report", "ship_systems"],
+	["status report", "ship_status"],
+	["systems report", "ship_status"],
 	["run a diagnostic", "status_report"],
 	["computer status", "status_report"],
-	["What's the weather like?", "get_weather"],
-	["what's the weather like in Paris tomorrow", "get_weather"],
+	["What's the weather like?", "weather"],
+	["what's the weather like in Paris tomorrow", "weather"],
 	["Will it rain at the weekend?", "model"],
 	["Where is Commander Riker?", "locate_crew"],
 	["who is on the bridge", "locate_crew"],
@@ -29,42 +29,47 @@ const routes: [string, string][] = [
 	["play the prodigy", "play_music"],
 	["shuffle drum and bass", "play_music"],
 	["Play destination unknown on shuffle.", "play_music"],
-	["set a course for Vulcan", "helm"],
-	["Set course for the Vulcan system, warp 6, engage.", "helm"],
-	["warp 6", "helm"],
-	["maximum warp, engage", "helm"],
-	["engage", "helm"],
-	["half impulse", "helm"],
-	["all stop", "helm"],
-	["set course for Atlantis", "helm"],
-	["standard orbit", "manoeuvre"],
-	["enter orbit around Mars", "manoeuvre"],
-	["break orbit", "manoeuvre"],
-	["dock at Deep Space 9", "manoeuvre"],
-	["undock", "manoeuvre"],
-	["leave spacedock", "manoeuvre"],
-	["depart Deep Space 9", "manoeuvre"],
-	["undock from the station", "manoeuvre"],
-	["where are we", "charts"],
-	["how far is Vulcan", "charts"],
-	["how long to get to Bajor at warp 9", "charts"],
-	["nearest starbase", "charts"],
-	["scan system", "charts"],
-	["tell me about Andoria", "charts"],
-	["eta", "charts"],
-	["shields up", "ship_systems"],
-	["lower shields", "ship_systems"],
-	["damage report", "ship_systems"],
-	["seal deck 3", "ship_systems"],
-	["fire phasers", "ship_systems"],
-	["on screen", "viewscreen"],
-	["magnify factor four", "viewscreen"],
-	["zoom out", "viewscreen"],
-	["viewer off", "viewscreen"],
-	["show the star chart", "display"],
-	["show viewscreen", "viewscreen"],
-	["show me the main viewer", "viewscreen"],
-	["close star chart", "display"],
+	["set a course for Vulcan", "set_course"],
+	["Set course for the Vulcan system, warp 6, engage.", "set_course"],
+	["warp 6", "set_speed"],
+	["maximum warp, engage", "set_speed"],
+	["engage", "engage"],
+	["half impulse", "set_speed"],
+	["all stop", "all_stop"],
+	["set course for Atlantis", "set_course"],
+	["standard orbit", "orbit"],
+	["enter orbit around Mars", "orbit"],
+	["break orbit", "break_orbit"],
+	["dock at Deep Space 9", "dock"],
+	["undock", "undock"],
+	["leave spacedock", "undock"],
+	["depart Deep Space 9", "undock"],
+	["undock from the station", "undock"],
+	["where are we", "position_report"],
+	["how far is Vulcan", "distance"],
+	["how long to get to Bajor at warp 9", "distance"],
+	["nearest starbase", "nearest_starbase"],
+	["scan system", "sensor_scan"],
+	["tell me about Andoria", "about_place"],
+	["eta", "arrival_time"],
+	["shields up", "raise_shields"],
+	["lower shields", "lower_shields"],
+	["damage report", "damage_report"],
+	["seal deck 3", "seal_breach"],
+	["fire phasers", "fire"],
+	["fire photon torpedoes at them", "fire"],
+	["hail them", "hail_vessel"],
+	["open hailing frequencies", "hail_vessel"],
+	["rotate shield harmonics", "rotate_harmonics"],
+	["remodulate phasers", "remodulate_weapons"],
+	["on screen", "viewer_on"],
+	["magnify factor four", "magnify"],
+	["zoom out", "zoom_out"],
+	["viewer off", "viewer_off"],
+	["show the star chart", "star_chart_open"],
+	["show viewscreen", "viewer_on"],
+	["show me the main viewer", "viewer_on"],
+	["close star chart", "star_chart_close"],
 	["any messages", "check_messages"],
 	["replay last message", "replay_message"],
 	["show missions", "list_missions"],
@@ -77,9 +82,9 @@ const routes: [string, string][] = [
 	["authorisation Picard four seven alpha", "authorisation"],
 	["command authorisation Picard four seven alpha", "authorisation"],
 	["What is the capital of France?", "model"],
-	["Remember that my favourite drink is Earl Grey.", "model"],
-	["set a timer for five minutes", "model"],
-	["pause", "model"],
+	["Remember that my favourite drink is Earl Grey.", "write_memory"],
+	["set a timer for five minutes", "set_timer"],
+	["pause", "pause_music"],
 	["the weather was lovely yesterday", "model"]
 ];
 
@@ -137,9 +142,9 @@ describe("routing", () => {
 
 	it("controls the music only while some is queued", () => {
 		musicPlayer().queue.push({ path: "a.mp3", title: "Firestarter", album: "", artist: "The Prodigy" });
-		assert.equal(route("pause"), "music_control");
-		assert.equal(route("next track"), "music_control");
-		assert.equal(route("turn the music off"), "music_control");
+		assert.equal(route("pause"), "pause_music");
+		assert.equal(route("next track"), "next_track");
+		assert.equal(route("turn the music off"), "stop_music");
 		assert.equal(route("pause the war in heaven"), "model");
 		musicPlayer().queue.length = 0;
 	});
@@ -197,7 +202,7 @@ describe("replies", () => {
 
 	it("logs a command as said and names it", async () => {
 		const { events } = await run("shields up");
-		assert.deepEqual(events.slice(0, 2), [{ type: "log", question: "shields up" }, { type: "action", text: "ship_systems", confirm: "executed" }]);
+		assert.deepEqual(events.slice(0, 2), [{ type: "log", question: "shields up" }, { type: "action", text: "raise_shields", confirm: "executed" }]);
 	});
 
 	it("answers a hail on screen, once, doing what was to be done once it was answered", async () => {
@@ -207,7 +212,7 @@ describe("replies", () => {
 		assert.equal(route("on screen"), "answer_hail");
 		assert.equal((await run("on screen")).reply, "On screen.");
 		assert.equal(answered, 1);
-		assert.equal(route("on screen"), "viewscreen");
+		assert.equal(route("on screen"), "viewer_on");
 		assert.equal((await run("replay last message")).reply, "Message from Admiral Picard.");
 		assert.equal(answered, 1);
 	});

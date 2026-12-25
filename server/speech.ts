@@ -82,7 +82,12 @@ const stock = [
 	"Red alert.", "Yellow alert.", "Blue alert.", "Standing down.", "Shields raised.", "Shields lowered.", "Shields are already raised.", "Shields are already lowered.",
 	"Mission aborted.", "Mission complete.", "Mission failed. The ship was destroyed.", "No mission is in progress.", "No suggestions at this time.", "On screen.", "Viewer off.", "Normal view.",
 	"Warning: hull failure.", "Warning: hull integrity critical.", "Repairs are complete. All systems are operational.", "Repair crews dispatched. I will tell you when repairs are complete.", "There is no damage to repair.",
-	"Phasers and photon torpedoes are ready.", "Weapons are offline.", "There is no target.", "Unable to comply. Weapons are offline.", "No new messages.", "There are no messages.", "Messages cleared.", "Star chart.",
+	"Warning: shields have failed.", "Warning: warp drive is offline. Dropping out of warp.", "Warning: warp drive is offline.", "Warning: impulse engines are offline. All stop.", "Warning: impulse engines are offline.", "Warning: weapons are offline.", "Warning: shield generator is offline. Shields are down.", "Warning: sensors are offline.", "Warning: communications are offline.", "Warning: structural integrity field is offline.",
+	"Warp drive is back online.", "Impulse engines are back online.", "Weapons are back online.", "Shield generator is back online.", "Sensors are back online.", "Communications are back online.", "Structural integrity field is back online.",
+	"Unable to comply. Warp drive is offline.", "Unable to comply. Impulse engines are offline.", "Unable to comply. Shield generator is offline.", "Unable to comply. Sensors are offline.", "Unable to comply. Communications are offline.", "Unable to comply. Structural integrity field is offline.",
+	"Diverting power to the structural integrity field.", "The structural integrity field is already at maximum.", "Structural integrity field at normal power.", "The structural integrity field is at normal power.",
+	"Phasers and photon torpedoes are ready.", "Weapons are offline.", "There is no target.", "Unable to comply. Weapons are offline.",
+	"Shield harmonics rotated.", "Unable to comply. Shields are lowered.", "Phaser frequencies remodulated.", "There is no one to hail.", "There is no response.", "Mission failed. The ship was captured.", "No new messages.", "There are no messages.", "Messages cleared.", "Star chart.",
 	"Timer set.", "Reminder set.", "Timer cancelled.", "Reminder cancelled.", "Timer complete."
 ];
 

@@ -31,6 +31,13 @@ export type Command = { name: string; match: (said: Said) => Run | null };
 // a reply in words, added to by a command as it is carried out
 export type Act = (reply: string[]) => void | Promise<void>;
 
+// a command as the phrase tree reached it: what was said, the words each keyword along the way matched, what follows them, and the
+// words each placeholder matched by its name, such as the place in "where is Vulcan"
+export type Heard = { said: Said; path: string[]; rest: string; named: Record<string, string> };
+
+// carrying out a command the phrase tree reached
+export type Handler = (heard: Heard) => Run;
+
 const codeWord = /\bauthori[sz](?:ation|e)\b/i;
 
 // hear a command, splitting off any authorisation code
@@ -41,21 +48,31 @@ export function hear(input: string, history: Turn[] = []): Said {
 	return { text, words: bare(text), code, history };
 }
 
+// a reply in words carried out: logged as what was said, shown by the command's name, with the reply spoken
+function spoken(name: string, said: Said, act: Act): Run {
+	return async function* () {
+		const reply: string[] = [];
+		yield { type: "log", question: said.text };
+		yield { type: "action", text: name, confirm: "executed" };
+		await act(reply);
+		yield { type: "text", text: reply.join(" ") || "Acknowledged." };
+	};
+}
+
 // a command that replies in words: logged as what was said, shown by its name, with the reply spoken
 export function command(name: string, match: (said: Said) => Act | null): Command {
 	return {
 		name,
 		match: said => {
 			const act = match(said);
-			return act && async function* () {
-				const reply: string[] = [];
-				yield { type: "log", question: said.text };
-				yield { type: "action", text: name, confirm: "executed" };
-				await act(reply);
-				yield { type: "text", text: reply.join(" ") || "Acknowledged." };
-			};
+			return act && spoken(name, said, act);
 		}
 	};
+}
+
+// commands the phrase tree reaches that reply in words, by name, each logged as what was said, shown by its name, with the reply spoken
+export function replies(acts: Record<string, (heard: Heard) => Act>): Record<string, Handler> {
+	return Object.fromEntries(Object.entries(acts).map(([name, act]) => [name, (heard: Heard) => spoken(name, heard.said, act(heard))]));
 }
 
 // a reply given without logging or naming a command, such as a refusal

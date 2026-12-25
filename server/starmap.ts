@@ -18,18 +18,29 @@ export type Station = { name: string; kind: "starbase" | "station" | "shipyard";
 const stationLooks: Record<Station["kind"], string> = { starbase: "spacedock", shipyard: "drydock", station: "regula" };
 
 // one mouth of a wormhole: the system its other mouth is in, which goes by the same name, how long the ship takes to pass through
-// from this mouth, in seconds, and whether the chart hides it until the ship finds it; while it is hidden, the sensors can detect it
-// as a signature, by the name and other names it goes by, as described in a scan, and it can open and draw in a ship that comes
-// within its pull, in the system's units
+// from this mouth, in seconds, how the main viewer draws it, the energy its forces strike a ship with and how often, in seconds, while
+// it is drawn into this mouth and passes through from it, and whether the chart hides it until the ship finds it; while it is hidden,
+// the sensors can detect it as a signature, by the name and other names it goes by, as described in a scan, and it can open and draw
+// in a ship that comes within its pull, in the system's units
 export type Wormhole = {
 	name: string;
 	to: string;
 	seconds: number;
+	look?: WormholeLook;
+	damage?: { power: number; every: number };
 	aliases?: string[];
 	undiscovered?: boolean;
 	signature?: { name: string; aliases?: string[]; description: string };
 	pull?: number;
 };
+
+// how a wormhole's mouth is drawn: a swirling vortex, or an energy distortion of turning wisps and sparks
+export type WormholeLook = "vortex" | "anomaly";
+
+// how the main viewer draws a wormhole's mouth: by its look, or as a vortex
+export function wormholeLook(wormhole: Wormhole): WormholeLook {
+	return wormhole.look ?? "vortex";
+}
 
 // a star system on the chart, in light years from Sol, with the east of the chart at positive x and the north at positive y;
 // its main planet is the one ships orbit when no other is named, and the chart hides it until the ship finds it when undiscovered

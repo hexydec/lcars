@@ -1,0 +1,45 @@
+{
+	"vessels": [
+		{
+			"name": "Borg cube",
+			"aliases": ["cube", "borg", "borg ship", "borg vessel", "borg cube"],
+			"description": "a Borg cube",
+			"look": "cube",
+			"size": 0.03,
+			"speed": 5,
+			"program": "hostile",
+			"build": { "capacity": 1000, "recharge": 20, "delay": 3, "strength": 20000, "plating": 0.8, "integrity": 0.5, "failure": 0, "decks": 1 },
+			"weapons": { "power": 40, "every": 8, "range": 1.5, "sound": "borgWeapon", "beam": "120, 255, 150" },
+			"adapts": { "shields": 0.1, "weapons": 0.34 },
+			"adaptSound": "borgAdapt",
+			"boards": 1.5,
+			"patience": 30,
+			"hail": {
+				"from": "the Borg Collective",
+				"text": "We are the Borg. Lower your shields and surrender your ship. We will add your biological and technological distinctiveness to our own. Resistance is futile."
+			},
+			"lines": {
+				"firing": "The Borg vessel is firing.",
+				"impatient": "The Borg are not waiting for an answer.",
+				"locking": "The Borg are locking on to the crew. Recommend raising shields.",
+				"boarding": "Borg drones have beamed aboard. Intruders on all decks. The ship is being assimilated.",
+				"adapted": "Warning: the Borg have adapted to our shield frequency. Shields are failing.",
+				"immune": "Direct hit. No effect. The Borg have adapted to our weapons.",
+				"hailed": "There is no response. The Borg do not negotiate."
+			}
+		},
+		{
+			"name": "Federation courier",
+			"aliases": ["courier", "courier ship", "federation ship", "shuttle"],
+			"description": "a Federation courier",
+			"look": "courier",
+			"size": 0.008,
+			"speed": 3,
+			"program": "messenger",
+			"build": { "capacity": 60, "recharge": 3, "delay": 4, "strength": 150, "plating": 0.3, "integrity": 0.5, "failure": 0.04, "decks": 1 },
+			"lines": {
+				"hailed": "The courier is standing by."
+			}
+		}
+	]
+}

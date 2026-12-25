@@ -1,11 +1,8 @@
-import { afterNarration } from "./conversation.ts";
 import { element } from "./dom.ts";
 import { on } from "./events.ts";
 import { display, register } from "./panels.ts";
-import { showReplacement } from "./ship.ts";
 
 const time = element(".lcars__destruct-time");
-const detonation = element(".lcars__detonation");
 
 // the controls locked while the sequence runs: the panels, the log, answering hails, the alert, the shields, help and setup
 const locked = document.querySelectorAll<HTMLButtonElement>(".lcars__sidebar [data-action], [data-action=clear], [data-action=answer], [data-action=alert], [data-action=shields], [data-action=help], [data-action=setup]");
@@ -31,9 +28,8 @@ function lock(on: boolean): void {
 	display(on ? "destruct" : "viewscreen");
 }
 
-// the countdown starts or ends, and when the warp core overloads the screen goes dead for a while after what is being said,
-// before the replacement ship is shown
-on("destruct", ({ remaining, detonated }) => {
+// the countdown starts or ends, as the warp core overloads, when the ship is lost
+on("destruct", ({ remaining }) => {
 	clearInterval(countdown);
 	if (remaining !== null) {
 		const ends = Date.now() + remaining;
@@ -42,13 +38,6 @@ on("destruct", ({ remaining, detonated }) => {
 	}
 	if ((remaining !== null) !== active) {
 		lock(remaining !== null);
-	}
-	if (detonated) {
-		afterNarration(() => {
-			detonation.hidden = false;
-			setTimeout(() => detonation.hidden = true, 15000);
-			showReplacement();
-		});
 	}
 });
 

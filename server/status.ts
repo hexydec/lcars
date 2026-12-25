@@ -1,6 +1,6 @@
 import { statfs } from "node:fs/promises";
 import os from "node:os";
-import { command } from "./command.ts";
+import { replies } from "./command.ts";
 import config from "./config.ts";
 import { state } from "./state.ts";
 import { root, tree, type MemoryNode } from "./memory.ts";
@@ -66,11 +66,8 @@ export async function statusReport(): Promise<string> {
 
 // a diagnostic of the computer itself: "run a diagnostic", "level one diagnostic", "computer diagnostic" or "computer status"; the ship's
 // own status report is a ship command
-export const status = command("status_report", said => {
-	if (/^(?:run )?(?:level \w+ |full |computer |system |systems |self )?diagnostics?(?: report| on yourself)?$|^(?:computer|core|computer core) status(?: report)?$/.test(said.words)) {
-		return async reply => {
-			reply.push(await statusReport());
-		};
+export const statusHandlers = replies({
+	status_report: () => async reply => {
+		reply.push(await statusReport());
 	}
-	return null;
 });

@@ -3,10 +3,12 @@ import type { Ship } from "./api.ts";
 import { anomaly, conduit, looks, planet, star, stars, walls, wormhole, type View } from "./bodies.ts";
 import { element } from "./dom.ts";
 import { on } from "./events.ts";
-import { follow, frame as flight, type Sight } from "./flight.ts";
+import { follow, frame as flight, setPhenomena, setVessels, type Sight } from "./flight.ts";
 import { register } from "./panels.ts";
+import { engulfed, phenomenon } from "./phenomena.ts";
 import { focuses, scenes } from "./scenery.ts";
 import { bay, station } from "./stations.ts";
+import { vessel } from "./vessels.ts";
 
 // the main viewer: the ship's view as navigation has it fly through the system it is in, over a field of stars that stream past at
 // the ship's speed and sweep across as it turns, with a mission's scene over it
@@ -20,6 +22,7 @@ const dom = {
 	screen: element<HTMLCanvasElement>(".lcars__screen"),
 	zoom: element(".lcars__viewer-zoom"),
 	transmission: element(".lcars__transmission"),
+	label: element(".lcars__transmission-label"),
 	from: element(".lcars__transmission-from")
 };
 
@@ -33,6 +36,9 @@ const drawnShake = 0.012;
 
 // how far across the view a turn of one radian sweeps the stars, as a share of the smaller side
 const focal = 1;
+
+// how long the viewer says a transmission has ended before it goes back to the view, in seconds
+const endedFor = 2;
 
 const ctx = dom.screen.getContext("2d")!;
 let layers: Layer[] = [];
@@ -48,6 +54,7 @@ let looked = 0;
 let frame = 0;
 let hitAt = -10;
 let hitShielded = false;
+let ending = 0;
 
 // bring each of a field's items nearer at the ship's speed, as the stars stream past, putting each one the ship passes far off again
 function onwards<T extends { z: number }>(items: T[], dt: number, passed: (item: T) => void = () => {}): void {
@@ -87,17 +94,23 @@ function drawStars(width: number, height: number, size: number, dt: number, turn
 	ctx.lineCap = "butt";
 }
 
-// a star, planet, station, docking bay, wormhole or sensor contact of the system as the ship sees it
+// a star, planet, station, docking bay, wormhole by its look, sensor contact, vessel or phenomenon of the system as the ship sees it
 function sighted(view: View, sight: Sight): void {
 	const { pose, size } = { pose: sight.pose, size: view.size };
 	if (sight.kind === "star") {
 		star(view, sight.look, pose);
 	} else if (sight.kind === "planet") {
 		planet(view, pose.x * size, pose.y * size, pose.r * size, looks[sight.look] ?? looks.M);
+	} else if (sight.kind === "wormhole" && sight.look === "anomaly") {
+		anomaly(view, pose);
 	} else if (sight.kind === "wormhole") {
 		wormhole(view, pose);
 	} else if (sight.kind === "contact") {
 		anomaly(view, pose);
+	} else if (sight.kind === "vessel" && sight.combat) {
+		vessel(view, sight.look, pose, sight.combat);
+	} else if (sight.kind === "phenomenon") {
+		phenomenon(view, sight.look, pose);
 	} else if (sight.bay) {
 		bay(view, sight.bay);
 	} else {
@@ -143,13 +156,20 @@ function render(now: number): void {
 	ctx.scale(zoom, zoom);
 	ctx.translate(-focus.x * size * Math.min(1, zoom - 1), -focus.y * size * Math.min(1, zoom - 1));
 
-	// the ship's view: the system, from the furthest to the nearest, then the walls of a conduit around it, with the system showing
-	// through the opening at its end
+	// the ship's view: the system, from the furthest to the nearest, with a phenomenon fading from afar as the ship passes inside it, and
+	// it all around the ship instead, then the walls of a conduit around it, with the system showing through the opening at its end
 	ship.sights.forEach(sight => {
 		ctx.save();
+		ctx.globalAlpha = sight.kind === "phenomenon" ? 1 - (ship.immersion?.amount ?? 0) : 1;
 		sighted(view, sight);
 		ctx.restore();
 	});
+	if (ship.immersion) {
+		ctx.save();
+		ctx.globalAlpha = ship.immersion.amount;
+		engulfed(view, ship.immersion.look);
+		ctx.restore();
+	}
 	if (ship.conduit !== null) {
 		ctx.save();
 		conduit(view, walls, ship.conduit);
@@ -186,7 +206,7 @@ function render(now: number): void {
 	frame = requestAnimationFrame(render);
 }
 
-// the layers of a mission's scene, such as "borg-ship+beacon"
+// the layers of a mission's scene, such as "beacon"
 function parse(text: string): { name: string; arg: string | undefined }[] {
 	return text.split("+").map(layer => {
 		const [name, arg] = layer.split(":");
@@ -247,10 +267,23 @@ export function hit(shielded: boolean): void {
 	hitShielded = shielded;
 }
 
-// a transmission on the viewer while it plays: the Starfleet emblem, with who it is from
+// the vessels and phenomena in space, as the computer core sends them
+on("vessels", ({ vessels }) => setVessels(vessels, performance.now() / 1000));
+on("phenomena", ({ phenomena }) => setPhenomena(phenomena, performance.now() / 1000));
+
+// a transmission on the viewer while it plays: the Starfleet emblem, with who it is from, then that it has ended for a moment
 on("transmission", ({ from }) => {
-	dom.transmission.hidden = from === null;
-	dom.from.textContent = from ?? "";
+	clearTimeout(ending);
+	if (from === null) {
+		dom.label.textContent = "Transmission ended";
+		dom.transmission.classList.add("lcars__transmission--ended");
+		ending = window.setTimeout(() => dom.transmission.hidden = true, endedFor * 1000);
+	} else {
+		dom.label.textContent = "Incoming transmission";
+		dom.transmission.classList.remove("lcars__transmission--ended");
+		dom.from.textContent = from;
+		dom.transmission.hidden = false;
+	}
 });
 
 // the viewer fills the main panel in place of the others

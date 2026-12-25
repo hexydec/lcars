@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs";
 import { readdir, stat } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
-import { command } from "./command.ts";
+import { replies } from "./command.ts";
 import config from "./config.ts";
 import { broadcast, onConnect } from "./events.ts";
 
@@ -216,46 +216,41 @@ export function musicPlayer(): Player {
 	return player;
 }
 
-// playing music: "play the prodigy", "shuffle drum and bass", "play some music", "play destination unknown on shuffle"
-const playPattern = /^(play|shuffle|put on)\s+(?:me\s+)?(.+?)(\s+(?:on shuffle|shuffled|at random|in random order|randomly))?$/i;
+// how a request to play music asks for it shuffled, at its end
+const randomly = / (?:on shuffle|shuffled|at random|in random order|randomly)$/;
 
-export const play = command("play_music", said => {
-	const match = playPattern.exec(said.text.replace(/\bplease\b/gi, "").replace(/[.!?,]+$/, "").replace(/\s+/g, " ").trim());
-	if (match) {
-		const shuffle = match[1].toLowerCase() === "shuffle" || match[3] !== undefined;
-		return async reply => {
-			reply.push(await playMusic(match[2], shuffle));
-		};
+// playing music: "play the prodigy", "shuffle drum and bass", "play me destination unknown on shuffle"; searching the library, as in
+// "do we have any music by the prodigy"; saying what is playing, and
+// pausing, resuming, skipping back and forth and stopping what is queued
+export const musicHandlers = replies({
+	play_music: ({ path, rest }) => async reply => {
+		const query = ` ${rest}`.replace(randomly, "").trim().replace(/^me /, "");
+		reply.push(query ? await playMusic(query, path[0] === "shuffle" || randomly.test(` ${rest}`)) : "Please specify what to play.");
+	},
+	search_music: ({ rest }) => reply => {
+		const query = rest.replace(/^(?:for|by|called|named) /, "");
+		return (query ? searchMusic(query) : Promise.resolve("Please specify what to search for.")).then(found => {
+			reply.push(found);
+		});
+	},
+	music_status: () => reply => {
+		reply.push(controlMusic("status"));
+	},
+	pause_music: () => reply => {
+		reply.push(controlMusic("pause"));
+	},
+	resume_music: () => reply => {
+		reply.push(controlMusic("resume"));
+	},
+	next_track: () => reply => {
+		reply.push(controlMusic("next"));
+	},
+	previous_track: () => reply => {
+		reply.push(controlMusic("previous"));
+	},
+	stop_music: () => reply => {
+		reply.push(controlMusic("stop"));
 	}
-	return null;
-});
-
-// the words for what can be done to the music, alone or with the music named before or after them, as in "pause", "next track",
-// "music off" or "turn off the music"
-const things = "(?:music|audio|song|track|tune|playback|it)";
-
-function control(verbs: string): RegExp {
-	return new RegExp(`^(?:${things} )?(?:${verbs})(?: ${things})?$`);
-}
-
-const controls: [string, RegExp][] = [
-	["pause", control("pause|hold")],
-	["resume", control("resume|unpause|continue|carry on|restart|play")],
-	["next", control("next|skip|forward")],
-	["previous", control("previous|back|go back|last")],
-	["stop", control("stop|end|halt|silence|kill|off|turn off|switch off")],
-	["stop", new RegExp(`^(?:turn|switch) ${things} off$`)]
-];
-
-// controlling the music, while there is music queued
-export const musicControl = command("music_control", said => {
-	const action = player.queue.length > 0 ? controls.find(([, pattern]) => pattern.test(said.words))?.[0] : undefined;
-	if (action) {
-		return reply => {
-			reply.push(controlMusic(action));
-		};
-	}
-	return null;
 });
 
 // send the player's state to each browser as it connects, and index the library in the background

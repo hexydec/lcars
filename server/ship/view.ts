@@ -1,30 +1,29 @@
-import { command, type Act, type Command, type Said } from "../command.ts";
+import { command, replies, type Act, type Command, type Handler, type Heard, type Said } from "../command.ts";
 import config from "../config.ts";
 import { broadcast, onConnect } from "../events.ts";
-import { bayHeading, findSystem, spot, stationLook, stationSpot, wormholeSpot, wormholesOf } from "../starmap.ts";
+import { bayHeading, findSystem, spot, stationLook, stationSpot, wormholeLook, wormholeSpot } from "../starmap.ts";
 import type { Layout, ShipView } from "../../shared/view.ts";
 import { contactsIn } from "./contacts.ts";
+import { allParts, partName } from "./damage.ts";
 import { inSpace, warpSpeed } from "./measures.ts";
-import { destinationName, drawnIn, here, save, ship, weaponsReady } from "./model.ts";
+import { destinationName, drawnIn, here, online, save, ship, weaponsReady } from "./model.ts";
 import { laidInCourse } from "./navigation.ts";
 
-// a mission's scene on the viewer, over the ship's own view, such as an ion storm
+// a mission's scene on the viewer, over the ship's own view, such as a warning beacon
 let missionScene: string | null = null;
 
-// the layout of a system in space, with the wormholes on the chart and the one the ship is bound for, even while the chart hides it,
-// as when one draws the ship in
+// the layout of a system in space, with every wormhole by its look, as each is there to be seen even while the chart hides it, and
+// what the sensors have found that is not a wormhole's signature, a vessel or a phenomenon, as those are drawn as themselves
 function layout(name: string): Layout {
-	const system = findSystem(name)!,
-			shown = (system.wormholes ?? []).filter(wormhole => wormholesOf(system).includes(wormhole)
-				|| (ship.course?.system === name && ship.course.wormhole === wormhole.name));
+	const system = findSystem(name)!;
 	return {
 		name,
 		star: system.star,
 		...inSpace(system),
 		planets: system.planets.map(planet => ({ name: planet.name, class: planet.class, moon: Boolean(planet.moon), assimilated: Boolean(planet.assimilated), ...inSpace(system, spot(system, planet.name)) })),
 		stations: (system.stations ?? []).map(station => ({ name: station.name, look: stationLook(station), bay: bayHeading(station), ...inSpace(system, stationSpot(system, station)) })),
-		wormholes: shown.map(wormhole => ({ name: wormhole.name, ...inSpace(system, wormholeSpot(system, wormhole)) })),
-		contacts: contactsIn(name).map(contact => ({ name: contact.name, ...inSpace(system, contact.at) }))
+		wormholes: (system.wormholes ?? []).map(wormhole => ({ name: wormhole.name, look: wormholeLook(wormhole), ...inSpace(system, wormholeSpot(system, wormhole)) })),
+		contacts: contactsIn(name).filter(contact => !contact.wormhole && !contact.vessel && !contact.phenomenon).map(contact => ({ name: contact.name, ...inSpace(system, contact.at) }))
 	};
 }
 
@@ -91,12 +90,18 @@ function view(): ShipView {
 			berths: course.berths
 		} : null,
 		laidIn: laidInCourse(),
-		shields: ship.shields,
+		shields: ship.shields && online("shields"),
+		charge: ship.charge / config.ship.shieldCapacity * 100,
 		hull: ship.hull,
+		plating: ship.plating,
 		breaches: ship.breaches,
+		parts: allParts.map(part => ({ part, name: partName(part), status: !ship.offline.includes(part) ? "online" : ship.repairing && !ship.breaches.length && ship.offline[0] === part ? "repairing" : "offline" })),
+		integrity: ship.integrity,
+		struck: ship.struck,
 		repairing: ship.repairing,
 		weapons: weaponsReady(),
-		screen: { scene: missionScene, magnify: ship.magnify, on: ship.viewer }
+		screen: { scene: missionScene, magnify: ship.magnify, on: ship.viewer },
+		lost: ship.lost
 	};
 }
 
@@ -117,7 +122,15 @@ export function shipCommand(name: string, match: (said: Said) => Act | null): Co
 	});
 }
 
-// a mission's scene on the viewer, such as "borg-ship+beacon", or none with null, at normal magnification
+// commands the phrase tree reaches that change the ship, by name, each saved and shown once it is carried out
+export function shipReplies(acts: Record<string, (heard: Heard) => Act>): Record<string, Handler> {
+	return replies(Object.fromEntries(Object.entries(acts).map(([name, act]) => [name, (heard: Heard): Act => async reply => {
+		await act(heard)(reply);
+		update();
+	}])));
+}
+
+// a mission's scene on the viewer, such as "beacon", or none with null, at normal magnification
 export function setMissionScene(scene: string | null): void {
 	missionScene = scene;
 	ship.magnify = 1;

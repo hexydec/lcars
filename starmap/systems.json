@@ -552,6 +552,7 @@
 			"wormholes": [
 				{
 					"name": "Corvus conduit", "to": "Grid 986", "seconds": 15, "undiscovered": true, "aliases": ["transwarp conduit", "corvus wormhole", "delta quadrant"],
+					"damage": { "power": 10, "every": 3 },
 					"signature": { "name": "anomaly", "aliases": ["energy signature", "signature", "energy reading", "distortion"], "description": "an anomaly, with an unusual energy signature and gravimetric readings fluctuating wildly" },
 					"pull": 1
 				}
@@ -576,7 +577,7 @@
 				{ "name": "Grid 986 II", "class": "M", "assimilated": true }
 			],
 			"wormholes": [
-				{ "name": "Corvus conduit", "to": "Corvus", "seconds": 20, "aliases": ["transwarp conduit", "alpha quadrant"] }
+				{ "name": "Corvus conduit", "to": "Corvus", "seconds": 20, "aliases": ["transwarp conduit", "alpha quadrant"], "damage": { "power": 10, "every": 3 } }
 			]
 		}
 	]

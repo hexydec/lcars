@@ -1,6 +1,8 @@
 import { fullName, roomTypes, sizes, type Deck, type Room, type RoomType } from "../shared/settings.ts";
-import { shipPlan, type Plan } from "./api.ts";
+import type { PartView } from "../shared/view.ts";
+import { shipPlan, type Plan, type Ship } from "./api.ts";
 import { element } from "./dom.ts";
+import { on } from "./events.ts";
 import { addEntry } from "./log.ts";
 import { register } from "./panels.ts";
 import { chirp } from "./sounds.ts";
@@ -32,9 +34,74 @@ const svg = "http://www.w3.org/2000/svg",
 		}, []);
 
 
-// the plan, once loaded, as it only changes when the computer core restarts, and the deck shown
+// the ship's condition as the side view shows it: its hull and plating, its shields and the energy they hold, its breached decks, each
+// of its parts and whether its structural integrity field is on
+type Condition = Pick<Ship, "hull" | "plating" | "shields" | "charge" | "breaches" | "parts" | "integrity">;
+
+// a line of the status board: what it is, how it stands, and how well, as a level the board colours it by
+type Status = { name: string; value: string; level: "good" | "fair" | "bad" | "off" };
+
+// the plan, once loaded, as it only changes when the computer core restarts, the deck shown, and the ship's condition as last sent
 let plan: Plan | null = null,
-		selected = 0;
+		selected = 0,
+		condition: Condition | null = null;
+
+// the parts drawn on the side view, by the callout that names them: the warp drive's coils and core, the impulse engines, and the
+// sensors in the deflector dish
+const drawnParts: Record<string, string> = { "Warp coils": "warp", "Warp core": "warp", "Impulse engines": "impulse", "Deflector dish": "sensors" };
+
+// how a part stands, or null when it is working or the ship's condition isn't known yet
+function failure(part: string): PartView["status"] | null {
+	const status = condition?.parts.find(item => item.part === part)?.status ?? "online";
+	return status === "online" ? null : status;
+}
+
+// a shape of a part drawn on the side view, marked as failed while its part is knocked out
+function partShape<K extends keyof SVGElementTagNameMap>(tag: K, part: string, attributes: Record<string, string | number>): SVGElementTagNameMap[K] {
+	return shape(tag, { ...attributes, class: `${attributes.class}${failure(part) ? " lcars__schematic--failed" : ""}` });
+}
+
+// a callout for a part of the ship, red and saying how it stands while the part drawn there is knocked out
+function partCallout(callout: Callout): Callout {
+	const status = failure(drawnParts[callout.text] ?? "");
+	return status ? { ...callout, detail: status === "repairing" ? "Repairing" : "Offline", colour: "red" } : callout;
+}
+
+// the status board: the hull and its plating, the shields, then each part, working, offline or being repaired
+function statuses(shown: Condition): Status[] {
+	const hull = Math.round(shown.hull),
+			plating = Math.round(shown.plating),
+			charge = Math.round(shown.charge);
+	return [
+		{ name: "Hull integrity", value: `${hull}%`, level: hull === 100 ? "good" : hull >= 50 ? "fair" : "bad" },
+		{ name: "Hull plating", value: `${plating}%`, level: plating === 100 ? "good" : plating >= 50 ? "fair" : "bad" },
+		{ name: "Shields", value: shown.shields ? `${charge}%` : "Down", level: !shown.shields ? "off" : charge >= 50 ? "good" : charge > 0 ? "fair" : "bad" },
+		...shown.parts.map((part): Status => ({
+			name: part.name,
+			value: part.status === "online" && part.part === "integrity" && shown.integrity ? "Maximum" : part.status,
+			level: part.status === "online" ? "good" : part.status === "repairing" ? "fair" : "bad"
+		}))
+	];
+}
+
+// the status board as rows of pills under the side view, from a point down, so many to a row
+function board(shown: Condition, top: number): SVGGElement[] {
+	const perRow = 5,
+			width = 252,
+			gap = 12,
+			height = 40;
+	return statuses(shown).map((status, i) => {
+		const x = 40 + (i % perRow) * (width + gap),
+				y = top + Math.floor(i / perRow) * (height + gap),
+				group = shape("g", { class: `lcars__system lcars__system--${status.level}` });
+		group.append(
+			shape("rect", { x, y, width, height, rx: height / 2 }),
+			shape("text", { class: "lcars__system-name", x: x + 20, y: y + height / 2 }, status.name),
+			shape("text", { class: "lcars__system-value", x: x + width - 20, y: y + height / 2 }, status.value)
+		);
+		return group;
+	});
+}
 
 // a new SVG element with its attributes and text
 function shape<K extends keyof SVGElementTagNameMap>(tag: K, attributes: Record<string, string | number>, text: string = ""): SVGElementTagNameMap[K] {
@@ -112,7 +179,8 @@ function callouts(list: Callout[], firstRow: number, step: number, labelX: numbe
 }
 
 // the side view, as a schematic with the bow to the right: the decks in the saucer, the engineering hull behind and below it holding the
-// systems no room goes in, and a warp nacelle above, each part labelled
+// systems no room goes in, and a warp nacelle above, each part labelled, with the parts knocked out and the breached decks in red, and
+// the status board below once the ship's condition is known
 function drawSide(shown: Plan): void {
 	const count = shown.decks.length,
 			topStep = 44,
@@ -127,25 +195,27 @@ function drawSide(shown: Plan): void {
 			hullY = cy + ry + 56,
 			firstBottom = hullY + 72,
 			statsY = firstBottom + 6 * bottomStep + 34,
+			boardY = statsY + 34,
 			deckX = (i: number) => cx + (count > 1 ? i / (count - 1) - 0.5 : 0) * rx * 0.8,
+			breached = (i: number) => condition?.breaches.includes(i + 1) ?? false,
 			decks = shape("g", { "clip-path": "url(#lcars-saucer)" }),
 			defs = shape("defs", {}),
 			clip = shape("clipPath", { id: "lcars-saucer" }),
-			coils = Array.from({ length: 16 }, (_, i) => shape("rect", { class: "lcars__schematic-coil", x: 100 + i * 21, y: nacelleY + 7, width: 15, height: 14, rx: 2 })),
+			coils = Array.from({ length: 16 }, (_, i) => partShape("rect", "warp", { class: "lcars__schematic-coil", x: 100 + i * 21, y: nacelleY + 7, width: 15, height: 14, rx: 2 })),
 			core = shape("g", {}),
 			rooms = shown.decks.reduce((total, deck) => total + deck.rooms.length, 0);
 	clip.append(shape("ellipse", { cx, cy, rx, ry }));
 	defs.append(clip);
 	decks.append(...shown.decks.map((deck, i) => {
-		const group = shape("g", { class: `lcars__schematic-deck${i === selected ? " lcars__schematic-deck--selected" : ""}` });
-		group.append(shape("title", {}, `Deck ${i + 1}: ${summary(deck)}`), shape("rect", { x: cx - rx, y: cy - ry + i * band, width: rx * 2, height: band }));
+		const group = shape("g", { class: `lcars__schematic-deck${i === selected ? " lcars__schematic-deck--selected" : ""}${breached(i) ? " lcars__schematic-deck--breached" : ""}` });
+		group.append(shape("title", {}, `Deck ${i + 1}: ${breached(i) ? "Hull breach. " : ""}${summary(deck)}`), shape("rect", { x: cx - rx, y: cy - ry + i * band, width: rx * 2, height: band }));
 		return pickable(group, i);
 	}));
 	core.append(
 		shape("rect", { class: "lcars__schematic-detail", x: 366, y: hullY - 20, width: 30, height: 40 }),
 		...[-10, 0, 10].map(dy => shape("line", { class: "lcars__schematic-detail", x1: 370, y1: hullY + dy, x2: 392, y2: hullY + dy }))
 	);
-	side.setAttribute("viewBox", `0 0 1360 ${statsY + 26}`);
+	side.setAttribute("viewBox", `0 0 1360 ${condition ? boardY + 2 * 52 : statsY + 26}`);
 	side.replaceChildren(
 		defs,
 		shape("text", { class: "lcars__schematic-title", x: 40, y: 50 }, shown.name),
@@ -159,27 +229,28 @@ function drawSide(shown: Plan): void {
 		shape("rect", { class: "lcars__schematic-detail", x: 248, y: hullY - 16, width: 40, height: 32 }),
 		shape("ellipse", { class: "lcars__schematic-detail", cx: 326, cy: hullY, rx: 18, ry: 14 }),
 		core,
-		shape("rect", { class: "lcars__schematic-warp-core", x: 420, y: hullY - 26, width: 12, height: 52, rx: 4 }),
+		partShape("rect", "warp", { class: "lcars__schematic-warp-core", x: 420, y: hullY - 26, width: 12, height: 52, rx: 4 }),
 		shape("line", { class: "lcars__schematic-detail", x1: 460, y1: hullY - 28, x2: 460, y2: hullY + 28 }),
-		shape("circle", { class: "lcars__schematic-deflector", cx: 612, cy: hullY, r: 13 }),
-		shape("rect", { class: "lcars__schematic-bussard", x: cx - rx - 9, y: cy - 8, width: 16, height: 16, rx: 3 }),
+		partShape("circle", "sensors", { class: "lcars__schematic-deflector", cx: 612, cy: hullY, r: 13 }),
+		partShape("rect", "impulse", { class: "lcars__schematic-bussard", x: cx - rx - 9, y: cy - 8, width: 16, height: 16, rx: 3 }),
 		shape("ellipse", { class: "lcars__schematic-outline", cx, cy: cy - ry, rx: 52, ry: 12 }),
 		decks,
 		shape("ellipse", { class: "lcars__schematic-rim", cx, cy, rx, ry }),
 		...callouts([
 			{ x: 230, y: nacelleY + 14, text: "Warp coils", detail: "", colour: "blue", deck: null },
 			{ x: 464, y: nacelleY + 14, text: "Bussard collector", detail: "", colour: "orange", deck: null },
-			...shown.decks.map((deck, i) => ({ x: deckX(i), y: cy - ry + band * (i + 0.5), text: `Deck ${i + 1}`, detail: summary(deck), colour: i === selected ? "orange" : "lilac", deck: i }))
-		], firstTop, topStep, 1010),
+			...shown.decks.map((deck, i) => ({ x: deckX(i), y: cy - ry + band * (i + 0.5), text: `Deck ${i + 1}`, detail: breached(i) ? `Hull breach · ${summary(deck)}` : summary(deck), colour: breached(i) ? "red" : i === selected ? "orange" : "lilac", deck: i }))
+		].map(partCallout), firstTop, topStep, 1010),
 		...callouts([
 			{ x: 268, y: hullY, text: "Shuttle bay", detail: "", colour: "peach", deck: null },
 			{ x: 326, y: hullY, text: "Deuterium tank", detail: "", colour: "lilac", deck: null },
 			{ x: 381, y: hullY, text: "Computer core", detail: "", colour: "sky", deck: null },
 			{ x: 426, y: hullY, text: "Warp core", detail: "", colour: "blue", deck: null },
-			{ x: cx - rx - 1, y: cy, text: "Impulse engines", detail: "", colour: "red", deck: null },
+			{ x: cx - rx - 1, y: cy, text: "Impulse engines", detail: "", colour: "peach", deck: null },
 			{ x: 625, y: hullY, text: "Deflector dish", detail: "", colour: "sky", deck: null }
-		], firstBottom, bottomStep, 220),
-		shape("text", { class: "lcars__schematic-stats", x: 40, y: statsY }, `Built: stardate ${shown.built} · Decks: ${count} · Rooms: ${rooms} · Crew: ${shown.crew.length}`)
+		].map(partCallout), firstBottom, bottomStep, 220),
+		shape("text", { class: "lcars__schematic-stats", x: 40, y: statsY }, `Built: stardate ${shown.built} · Decks: ${count} · Rooms: ${rooms} · Crew: ${shown.crew.length}`),
+		...condition ? board(condition, boardY) : []
 	);
 }
 
@@ -329,6 +400,16 @@ function select(index: number): void {
 		drawPlan(plan);
 	}
 }
+
+// the ship's condition as the computer core sends it, redrawing the side view when anything it shows has changed
+on("ship", ({ ship }) => {
+	const next: Condition = { hull: ship.hull, plating: ship.plating, shields: ship.shields, charge: ship.charge, breaches: ship.breaches, parts: ship.parts, integrity: ship.integrity },
+			changed = !condition || JSON.stringify(statuses(next)) !== JSON.stringify(statuses(condition)) || next.breaches.join() !== condition.breaches.join();
+	condition = next;
+	if (changed && plan) {
+		drawSide(plan);
+	}
+});
 
 // load the plan the first time the panel is shown
 register("ship", panel, element<HTMLButtonElement>("[data-action=ship]"), visible => {

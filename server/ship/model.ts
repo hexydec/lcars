@@ -4,6 +4,7 @@ import path from "node:path";
 import config from "../config.ts";
 import { bayHeading, baySpot, edgeOf, findPlace, findSystem, placeSpot, systemName, wormholeName, type Position, type Station, type System } from "../starmap.ts";
 import { berthAt } from "../../shared/dock.ts";
+import { working, type Craft, type Part } from "./damage.ts";
 import { along, type Leg } from "../../shared/motion.ts";
 
 // where the ship is bound: a system, and the planet to orbit, the station to dock at, the wormhole to enter on arrival, or the sensor
@@ -49,8 +50,10 @@ export type Course = Destination & {
 // last course, in radians anticlockwise from east on the chart, or within a system, and in a system it is at a place within it,
 // in the system's own units from its star; passing through a wormhole, it is in no system, bound for the system the wormhole's other
 // mouth is in, at warp from a point behind that mouth, through it, to where it drops out just past it, in that system's units, from
-// when it enters to when it emerges, in milliseconds
-export type Ship = {
+// when it enters to when it emerges, in milliseconds; the helm holds the course and speed laid in, and whether a station laid in is to
+// be docked at, rather than held near; its shields, hull, plating, breaches, parts knocked out and structural integrity field are a
+// craft's, as any hit changes them; once it is lost, destroyed or captured, it stays lost until a new ship is commissioned
+export type Ship = Craft & {
 	system: string | null;
 	transit: { wormhole: string; to: string; start: Position; mouth: Position; end: Position; warp: number; enters: number; emerges: number } | null;
 	position: Position;
@@ -59,16 +62,16 @@ export type Ship = {
 	heading: number;
 	orbit: string | null;
 	docked: string | null;
-	helm: { destination: Destination | null; speed: Speed | null };
+	helm: { destination: Destination | null; speed: Speed | null; dock: boolean };
 	course: Course | null;
-	shields: boolean;
-	hull: number;
-	breaches: number[];
 	repairing: boolean;
-	weapons: boolean;
 	viewer: boolean;
 	magnify: number;
+	lost: Loss | null;
 };
+
+// how the ship can be lost: destroyed, or captured by those who board it
+export type Loss = "destroyed" | "captured";
 
 const file = path.resolve(import.meta.dirname, "..", "..", config.ship.file);
 
@@ -90,15 +93,20 @@ export function launch(): Ship {
 		...place.station ? berth(place.system, place.station) : {},
 		orbit: place.station?.orbit ?? place.planet?.name ?? null,
 		docked: place.station?.name ?? null,
-		helm: { destination: null, speed: null },
+		helm: { destination: null, speed: null, dock: false },
 		course: null,
 		shields: false,
+		charge: config.ship.shieldCapacity,
 		hull: 100,
+		plating: 100,
 		breaches: [],
+		offline: [],
+		integrity: false,
+		struck: 0,
 		repairing: false,
-		weapons: true,
 		viewer: true,
-		magnify: 1
+		magnify: 1,
+		lost: null
 	};
 }
 
@@ -163,9 +171,14 @@ export function here(): Position {
 	return ship.position;
 }
 
-// the weapons are ready unless a mission has knocked them out or the hull is too badly damaged
+// whether a part of the ship is working
+export function online(part: Part): boolean {
+	return working(ship, part);
+}
+
+// the weapons are ready unless a hit has knocked them out or the hull is too badly damaged
 export function weaponsReady(): boolean {
-	return ship.weapons && ship.hull >= config.ship.weaponsMinimum;
+	return online("weapons") && ship.hull >= config.ship.weaponsMinimum;
 }
 
 // a destination as said: the contact, the wormhole, the station, the planet, or the system

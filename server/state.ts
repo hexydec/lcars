@@ -29,7 +29,7 @@ export function setMode(mode: Mode): void {
 // start the self-destruct countdown, ending at a time, or stop it
 export function setDestruct(ends: number | null): void {
 	state.destruct = ends;
-	broadcast({ type: "destruct", remaining: ends === null ? null : ends - Date.now(), detonated: false });
+	broadcast({ type: "destruct", remaining: ends === null ? null : ends - Date.now() });
 }
 
 // ask a question: the next thing said goes first to the command given, for a time
@@ -51,5 +51,5 @@ export function release(): void {
 onConnect(send => {
 	send({ type: "condition", condition: state.condition });
 	send({ type: "mode", mode: state.mode });
-	send({ type: "destruct", remaining: state.destruct === null ? null : state.destruct - Date.now(), detonated: false });
+	send({ type: "destruct", remaining: state.destruct === null ? null : state.destruct - Date.now() });
 });
