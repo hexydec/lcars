@@ -5,7 +5,6 @@ import config from "./config.ts";
 import { readMemory, tree, type MemoryNode } from "./memory.ts";
 
 type Chunk = {
-	line: number;
 	text: string;
 	vector: number[];
 };
@@ -22,18 +21,17 @@ type Index = {
 
 type Hit = {
 	file: string;
-	line: number;
 	text: string;
 	score: number;
 };
 
-// files included whole in the system prompt
-export const promptFiles = ["core/index.md", "data/index.md"];
+// files included whole in the chat prompt
+const promptFiles = ["core/index.md"];
 
-// logs record what was said, right or wrong, so they are only searched when asked for, never recalled automatically
+// logs record what was said, right or wrong, so they are never recalled
 const logFolder = "data/logs/";
 
-const indexFile =path.resolve(import.meta.dirname, "..", config.search.index);
+const indexFile = path.resolve(import.meta.dirname, "..", config.search.index);
 
 let cached: Index | null = null;
 
@@ -53,12 +51,12 @@ async function save(index: Index): Promise<void> {
 	await writeFile(indexFile, JSON.stringify(index));
 }
 
-// embed a batch of texts with the Ollama embedding model
-async function embed(input: string[]): Promise<number[][]> {
+// embed a batch of texts with an Ollama embedding model, the memory search's unless another is given
+export async function embed(input: string[], model: string = config.search.model): Promise<number[][]> {
 	const response = await fetch(`${config.search.url}/api/embed`, {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ model: config.search.model, input })
+		body: JSON.stringify({ model, input })
 	});
 	if (response.ok) {
 		const data = await response.json() as { embeddings: number[][] };
@@ -67,17 +65,18 @@ async function embed(input: string[]): Promise<number[][]> {
 	throw new Error(`Ollama embedding returned ${response.status}: ${await response.text()}`);
 }
 
-// split a file into one chunk per content line, each labelled with its file and nearest heading
+// split a file into one chunk per content line, each labelled with its file and nearest heading, without the data folder every note is in,
+// as its name would match any question about data
 function chunk(file: string, content: string): Omit<Chunk, "vector">[] {
-	const label = file.replace(/\.md$/, "");
+	const label = file.replace(/\.md$/, "").replace(/^data\//, "");
 	const chunks: Omit<Chunk, "vector">[] = [];
 	let heading = "";
-	content.split("\n").forEach((raw, i) => {
+	content.split("\n").forEach(raw => {
 		const line = raw.trim();
 		if (line.startsWith("#")) {
 			heading = line.replace(/^#+\s*/, "");
 		} else if (line) {
-			chunks.push({ line: i + 1, text: `${label}${heading ? " > " + heading : ""}: ${line}` });
+			chunks.push({ text: `${label}${heading ? " > " + heading : ""}: ${line}` });
 		}
 	});
 	return chunks;
@@ -87,16 +86,16 @@ function paths(nodes: MemoryNode[]): string[] {
 	return nodes.flatMap(node => node.children ? paths(node.children) : [node.path]);
 }
 
-// re-embed files whose content has changed and drop files that no longer exist
+// re-embed files whose labelled lines have changed, as their content or their labels can, and drop files that no longer exist, leaving out
+// the logs and the files in the chat prompt, which are never recalled
 async function refresh(): Promise<Index> {
 	const index = await load();
-	const files = paths(await tree());
+	const files = paths(await tree()).filter(file => !file.startsWith(logFolder) && !promptFiles.includes(file));
 	let changed = false;
 	for (const file of files) {
-		const content = await readMemory(file);
-		const hash = createHash("sha1").update(content).digest("hex");
+		const chunks = chunk(file, await readMemory(file)),
+				hash = createHash("sha1").update(chunks.map(item => item.text).join("\n")).digest("hex");
 		if (index.files[file]?.hash !== hash) {
-			const chunks = chunk(file, content);
 			const vectors = chunks.length ? await embed(chunks.map(item => item.text)) : [];
 			index.files[file] = { hash, chunks: chunks.map((item, i) => ({ ...item, vector: vectors[i] })) };
 			changed = true;
@@ -112,7 +111,7 @@ async function refresh(): Promise<Index> {
 	return index;
 }
 
-function cosine(a: number[], b: number[]): number {
+export function cosine(a: number[], b: number[]): number {
 	let dot = 0;
 	let normA = 0;
 	let normB = 0;
@@ -132,28 +131,18 @@ async function rank(query: string): Promise<Hit[]> {
 	return Object.entries(index.files)
 		.flatMap(([file, entry]) => entry.chunks.map(item => ({
 			file,
-			line: item.line,
 			text: item.text.slice(item.text.indexOf(": ") + 2),
 			score: cosine(target, item.vector) + (item.text.toLowerCase().includes(needle) ? 1 : 0)
 		})))
 		.sort((a, b) => b.score - a.score);
 }
 
-// the search_memory tool: the closest lines with their locations
-export async function searchMemory(query: string): Promise<string> {
-	return (await rank(query))
-		.filter(hit => hit.score >= config.search.minScore)
-		.slice(0, config.search.results)
-		.map(hit => `${hit.file}:${hit.line}: ${hit.text}`)
-		.join("\n") || "No matches";
-}
-
-// memory recalled automatically for a request, leaving out the logs and the files already in the system prompt:
-// the closest lines, except that a short file is given whole, so the model sees all of a list rather than a few of its lines;
-// the limit counts what is recalled, so several close lines from one short file do not crowd out the next file
+// memory recalled automatically for a request: the closest lines, except that a short file is given whole, so the model sees all of a
+// list rather than a few of its lines; the limit counts what is recalled, so several close lines from one short file do not crowd out
+// the next file
 export async function recall(query: string): Promise<string[]> {
 	const hits = (await rank(query))
-		.filter(hit => hit.score >= config.search.recallScore && !promptFiles.includes(hit.file) && !hit.file.startsWith(logFolder));
+		.filter(hit => hit.score >= config.search.recallScore);
 	const recalled: string[] = [];
 	const whole = new Set<string>();
 	for (let i = 0; i < hits.length && recalled.length < config.search.recall; i++) {

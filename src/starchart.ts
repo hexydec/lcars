@@ -30,6 +30,9 @@ let centre: Position = { x: 0, y: 0 };
 let scale = 0;
 let selected: Charted | null = null;
 let frame = 0;
+
+// the planet, station or wormhole of the selected system the computer pointed out, as in "where is Vulcan", or null for none
+let marked: string | null = null;
 let dragging: { x: number; y: number; moved: boolean } | null = null;
 
 // the chart's territories, drawn once per power at full strength and laid down faintly
@@ -214,8 +217,11 @@ function render(now: number): void {
 		dom.chart.width = width;
 		dom.chart.height = height;
 	}
+
+	// the first frame centres on the ship, or on the system the computer pointed out as the chart opened
 	if (!scale && width && height) {
 		centreOnShip(width, height, 120);
+		centre = selected ? { x: selected.x, y: selected.y } : centre;
 	}
 	ctx.fillStyle = "#000";
 	ctx.fillRect(0, 0, width, height);
@@ -238,9 +244,10 @@ function orderButton(label: string, command: string): HTMLButtonElement {
 }
 
 // the selected system's details: its power, distance from the ship and description, with a course to set for the system
-// or for each of its planets, stations and wormholes
-function showInfo(system: Charted | null): void {
+// or for each of its planets, stations and wormholes, and the one the computer pointed out marked
+function showInfo(system: Charted | null, place: string | null = null): void {
 	selected = system;
+	marked = place;
 	dom.chartInfo.hidden = system === null;
 	if (system) {
 		const position = shipPosition();
@@ -252,12 +259,13 @@ function showInfo(system: Charted | null): void {
 		detail.textContent = `${system.power}${away === null || away < 0.05 ? "" : ` · ${away} light years`}. ${system.description}`;
 		places.className = "lcars__chart-places";
 		places.replaceChildren(...[
-			...system.planets.map(planet => [planet.description, planet.name]),
-			...system.stations.map(station => [station, station]),
-			...system.wormholes.map(wormhole => [`The ${wormhole.name}, leading to ${wormhole.to}`, `the ${wormhole.name}`])
-		].map(([description, name]) => {
+			...system.planets.map(planet => [planet.description, planet.name, planet.name]),
+			...system.stations.map(station => [station, station, station]),
+			...system.wormholes.map(wormhole => [`The ${wormhole.name}, leading to ${wormhole.to}`, `the ${wormhole.name}`, wormhole.name])
+		].map(([description, name, key]) => {
 			const item = document.createElement("li");
 			const label = document.createElement("span");
+			item.classList.toggle("lcars__chart-place--marked", key === place);
 			label.textContent = description;
 			item.append(label, orderButton("Set course", `Set course for ${name}`));
 			return item;
@@ -274,13 +282,18 @@ function systemAt(x: number, y: number): Charted | null {
 	return closest && Math.hypot(closest.x - point.x, closest.y - point.y) * scale < 14 * ratio ? closest : null;
 }
 
+// the chart, loading it the first time it is wanted
+function loaded(): Promise<StarChart> {
+	return chart ? Promise.resolve(chart) : starChart().then(next => chart ??= next);
+}
+
 // show the chart, loading it the first time, drawing only while it is visible
 export async function showChart(visible: boolean): Promise<void> {
 	cancelAnimationFrame(frame);
 	frame = 0;
 	if (visible) {
-		chart ??= await starChart();
-		dom.chartLegend.replaceChildren(...Object.entries(chart.powers).map(([power, colour]) => {
+		const shown = await loaded();
+		dom.chartLegend.replaceChildren(...Object.entries(shown.powers).map(([power, colour]) => {
 			const item = document.createElement("li");
 			item.textContent = power;
 			item.style.setProperty("--colour", colour);
@@ -313,7 +326,18 @@ on("chart", () => {
 	if (chart) {
 		starChart().then(next => {
 			chart = next;
-			showInfo(next.systems.find(system => system.name === selected?.name) ?? null);
+			showInfo(next.systems.find(system => system.name === selected?.name) ?? null, marked);
+		});
+	}
+});
+
+// the system the computer points out on the chart, as in "where is Vulcan": selected, with the place in it marked, in the middle
+on("panel", ({ focus }) => {
+	if (focus && "system" in focus) {
+		loaded().then(next => {
+			const system = next.systems.find(item => item.name === focus.system) ?? null;
+			showInfo(system, focus.place);
+			centre = system ? { x: system.x, y: system.y } : centre;
 		});
 	}
 });

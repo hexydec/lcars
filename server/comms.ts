@@ -61,7 +61,7 @@ export function playMessage(id: number): boolean {
 	if (message) {
 		message.read = true;
 		setViewer(true);
-		broadcast({ type: "panel", panel: "viewscreen" });
+		broadcast({ type: "panel", panel: "viewscreen", focus: null });
 		push(message.text, null, message.voice, null, message.from);
 		answers.get(id)?.();
 		answers.delete(id);

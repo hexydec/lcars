@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import path from "node:path";
 import config from "./config.ts";
 import { subscribe } from "./events.ts";
+import { embedExamples } from "./examples.ts";
 import type { Turn } from "./command.ts";
 import { warm } from "./llm.ts";
 import { controlMusic, playIndex, playMusic, serveTrack } from "./music.ts";
@@ -149,16 +150,21 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
 	}
 }
 
-// warm the LLM server's cache with the system prompt, reporting rather than crashing when it is not running
+// warm the LLM server's cache with the chat prompt, reporting rather than crashing when it is not running
 function prepare(): void {
 	const start = Date.now();
 	warm()
 		.then(warmed => {
 			if (warmed) {
-				console.log(`LLM warmed with the system prompt (${((Date.now() - start) / 1000).toFixed(1)}s)`);
+				console.log(`LLM warmed with the chat prompt (${((Date.now() - start) / 1000).toFixed(1)}s)`);
 			}
 		})
 		.catch((error: Error) => console.error(`Warm-up failed: ${error.message}`));
+
+	// embed the commands' examples, so the first command the phrase tree doesn't know is recognised as quickly as the rest
+	embedExamples()
+		.then(index => console.log(`Command examples embedded (${Object.keys(index.vectors).length})`))
+		.catch((error: Error) => console.error(`Embedding the command examples failed: ${error.message}`));
 }
 
 createServer((req, res) => {

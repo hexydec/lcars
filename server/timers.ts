@@ -4,7 +4,7 @@ import { replies } from "./command.ts";
 import config from "./config.ts";
 import { broadcast, connected, onConnect } from "./events.ts";
 import { synthesise } from "./speech.ts";
-import { numberWords } from "./words.ts";
+import { digits, numberWords } from "./words.ts";
 
 type Timer = {
 	kind: "timer" | "reminder";
@@ -66,8 +66,8 @@ function describe(timer: Timer): string {
 	return `Reminder ${name}: ${new Date(timer.due).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.`;
 }
 
-// the set_timer tool: a countdown from a duration, or a reminder at a time
-export async function setTimer(args: Record<string, string>): Promise<string> {
+// set a countdown from a duration, or a reminder at a time
+async function setTimer(args: Record<string, string>): Promise<string> {
 	const label = (args.label ?? "").trim();
 	if (args.duration) {
 		const seconds = parseDuration(args.duration);
@@ -84,12 +84,12 @@ export async function setTimer(args: Record<string, string>): Promise<string> {
 	}
 }
 
-export function listTimers(): Promise<string> {
+function listTimers(): Promise<string> {
 	return Promise.resolve(timers.length ? timers.toSorted((a, b) => a.due - b.due).map(describe).join("\n") : "No timers or reminders are set.");
 }
 
-// the cancel_timer tool: cancel by label, or every one with "all"
-export async function cancelTimer(label: string): Promise<string> {
+// cancel a timer by label, or every one with "all"
+async function cancelTimer(label: string): Promise<string> {
 	const needle = label.trim().toLowerCase();
 	const matches = timers.filter(timer => needle === "all" || timer.label.toLowerCase().includes(needle));
 	if (matches.length) {
@@ -135,26 +135,32 @@ function asked(text: string, reminder: boolean): Record<string, string> {
 // setting, listing and cancelling timers and reminders: "set a timer for 5 minutes called pasta", "remind me to call home at 3 pm",
 // "wake me at 7 tomorrow", "what timers are set", "cancel the pasta timer" or "cancel all timers"
 export const timerHandlers = replies({
-	set_timer: ({ path, rest }) => reply => {
-		const text = [...path, rest].join(" "),
-				reminder = /\b(?:remind|reminder|alarm|wake)\b/.test(text),
-				args = asked(text, reminder);
-		args.label ||= /^wake\b/.test(path[0]) ? "wake up" : "";
-		return (args.duration || args.time ? setTimer(args) : Promise.resolve(reminder ? "Please specify a time." : "Please specify a duration.")).then(said => {
-			reply.push(said);
-		});
+	set_timer: {
+		parse: ({ path, rest }) => {
+			const text = [...path, rest].join(" "),
+					reminder = /\b(?:remind|reminder|alarm|wake)\b/.exec(text)?.[0] ?? "",
+					args = asked(text, Boolean(reminder));
+			return { duration: args.duration ?? "", time: args.time ?? "", label: args.label || (/^wake\b/.test(path[0]) ? "wake up" : ""), reminder };
+		},
+		ready: ({ duration, time }) => Boolean(duration || time),
+		act: ({ duration, time, label, reminder }) => reply => {
+			const args = { duration: digits(duration).replace(/\ban?\b/, "1"), time: digits(time), label };
+			return (duration || time ? setTimer(args).catch(() => time ? "Please specify a time." : "Please specify a duration.") : Promise.resolve(reminder ? "Please specify a time." : "Please specify a duration.")).then(said => {
+				reply.push(said);
+			});
+		}
 	},
 	list_timers: () => reply => listTimers().then(list => {
 		reply.push(list);
 	}),
 
 	// one timer, or all of them, by its label or when it is the only one; with several and no label, which one is asked
-	cancel_timer: ({ path, rest }) => reply => {
-		const label = rest.replace(/^(?:for|called|named|labelled) /, ""),
-				every = /^all |s$/.test(path.at(-1)!);
-		return (activeTimers() && (label || every || activeTimers() === 1) ? cancelTimer(label || "all") : listTimers().then(list => activeTimers() ? `Which one? ${list}` : list)).then(said => {
+	cancel_timer: {
+		parse: ({ path, rest }) => ({ label: rest.replace(/^(?:for|called|named|labelled) /, "") || (/^all |s$/.test(path.at(-1) ?? "") ? "all" : "") }),
+		ready: () => true,
+		act: ({ label }) => reply => (activeTimers() && (label || activeTimers() === 1) ? cancelTimer(/^all\b/.test(label) || !label ? "all" : label) : listTimers().then(list => activeTimers() ? `Which one? ${list}` : list)).then(said => {
 			reply.push(said);
-		});
+		})
 	}
 });
 

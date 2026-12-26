@@ -1,3 +1,4 @@
+import { needing } from "./entities.ts";
 import { bare } from "./words.ts";
 
 export type Turn = {
@@ -31,12 +32,21 @@ export type Command = { name: string; match: (said: Said) => Run | null };
 // a reply in words, added to by a command as it is carried out
 export type Act = (reply: string[]) => void | Promise<void>;
 
-// a command as the phrase tree reached it: what was said, the words each keyword along the way matched, what follows them, and the
-// words each placeholder matched by its name, such as the place in "where is Vulcan"
-export type Heard = { said: Said; path: string[]; rest: string; named: Record<string, string> };
+// a command as it was recognised: what was said, the words each keyword along the way matched, what follows them, and the words each
+// placeholder matched by its name, such as the place in "where is Vulcan", and whether the phrase tree led to it, so those words can be
+// read exactly, rather than it being recognised by its examples, with none
+export type Heard = { said: Said; path: string[]; rest: string; named: Record<string, string>; exact: boolean };
 
-// carrying out a command the phrase tree reached
+// carrying out a recognised command
 export type Handler = (heard: Heard) => Run;
+
+// the parts of what was said a command needs, by the names commands.json gives them, each in the words it was said in, or "" when it
+// wasn't
+export type Entities = Record<string, string>;
+
+// a command that needs parts of what was said: finding them in the words after its keywords, whether they are enough to carry it out,
+// such as a place on the star chart, and carrying it out with them, which says why not when they aren't
+export type Needs = { parse: (heard: Heard) => Entities; ready: (entities: Entities) => boolean; act: (entities: Entities) => Act };
 
 const codeWord = /\bauthori[sz](?:ation|e)\b/i;
 
@@ -70,9 +80,14 @@ export function command(name: string, match: (said: Said) => Act | null): Comman
 	};
 }
 
-// commands the phrase tree reaches that reply in words, by name, each logged as what was said, shown by its name, with the reply spoken
-export function replies(acts: Record<string, (heard: Heard) => Act>): Record<string, Handler> {
-	return Object.fromEntries(Object.entries(acts).map(([name, act]) => [name, (heard: Heard) => spoken(name, heard.said, act(heard))]));
+// what a command does with what was heard: its own act, or for a command that needs parts of what was said, finding them first
+export function acting(name: string, given: ((heard: Heard) => Act) | Needs): (heard: Heard) => Act {
+	return typeof given === "function" ? given : needing(name, given);
+}
+
+// recognised commands that reply in words, by name, each logged as what was said, shown by its name, with the reply spoken
+export function replies(acts: Record<string, ((heard: Heard) => Act) | Needs>): Record<string, Handler> {
+	return Object.fromEntries(Object.entries(acts).map(([name, given]) => [name, (heard: Heard) => spoken(name, heard.said, acting(name, given)(heard))]));
 }
 
 // a reply given without logging or naming a command, such as a refusal

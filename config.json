@@ -3,9 +3,9 @@
 	"historyLength": 10,
 	"llm": {
 		"url": "http://127.0.0.1:11434/v1",
-		"model": "granite4:micro",
-		"answerModel": "",
-		"maxRounds": 8,
+		"model": "granite4:350m",
+		"extractModel": "granite4:350m",
+		"replyTokens": 200,
 		"options": {
 			"keep_alive": "30m",
 			"reasoning_effort": "none",
@@ -21,6 +21,59 @@
 			"Ty'Gokor": "Tie Go core",
 			"T'Khut": "Tuh Koot",
 			"H'atoria": "Ha toria",
+			"Bajor": "Bay zhore",
+			"Bajoran": "Bejoran",
+			"Bajorans": "Bejorans",
+			"Cardassian": "Cardassyen",
+			"Cardassians": "Cardassyens",
+			"Jean-Luc": "Zhohn Luke",
+			"Picard": "Picaard",
+			"Picard's": "Picaard's",
+			"Ferengi": "Fuh-renggy",
+			"Guinan": "Gai nun",
+			"Guinan's": "Gai nun's",
+			"Gul": "Gool",
+			"Uhura": "a hoo ruh",
+			"Uhura's": "a hoo ruh's",
+			"Ceti": "See tie",
+			"Planitia": "Planishia",
+			"Dukat": "Do-kaht",
+			"Dukat's": "Do-kaht's",
+			"Bashir": "Basheer",
+			"Bashir's": "Basheer's",
+			"Weyoun": "Wayoon",
+			"Weyoun's": "Wayoon's",
+			"Reman": "Reaman",
+			"Remans": "Reamans",
+			"Kazon": "Kayzon",
+			"Ocampa": "O'campa",
+			"Nagus": "Naygus",
+			"Deneva": "De-neeva",
+			"Eminiar": "Uh-minnyar",
+			"Galorndon": "Guh-lorndon",
+			"Penthe": "Penthee",
+			"Archanis": "Arkanis",
+			"Gre'thor": "Greh-thor",
+			"Lwaxana": "Luh-waxuhna",
+			"Lwaxana's": "Luh-waxuhna's",
+			"Ktarian": "Kuhtarian",
+			"Ktarians": "Kuhtarians",
+			"T'Pol": "Tuh-pol",
+			"T'Pol's": "Tuh-pol's",
+			"Tzenketh": "Tsenketh",
+			"Risian": "Rissyen",
+			"Risians": "Rissyens",
+			"Talaxian": "Talacksian",
+			"Talaxians": "Talacksians",
+			"Vidiian": "Vuh-deean",
+			"Vidiians": "Vuh-deeans",
+			"Narendra": "Nuh-rendra",
+			"Bolarus": "Bo-larus",
+			"Negh'Var": "Negvar",
+			"kanar": "kanaar",
+			"d'k tahg": "duhk tahg",
+			"Altair": "Altaire",
+			"D'deridex": "Deh-derridex",
 			"II": "2",
 			"III": "3",
 			"IV": "4",
@@ -47,13 +100,18 @@
 	},
 	"search": {
 		"url": "http://127.0.0.1:11434",
-		"model": "granite-embedding:30m",
+		"model": "mxbai-embed-large",
 		"index": "cache/memory-index.json",
-		"results": 5,
-		"minScore": 0.5,
 		"recall": 3,
 		"recallScore": 0.55,
+		"articleSentences": 3,
+		"articleScore": 0.7,
 		"wholeFile": 1000
+	},
+	"commands": {
+		"model": "mxbai-embed-large",
+		"index": "cache/command-index.json",
+		"minScore": 0.78
 	},
 	"weather": {
 		"place": "London",
@@ -72,9 +130,13 @@
 		"protected": [
 			"core"
 		],
-		"classified": "data/classified"
+		"classified": "data/classified",
+		"notes": "data/notes.md"
 	},
-	"userAgent": "LCARS-Computer/0.1 (https://hexydec.com/)",
+	"userAgent": "LCARS-Computer/0.1 (https://github.com/hexydec/lcars/)",
+	"memoryAlpha": {
+		"url": "https://memory-alpha.fandom.com"
+	},
 	"wikipedia": {
 		"url": "https://en.wikipedia.org",
 		"sentences": 3
@@ -209,7 +271,7 @@
 	},
 	"auth": {
 		"codeHashes": [],
-		"tools": [
+		"commands": [
 			"status_report"
 		],
 		"attempts": 3,

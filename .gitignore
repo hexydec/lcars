@@ -11,8 +11,3 @@ missions/*.mp3
 missions/*.ogg
 missions/*.wav
 memory/
-
-# fine-tuning data and private terms kept out of it
-training/data/
-training/private-terms.txt
-training/output/

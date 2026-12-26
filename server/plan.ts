@@ -32,7 +32,7 @@ export function placeName(room: Room, deck: number, decks: Deck[] = config.ship.
 	}
 }
 
-// the ship's decks and crew for the system prompt, kept short as it is read with every request
+// the ship's decks and crew for the chat prompt, kept short as it is read with every request
 export function describeShip(): string {
 	const decks = config.ship.decks.map((deck, i) => `- Deck ${i + 1}: ${deck.rooms.length ? deck.rooms.map(room => room.type === "quarters" ? placeName(room, i + 1).replace(/^in /, "") : roomTypes[room.type]).join(", ") : "no rooms"}.`),
 			crew = config.crew.map(person => `- ${fullName(person)}${person.bio ? `: ${person.bio}` : "."}`);
@@ -43,6 +43,13 @@ export function describeShip(): string {
 		"The crew:",
 		...crew
 	].join("\n");
+}
+
+// the ship as the computer describes it: when it was built, how many decks it has, its maximum warp and who its captain is
+export function shipSaid(): string {
+	const decks = config.ship.decks.length,
+			captain = config.crew.find(person => person.rank.toLowerCase() === "captain");
+	return `The ${config.ship.name} was built on stardate ${built()}. It has ${decks} ${decks === 1 ? "deck" : "decks"}, and a maximum speed of warp ${config.ship.maxWarp}. ${captain ? `Its captain is ${fullName(captain)}.` : "It has no captain."}`;
 }
 
 // the stardate the ship was built, from the date set for it

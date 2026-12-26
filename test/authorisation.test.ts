@@ -47,7 +47,7 @@ describe("authorisation", () => {
 		await run("red alert");
 		mock.timers.tick(61000);
 		assert.equal(asking(), null);
-		assert.equal(route("What is the capital of France?"), "model");
+		assert.equal(route("What is the capital of France?"), "ask");
 	});
 
 	it("says so when a code is given with nothing waiting for it", async () => {

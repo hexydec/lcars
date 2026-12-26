@@ -15,8 +15,9 @@ export type Mode = "command" | "dictation" | "countdown" | "lost";
 type Node = { keywords: string[]; command?: string | string[]; next?: Node[]; unknown?: string };
 
 // where some words lead: to the commands to choose between, with the words each keyword along the way matched, what follows them,
-// and the words each placeholder matched by its name, or to a reply for words the tree does not know
-export type Reached = { choices: string[]; path: string[]; rest: string; named: Record<string, string> } | { reply: string };
+// and the words each placeholder matched by its name, or to a reply for words the tree does not know, with the commands the branch
+// it stopped in leads to
+export type Reached = { choices: string[]; path: string[]; rest: string; named: Record<string, string>; within: string[] } | { reply: string; within: string[] };
 
 // a keyword matched: how far into the words it reaches, the node it leads to, or null for fluff, and what its placeholders matched
 type Match = { node: Node | null; end: number; named: Record<string, string> };
@@ -24,8 +25,9 @@ type Match = { node: Node | null; end: number; named: Record<string, string> };
 const fluff: { before: string[]; after: string[] } = tree.fluff;
 const modes = tree.modes as Record<Mode, Node[]>;
 
-// each command's group and the condition under which it is chosen from several, such as a hail waiting to be answered
-export const phraseCommands: Record<string, { group: string; when?: string }> = tree.commands;
+// each command's group, the condition under which it is chosen from several, such as a hail waiting to be answered, what it needs
+// from what was said, by name with what each is, and example phrasings, to recognise it said in ways the tree does not know
+export const phraseCommands: Record<string, { group: string; when?: string; entities?: Record<string, string>; examples?: string[] }> = tree.commands;
 
 // what each placeholder stands for: whether some words are a number, a crew member, a place or sensor contact, a wormhole or a system
 const placeholders: Record<string, (text: string) => boolean> = {
@@ -72,19 +74,37 @@ function furthest(nodes: Node[], phrases: string[], words: string[], from: numbe
 }
 
 // follow a node on from where its keyword ended: to its command with what follows, or to the furthest of the nodes after it, or else
-// to the one for anything else, or the reply for words it does not know
-function follow(node: Node, words: string[], end: number, path: string[], named: Record<string, string>): Reached {
+// to the one for anything else, or the reply for words it does not know; within is what the language model's words may be instead by
+// their examples: the commands of the branch they were reached through, as "what is" asks rather than orders
+function follow(node: Node, words: string[], end: number, path: string[], named: Record<string, string>, within: string[]): Reached {
 	const next = node.next ? furthest(node.next, [], words, end) : null,
 			anything = node.next?.find(child => child.keywords.includes("*")),
 			rest = trimmed(words.slice(end)).join(" ");
 	if (node.command) {
-		return { choices: [node.command].flat(), path, rest, named };
+		return { choices: [node.command].flat(), path, rest, named, within };
 	} else if (next) {
-		return follow(next.node!, words, next.end, next.end > end ? [...path, words.slice(end, next.end).join(" ")] : path, { ...named, ...next.named });
+		return follow(next.node!, words, next.end, next.end > end ? [...path, words.slice(end, next.end).join(" ")] : path, { ...named, ...next.named }, under(node.next!));
 	} else if (anything) {
-		return follow(anything, words, end, path, named);
+		return follow(anything, words, end, path, named, under(node.next!));
 	}
-	return { reply: (node.unknown ?? "Unable to comply.").replace("{rest}", rest) };
+	return { reply: (node.unknown ?? "Unable to comply.").replace("{rest}", rest), within: under(node.next ?? []) };
+}
+
+// the commands some nodes lead to, by name, once each, without the language model or the look-up
+function under(nodes: Node[]): string[] {
+	const commands = (from: Node[]): string[] => from.flatMap(node => [...[node.command ?? []].flat(), ...commands(node.next ?? [])]);
+	return [...new Set(commands(nodes))].filter(name => name !== "{model}" && name !== "{ask}").map(name => name.replace(/^\{(\w+)\}$/, "$1"));
+}
+
+// the commands a mode's tree reaches, by name, without the language model
+export function reachable(mode: Mode): string[] {
+	return under(modes[mode]);
+}
+
+// some words without the fluff at either end, such as "computer, could you" and "thank you"
+export function stripped(words: string[]): string[] {
+	const start = fluff.before.map(phrase => matched(phrase, words, 0)?.end ?? 0).reduce((most, end) => Math.max(most, end), 0);
+	return start ? stripped(words.slice(start)) : trimmed(words);
 }
 
 // where some words lead in a mode's tree: fluff at the start is passed over, unless a keyword matches further, and words no keyword
@@ -95,7 +115,7 @@ export function reach(mode: Mode, words: string[]): Reached {
 	if (first && !first.node) {
 		return reach(mode, words.slice(first.end));
 	} else if (first) {
-		return follow(first.node!, words, first.end, [words.slice(0, first.end).join(" ")], first.named);
+		return follow(first.node!, words, first.end, [words.slice(0, first.end).join(" ")], first.named, under(nodes));
 	}
-	return follow(nodes.find(node => node.keywords.includes("*"))!, words, 0, [], {});
+	return follow(nodes.find(node => node.keywords.includes("*"))!, words, 0, [], {}, under(nodes));
 }

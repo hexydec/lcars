@@ -103,8 +103,8 @@ function configured(): boolean {
 
 const notConfigured = "No music folder is configured. Set music.root in config.local.json.";
 
-// the search_music tool
-export async function searchMusic(query: string): Promise<string> {
+// the tracks in the library that match a search
+async function searchMusic(query: string): Promise<string> {
 	if (configured()) {
 		const found = await find(query);
 		const list = found.slice(0, 10).map(track => `${spoken(track)} (${track.album})`).join("\n");
@@ -123,7 +123,7 @@ function shuffled<T>(items: T[]): T[] {
 	return copy;
 }
 
-// the play_music tool: queue the tracks that match and start the first; a request naming nothing, such as "some music", shuffles the whole library
+// queue the tracks that match and start the first; a request naming nothing, such as "some music", shuffles the whole library
 export async function playMusic(query: string, shuffle: boolean = false): Promise<string> {
 	if (configured()) {
 		const anything = wantedWords(query).length === 0;
@@ -150,7 +150,7 @@ const confirmations: Record<string, string> = {
 	previous: "Previous track."
 };
 
-// the music_control tool, also used by the player's own buttons
+// pause, resume, stop, skip or say what is playing, also used by the player's own buttons
 export function controlMusic(action: string): string {
 	const current = player.queue[player.index];
 	const command = action.trim().toLowerCase();
@@ -223,15 +223,20 @@ const randomly = / (?:on shuffle|shuffled|at random|in random order|randomly)$/;
 // "do we have any music by the prodigy"; saying what is playing, and
 // pausing, resuming, skipping back and forth and stopping what is queued
 export const musicHandlers = replies({
-	play_music: ({ path, rest }) => async reply => {
-		const query = ` ${rest}`.replace(randomly, "").trim().replace(/^me /, "");
-		reply.push(query ? await playMusic(query, path[0] === "shuffle" || randomly.test(` ${rest}`)) : "Please specify what to play.");
-	},
-	search_music: ({ rest }) => reply => {
-		const query = rest.replace(/^(?:for|by|called|named) /, "");
-		return (query ? searchMusic(query) : Promise.resolve("Please specify what to search for.")).then(found => {
+	// the music asked for is the part named band, whatever it is, as the small model copies the description of a part named query
+	play_music: {
+		parse: ({ path, rest }) => ({ band: ` ${rest}`.replace(randomly, "").trim().replace(/^me /, ""), shuffle: path[0] === "shuffle" ? "shuffle" : randomly.exec(` ${rest}`)?.[0].trim() ?? "" }),
+		ready: ({ band }) => Boolean(band),
+		act: ({ band, shuffle }) => reply => (band ? playMusic(band, Boolean(shuffle)) : Promise.resolve("Please specify what to play.")).then(found => {
 			reply.push(found);
-		});
+		})
+	},
+	search_music: {
+		parse: ({ rest }) => ({ band: rest.replace(/^(?:for|by|called|named) /, "") }),
+		ready: ({ band }) => Boolean(band),
+		act: ({ band }) => reply => (band ? searchMusic(band) : Promise.resolve("Please specify what to search for.")).then(found => {
+			reply.push(found);
+		})
 	},
 	music_status: () => reply => {
 		reply.push(controlMusic("status"));

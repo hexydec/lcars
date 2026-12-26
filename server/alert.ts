@@ -3,7 +3,8 @@ import { online, ship } from "./ship/model.ts";
 import { update } from "./ship/view.ts";
 import { conditionReplies, setCondition, type Condition } from "./state.ts";
 
-const colours: Record<string, Condition> = { red: "red", yellow: "yellow", blue: "blue" };
+const colours: Record<string, Condition> = { red: "red", yellow: "yellow", blue: "blue" },
+		shades = /\b(red|yellow|blue)\b/;
 
 // the conditions that raise the shields
 const guarded = new Set<Condition>(["yellow", "red"]);
@@ -21,9 +22,13 @@ export function changeAlert(condition: Condition): string {
 
 // raising an alert, in the colour said along the way, as in "red alert", "go to yellow alert" or "condition blue", and standing down
 export const alertHandlers = replies({
-	set_alert: ({ path, rest }) => reply => {
-		const colour = /\b(red|yellow|blue)\b/.exec([...path, rest].join(" "));
-		reply.push(colour ? changeAlert(colours[colour[1]]) : "Red, yellow or blue alert?");
+	set_alert: {
+		parse: ({ path, rest }) => ({ condition: [...path, rest].join(" ") }),
+		ready: ({ condition }) => shades.test(condition),
+		act: ({ condition }) => reply => {
+			const colour = shades.exec(condition);
+			reply.push(colour ? changeAlert(colours[colour[1]]) : "Red, yellow or blue alert?");
+		}
 	},
 	stand_down: () => reply => {
 		reply.push(changeAlert("normal"));

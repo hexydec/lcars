@@ -1,5 +1,5 @@
 import type { Deck, Person, Settings } from "../shared/settings.ts";
-import type { PhenomenonView, ShipView, VesselView } from "../shared/view.ts";
+import type { Focus, PhenomenonView, ShipView, VesselView } from "../shared/view.ts";
 import type { Part, Readings } from "../shared/weather.ts";
 
 export type { Settings } from "../shared/settings.ts";
@@ -55,7 +55,7 @@ export type PushEvent =
 	| { type: "vessels"; vessels: VesselView[] }
 	| { type: "phenomena"; phenomena: PhenomenonView[] }
 	| { type: "chart" }
-	| { type: "panel"; panel: Panel }
+	| { type: "panel"; panel: Panel; focus: Focus | null }
 	| { type: "mission"; title: string | null }
 	| { type: "comms"; messages: Message[] }
 	| { type: "effect"; sound: string }
@@ -66,9 +66,9 @@ export type PushEvent =
 export type Message = { id: number; from: string; text: string | null; received: string; read: boolean };
 
 // what the main panel shows when the computer changes it
-export type Panel = "log" | "chart" | "viewscreen" | "missions";
+export type Panel = "log" | "chart" | "viewscreen" | "missions" | "ship";
 
-export type { Layout, PhenomenonView, Position, Screen, VesselView } from "../shared/view.ts";
+export type { ChartFocus, Focus, Layout, PhenomenonView, PlanFocus, Position, Screen, VesselView } from "../shared/view.ts";
 export type Ship = ShipView;
 
 // a system on the star chart: its position, power and star, whether a starbase is there, its planets and stations, and its wormholes

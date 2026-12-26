@@ -2,6 +2,12 @@
 
 export type Position = { x: number; y: number };
 
+// what a panel the computer shows points out: a system on the star chart, with the planet, station or wormhole in it, or null for
+// the system itself, or rooms on the ship's plan, each by its id with who is in it
+export type ChartFocus = { system: string; place: string | null };
+export type PlanFocus = { rooms: { id: string; people: string[] }[] };
+export type Focus = ChartFocus | PlanFocus;
+
 // what the main viewer shows over the ship's own view: a mission's scene, its layers such as "beacon", or none when that
 // is null, its magnification, and whether it is on
 export type Screen = { scene: string | null; magnify: number; on: boolean };

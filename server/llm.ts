@@ -1,44 +1,23 @@
-import { locked } from "./auth.ts";
-import { withhold } from "./authorise.ts";
-import type { Command, Event } from "./command.ts";
+import type { Event, Run, Said, Turn } from "./command.ts";
 import config from "./config.ts";
-import { isClassifiedPath } from "./memory.ts";
-import { systemPrompt, withContext } from "./prompt.ts";
+import { heardIn, structured } from "./entities.ts";
+import { findOut } from "./lookup.ts";
+import { chatPrompt, context } from "./prompt.ts";
 import { recall } from "./search.ts";
 import { navigationState } from "./ship/navigation.ts";
 import { damageReport } from "./ship/systems.ts";
-import { changesMemory, definitions, isDirect, runTool } from "./tools.ts";
 
-type ToolCall = {
-	id: string;
-	type: "function";
-	function: {
-		name: string;
-		arguments: string;
-	};
-};
+// what no command takes: sorted by the small model into a question of fact, which is looked up, or anything else, which the language
+// model talks through, as it does a question nothing could be found for
 
 type Message = {
-	role: "system" | "user" | "assistant" | "tool";
+	role: "system" | "user" | "assistant";
 	content: string;
-	tool_calls?: ToolCall[];
-	tool_call_id?: string;
 };
 
-type Delta = {
-	content?: string | null;
-	tool_calls?: {
-		index: number;
-		id?: string;
-		function?: {
-			name?: string;
-			arguments?: string;
-		};
-	}[];
-};
-
-// stream a chat completion from the OpenAI-compatible server, yielding each delta
-async function* complete(messages: Message[], model: string, tools: boolean): AsyncGenerator<Delta> {
+// stream a chat completion from the OpenAI-compatible server, yielding each piece of text, cut off at a length so a small model that
+// repeats itself stops
+async function* complete(messages: Message[], model: string): AsyncGenerator<string> {
 	const response = await fetch(`${config.llm.url}/chat/completions`, {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
@@ -46,7 +25,7 @@ async function* complete(messages: Message[], model: string, tools: boolean): As
 			...config.llm.options,
 			model,
 			messages,
-			tools: tools ? definitions : undefined,
+			max_tokens: config.llm.replyTokens,
 			stream: true
 		})
 	});
@@ -60,9 +39,9 @@ async function* complete(messages: Message[], model: string, tools: boolean): As
 			buffer = lines.pop()!;
 			for (const line of lines) {
 				if (line.startsWith("data: ") && line !== "data: [DONE]") {
-					const delta: Delta | undefined = JSON.parse(line.slice(6)).choices[0]?.delta;
-					if (delta) {
-						yield delta;
+					const text: string | null | undefined = JSON.parse(line.slice(6)).choices[0]?.delta?.content;
+					if (text) {
+						yield text;
 					}
 				}
 			}
@@ -72,134 +51,87 @@ async function* complete(messages: Message[], model: string, tools: boolean): As
 	}
 }
 
-// parse the arguments the model wrote for a tool call
-function parseArguments(json: string): Record<string, unknown> | null {
-	try {
-		return JSON.parse(json || "{}");
-	} catch {
-		return null;
-	}
-}
-
 // the system prompt the LLM server last read, and so holds in its cache
 let cached = "";
 
-// have one model read the system prompt into its cache
-async function prime(model: string, system: string, tools: boolean): Promise<void> {
-	const response = await fetch(`${config.llm.url}/chat/completions`, {
+// have one model read a system prompt into its cache, and so be loaded
+function prime(model: string, system: string): Promise<void> {
+	return fetch(`${config.llm.url}/chat/completions`, {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify({
 			...config.llm.options,
 			model,
 			messages: [{ role: "system", content: system }, { role: "user", content: "Status." }],
-			tools: tools ? definitions : undefined,
 			max_tokens: 1,
 			stream: false
 		})
-	});
-	if (response.ok) {
-		await response.text();
-	} else {
-		throw new Error(`LLM server returned ${response.status}: ${await response.text()}`);
-	}
+	}).then(response => response.ok
+		? response.text().then(() => undefined)
+		: response.text().then(error => Promise.reject(new Error(`LLM server returned ${response.status}: ${error}`))));
 }
 
-// have the LLM server read the system prompt ahead of the next request, when it has changed since it last read it, returning whether it did
-export async function warm(): Promise<boolean> {
-	const system = await systemPrompt();
-	if (system !== cached) {
-		cached = system;
-		await prime(config.llm.model, system, true);
-		if (config.llm.answerModel) {
-			await prime(config.llm.answerModel, system, false);
-		}
-		return true;
-	}
-	return false;
-}
-
-// carry on with held tool calls, then with the model if they need it, with the request authorised throughout
-async function* resumeCalls(messages: Message[], calls: ToolCall[], round: number, question: string): AsyncGenerator<Event> {
-	if (yield* runCalls(messages, calls, round, question, true)) {
-		yield* converse(messages, round + 1, question, true);
-	}
-}
-
-// tool calls that need authorisation: the tools listed in the config, and any that touch classified files
-function restricted(name: string, args: Record<string, unknown>): boolean {
-	return config.auth.tools.includes(name) || (typeof args.path === "string" && isClassifiedPath(args.path));
-}
-
-// run the model's tool calls in turn, returning whether the model should go on: not when one has been held for authorisation,
-// nor when every call was to a tool whose result is the reply, which is then spoken as it is
-async function* runCalls(messages: Message[], calls: ToolCall[], round: number, question: string, granted: boolean): AsyncGenerator<Event, boolean> {
-	const direct = calls.every(call => isDirect(call.function.name));
-	const results: string[] = [];
-	for (const [i, call] of calls.entries()) {
-		const args = parseArguments(call.function.arguments);
-		const needsCode = args !== null && restricted(call.function.name, args) && !granted;
-		if (needsCode && !locked()) {
-			yield* withhold(question, () => resumeCalls(messages, calls.slice(i), round, question));
+// have the LLM server read the chat prompt ahead of the next request, when it has changed since it last read it, with the small model
+// loaded alongside, returning whether it did
+export function warm(): Promise<boolean> {
+	return chatPrompt().then(system => {
+		if (system !== cached) {
+			cached = system;
+			return Promise.all([prime(config.llm.model, system), prime(config.llm.extractModel, "Extract.")]).then(() => true);
+		} else {
 			return false;
 		}
-		yield { type: "action", text: `${call.function.name} ${args?.path ?? args?.query ?? ""}`.trim(), confirm: direct || changesMemory(call.function.name) ? "executed" : null };
-		const result = !args
-			? "Error: the arguments were not valid JSON"
-			: needsCode
-				? "Access denied: restricted functions are locked after failed authorisation attempts. Tell the user to try again later."
-				: await runTool(call.function.name, args);
-		messages.push({ role: "tool", tool_call_id: call.id, content: result });
-		results.push(result);
-	}
-	if (direct && !results.some(result => result.startsWith("Error:"))) {
-		yield { type: "text", text: results.join(" ") };
-		return false;
-	}
-	return true;
+	});
 }
 
-// stream replies and run tool calls until the model stops calling them;
-// with an answer model set, the main model makes one round of tool calls and the answer model writes the reply from their results
-async function* converse(messages: Message[], first: number, question: string, granted: boolean): AsyncGenerator<Event> {
-	for (let round = first; round < config.llm.maxRounds; round++) {
-
-		// stream the reply, collecting any tool calls
-		const answering = config.llm.answerModel !== "" && round > 0;
-		let content = "";
-		const calls: ToolCall[] = [];
-		for await (const delta of complete(messages, answering ? config.llm.answerModel : config.llm.model, !answering)) {
-			if (delta.content) {
-				content += delta.content;
-				yield { type: "text", text: delta.content };
-			}
-			for (const part of delta.tool_calls ?? []) {
-				calls[part.index] ??= { id: part.id ?? `call_${round}_${part.index}`, type: "function", function: { name: "", arguments: "" } };
-				calls[part.index].function.name += part.function?.name ?? "";
-				calls[part.index].function.arguments += part.function?.arguments ?? "";
-			}
-		}
-		messages.push({ role: "assistant", content, tool_calls: calls.length ? calls : undefined });
-
-		// run the tools and go round again, or finish
-		if (!calls.length || !(yield* runCalls(messages, calls, round, question, granted))) {
-			return;
-		}
+// talk through what was said, given the time, the ship's state and what memory recalls for it, and the conversation so far
+async function* chat(text: string, history: Turn[]): AsyncGenerator<Event> {
+	cached = await chatPrompt();
+	const recalled = await recall(text).catch((error: Error) => {
+		console.error(`Recalling memory failed: ${error.message}`);
+		return [];
+	});
+	for await (const piece of complete([
+		{ role: "system", content: cached },
+		...history,
+		{ role: "system", content: context(recalled, `${navigationState()} ${damageReport()}`) },
+		{ role: "user", content: text }
+	], config.llm.model)) {
+		yield { type: "text", text: piece };
 	}
-	yield { type: "text", text: " Unable to comply. The request exceeded the processing limit." };
 }
 
-// answer anything no other command recognised with the language model, which can use tools; any code given with it is left out
-export const model: Command = {
-	name: "model",
-	match: said => async function* () {
-		cached = await systemPrompt();
+// whether something said asks for a fact, with what it asks about, or is anything else, as sorted by the small model; anything else
+// when it can't be sorted
+function triage(text: string): Promise<{ kind: "fact" | "chat"; subject: string }> {
+	const system = "Sort what was said to a starship computer. fact: a question asking for information about a person, place, thing or event, such as who, what, where, when, why or how questions. chat: anything else, such as greetings, conversation, opinions, jokes, or asking for something to be written or made up. subject: for a fact, what it asks about, copied in the words it was said in.",
+			schema = { type: "object", properties: { kind: { type: "string", enum: ["fact", "chat"] }, subject: { type: "string" } }, required: ["kind", "subject"], additionalProperties: false };
+	return structured<{ kind: "fact" | "chat"; subject: string }>(config.llm.extractModel, system, text, schema)
+		.then(sorted => ({ kind: sorted.kind === "fact" ? "fact" as const : "chat" as const, subject: heardIn(text, String(sorted.subject)) }))
+		.catch((error: Error) => {
+			console.error(`Sorting what was said failed: ${error.message}`);
+			return { kind: "chat" as const, subject: "" };
+		});
+}
+
+// answer what no command takes: a question of fact from the memory banks, Memory Alpha or Wikipedia, saying it isn't available when none
+// of them answers it, as when it was misheard, rather than the model guessing; or else in conversation, as is a question whose subject
+// couldn't be found to look up; a question the tree knows as one comes with what it asks about, and isn't sorted; any code given with
+// it is left out
+export function freeform(said: Said, subject: string = ""): Run {
+	return async function* () {
 		yield { type: "log", question: said.text };
 		yield { type: "model" };
-		yield* converse([
-			{ role: "system", content: cached },
-			...said.history,
-			{ role: "user", content: withContext(said.text, await recall(said.text), new Date(), `${navigationState()} ${damageReport()}`) }
-		], 0, said.text, false);
-	}
-};
+		const sorted = subject ? { kind: "fact" as const, subject } : await triage(said.text),
+				searched = sorted.kind === "fact" && sorted.subject !== "",
+				found = searched ? await findOut(said.text, sorted.subject) : null;
+		console.log(`Free-form "${said.text}": ${sorted.kind}${sorted.subject ? `, ${sorted.subject}` : ""}, ${found ? "found" : searched ? "not found" : "talked through"}`);
+		if (found) {
+			yield { type: "text", text: found };
+		} else if (searched) {
+			yield { type: "text", text: "That information is not available." };
+		} else {
+			yield* chat(said.text, said.history);
+		}
+	};
+}

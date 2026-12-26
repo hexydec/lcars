@@ -3,7 +3,7 @@
 An LCARS ship's computer that runs entirely on your machine. It listens for the wake word "computer", answers with a local LLM, speaks with a local voice, and keeps long-term memory as Markdown files.
 
 - **Listening:** Firefox 160+ on-device speech recognition.
-- **Thinking:** any OpenAI-compatible LLM server (openset-llm or Ollama), with tools to list, read, create, append to, edit and search memory.
+- **Thinking:** a phrase tree that carries out most commands without a language model, with small local models to recognise other ways of saying them, pick out what they need, look things up and talk.
 - **Speaking:** Piper, shaped in the browser with a filter and short echo.
 
 Replies are streamed. Each sentence is voiced as soon as the model finishes writing it, and plays while the next is still being generated.
@@ -11,17 +11,17 @@ Replies are streamed. Each sentence is voiced as soon as the model finishes writ
 ## Requirements
 
 1. **Node 22.18+**. The server runs its TypeScript directly with Node.
-2. **An LLM server** with an OpenAI-compatible API and tool calling. Set `llm.url` and `llm.model` in `config.json`. Anything in `llm.options` is added to every request.
+2. **An LLM server** with an OpenAI-compatible API that can answer in the shape of a JSON schema (`response_format`), such as Ollama. Set `llm.url` in `config.json`. `llm.model` summarises what is looked up and talks; `llm.extractModel` picks out the parts of commands and sorts questions. Both are `granite4:350m`, so it runs on almost anything; a larger `llm.model` talks better. `llm.replyTokens` cuts a reply off at that length, as a small model can repeat itself. Anything in `llm.options` is added to every request.
    - **openset-llm** in WSL2: fast CPU inference for the Bonsai models. Install it with the 4b model, then start it:
      ```
      curl -fsSL https://raw.githubusercontent.com/opensetlabs/openset-llm/main/get.sh | OPENSET_LLM_MODEL=4b bash
      openset-llm serve
      ```
      Set `llm.url` to `http://127.0.0.1:8080/v1`.
-   - **Ollama**: set `llm.url` to `http://127.0.0.1:11434/v1` and `llm.model` to a tool-calling model such as `granite4:micro`. `"keep_alive": "30m"` in `llm.options` keeps the model loaded, with its cache, for 30 idle minutes instead of Ollama's default 5. Use `-1` to keep it loaded indefinitely.
+   - **Ollama**: set `llm.url` to `http://127.0.0.1:11434/v1` and pull `granite4:350m` for `llm.model` and `llm.extractModel`. `"keep_alive": "30m"` in `llm.options` keeps the model loaded, with its cache, for 30 idle minutes instead of Ollama's default 5. Use `-1` to keep it loaded indefinitely.
 
-   When it starts, and whenever the system prompt changes, the server sends the system prompt to the LLM so the first question doesn't have to wait for it to be read.
-3. **Ollama** for memory search, whichever LLM server you use. Setup pulls the embedding model, `granite-embedding:30m`, if Ollama is installed.
+   When it starts, and whenever the chat prompt changes, the server sends the chat prompt to `llm.model` and loads `llm.extractModel`, so the first question doesn't have to wait for either.
+3. **Ollama** for memory search and recognising commands, whichever LLM server you use. Setup pulls the embedding model, `mxbai-embed-large`, if Ollama is installed. Both use the same model: with two, Ollama swaps them in and out of a small GPU, which adds seconds to every question.
 4. **Firefox 160 or later.** The first time you switch voice commands on, Firefox downloads its English speech model.
 
 Setup installs [Piper](https://github.com/rhasspy/piper/releases) into `piper/`, choosing the release for your OS and processor. It also downloads the voice model into `models/`, next to its `.onnx.json` settings, which are in git, and the admiral's voice for missions from [piper-voice-models](https://github.com/dividebysandwich/piper-voice-models/tree/main/Picard). Paths in the `piper` section of `config.json` are relative to the project folder. On macOS and Linux the program is `piper/piper`, so set `piper.bin` to that in `config.local.json`.
@@ -43,7 +43,7 @@ npm run setup
 npm run dev
 ```
 
-`npm run setup` installs the packages, copies `config.local.sample.json` to `config.local.json` and `memory-sample/` to `memory/`, downloads the sounds, Piper and the voices, pulls the embedding model and builds `dist/`. It skips anything already done, so run it again after an update.
+`npm run setup` installs the packages, copies `config.local.sample.json` to `config.local.json` and `memory-sample/` to `memory/`, downloads the sounds, Piper and the voices, pulls the embedding models for memory search and for recognising commands, and builds `dist/`. It skips anything already done, so run it again after an update.
 
 Open the Vite URL in Firefox. Click **Voice off**, beside the command box, to switch on the microphone. It turns green and reads Voice on. Then:
 
@@ -58,6 +58,23 @@ To cancel, press Escape, or **Cancel**, which takes the place of Execute while t
 
 For production, run `npm run build` then `npm start`. The server then serves `dist/` on the port set in `config.json`.
 
+### How commands are recognised
+
+Most commands are carried out without the language model. `commands.json` holds them in three parts:
+
+- **`fluff`:** words passed over at the start and end, such as "computer, could you" and "thank you".
+- **`modes`:** a tree for each mode the computer can be in. Each level is a list of keywords, and the one matching furthest wins. It then leads to a command, or to the next level. Once a keyword has matched there is no going back.
+- **`commands`:** each command's group. Where a command needs something from what was said, such as a destination, its `entities` name and describe each part. Its `examples` are other ways of saying it. `otherwise` names where it hands over when what it needs can't be found.
+
+What is said goes through these steps, each a small job:
+
+1. **The tree.** Most commands are recognised here, with the words after their keywords.
+2. **The examples.** A sentence the tree doesn't know is compared with every command's examples. So is one that stops partway down a branch, such as "activate deflectors", but only with the branch's own commands. Each example is embedded with `commands.model` (`mxbai-embed-large`), and stored in `commands.index` so only new examples are embedded. The command with the nearest example is carried out when it scores at least `commands.minScore`. Otherwise the branch gives its reply, such as "Set what?", and anything else goes on to step 5. The server logs the nearest command and its score for each sentence, so a phrase that falls short can be added as an example. The self-destruct commands have no examples, so they are never carried out from a near match.
+3. **The details.** A command reached by the tree reads what it needs from the words after its keywords. When those aren't enough, or it was recognised by its examples, `llm.extractModel` picks its `entities` out of the whole sentence. A part is only kept if at least half its words were said, as the small model sometimes makes things up.
+4. **Hand-over.** A command that still can't find what it needs hands over to its `otherwise`. "Where is", "tell me about" and crew locations hand over to `look_up` when the name isn't on the star chart or aboard: it searches memory, then [Memory Alpha](https://memory-alpha.fandom.com/) (`memoryAlpha.url`), the Star Trek wiki, so the Star Trek universe comes first, then Wikipedia for the real world. Memory is used when a line scores at least `search.recallScore` against the question. Memory Alpha is asked once per question: its search gives the openings of the eight best matches, leaving out disambiguation pages and articles about the shows themselves. The article chosen is the one named what was asked about, as "Worf" is for "who is worf" (before "Worf (Colonel)"), or else the one whose first sentence is nearest the question. Wikipedia gives the opening of its best match. The `search.articleSentences` sentences nearest the question are kept, when the article is named what was asked about or the nearest scores at least `search.articleScore`; otherwise the next source is tried. A Wikipedia article that mentions Star Trek loses its sentences about it being fictional or acted, so the computer speaks of it as real. So Memory Alpha answers Star Trek questions, and a real-world question it has only a thin article on, such as the capital of France, goes on to Wikipedia. `llm.model` summarises what was kept, speaking of Star Trek as real. When none answers it, the command says what it couldn't find, such as "Unable to locate Remy."
+5. **Questions.** A question the tree knows by how it starts, such as "what is", "who was", "explain", "how do you" or "what does … mean", is looked up the same way, about the words after it, so "how do you make wine" looks up "make wine". "Is …" and "are …" questions are only compared with commands that report, such as `ship_status` for "are the shields up". "Can we …" asks whether the ship is able to: "can we fire" gives `weapons_status`, "can we go to warp" gives `helm_status`, and "can we get to Vulcan" gives `distance`. So a question is never carried out as an order. When nothing answers a question of fact, the computer says "That information is not available." rather than guessing, as when a word was misheard.
+6. **Anything else.** `llm.extractModel` sorts it into a question of fact, which is looked up the same way, or anything else, such as conversation, "why" questions and questions about the computer itself. Those are talked through by `llm.model`, which can't carry out commands itself. It is given the time, the ship's state and what memory recalls for it, and told the Star Trek universe is its reality, to state as fact only what it is sure of, and to ask for a misheard question to be restated.
+
 ## Memory
 
 ```
@@ -66,13 +83,14 @@ memory/
   data/   maintained by the computer
 ```
 
-- `core/index.md` and `data/index.md` are included in the system prompt. Keep them short: they are re-read whenever they change.
+- `core/index.md` is included in the chat prompt. Keep it short: it is re-read whenever it changes.
 - Every exchange is recorded in `data/logs/YYYY-MM-DD.md` by the server, without involving the model.
-- Put the computer's directives and the most important facts in `core/index.md`. List your other reference files there too, so the computer knows to look them up.
-- The protected folders are set by `memory.protected` in `config.json`. The memory tools refuse any write inside them, and any path outside `memory/`.
+- Put the computer's directives in `core/index.md`. Other reference files are found by memory search, so they needn't be listed.
+- "Remember my favourite drink is tea" appends the note, with the date, to `memory.notes` (`data/notes.md`). The computer writes nothing else to memory but the logs.
+- The protected folders are set by `memory.protected` in `config.json`. The server refuses to write inside them, or anywhere outside `memory/`.
 - `data/logs/personal/YYYY-MM-DD.md` holds personal log entries (see below).
-- `data/classified/` needs your authorisation code (see below).
-- The computer can't replace a whole file. `write_memory` only creates new files, `append_memory` adds facts, and `edit_memory` replaces one exact passage. This stops small models from wiping a file by rewriting it.
+- `data/classified/` (`memory.classified`) is left out of memory search, so nothing in it is recalled or sent to a model.
+- To correct a note, say it again, such as "remember my favourite drink is now coffee". The notes are dated, so the latest is the one to go by. To remove one, edit the file.
 
 ### Search
 
@@ -80,37 +98,42 @@ Memory is searched by meaning, so "favourite drink" finds "Favorite drink: Earl 
 
 - Each line of every memory file is embedded with an Ollama embedding model. Pull it once:
   ```
-  ollama pull granite-embedding:30m
+  ollama pull mxbai-embed-large
   ```
 - The vectors are kept in `cache/memory-index.json`. A file is re-embedded when its contents change, including when you edit it by hand. Delete the file to rebuild the index from scratch. It also rebuilds when you change `search.model`.
-- Every question is searched automatically, and up to `search.recall` lines scoring at least `search.recallScore` are added to it. Lines from the two index files are left out, as they are already in the system prompt.
-- The model can also call `search_memory` itself. `search.results` and `search.minScore` control how many lines that returns and the lowest relevance kept.
+- Every question is searched automatically, and up to `search.recall` lines scoring at least `search.recallScore` are added to it. Lines from `core/index.md` are left out, as it is already in the chat prompt, and so are the logs.
+- "What do you remember about the captain", and questions no command takes, search memory the same way, and `llm.model` summarises the answer from what is found.
 
 ## Weather and news
 
-- **`get_weather`** reads current conditions and the forecast for today and tomorrow from [Open-Meteo](https://open-meteo.com/), which is free and needs no key. It also puts the readings up on the main viewer, over the ship's view, as a card each for now, today and tomorrow with an icon for the conditions. Each card comes up as its sentence is read, and any not read come up once the reply finishes. They stay until closed with the Close button or Escape, or until a transmission comes on screen. Set `weather.place`, `weather.latitude` and `weather.longitude` for your home in `config.local.json`. Only the coordinates are sent.
-- **`get_headlines`** reads the latest `news.count` headlines from one of the RSS feeds in `news.feeds`. The model picks a feed by name; the first is the default. Add any RSS feed under a short name, such as `"sport": "https://feeds.bbci.co.uk/sport/rss.xml"`.
+- **`weather`** reads current conditions and the forecast for today and tomorrow from [Open-Meteo](https://open-meteo.com/), which is free and needs no key. It also puts the readings up on the main viewer, over the ship's view, as a card each for now, today and tomorrow with an icon for the conditions. Each card comes up as its sentence is read, and any not read come up once the reply finishes. They stay until closed with the Close button or Escape, or until a transmission comes on screen. Set `weather.place`, `weather.latitude` and `weather.longitude` for your home in `config.local.json`. Only the coordinates are sent.
+- **`headlines`** reads the latest `news.count` headlines from one of the RSS feeds in `news.feeds`. Say the feed's name, such as "the technology news"; the first is the default. Add any RSS feed under a short name, such as `"sport": "https://feeds.bbci.co.uk/sport/rss.xml"`.
 
-## Other tools
+## Other commands
 
-All of these run on the server; the model only decides when to call them.
+Each is carried out on the server, without the language model. The names are those in `commands.json`, shown beside each reply.
 
-| Ask about | Tool | Source |
+| Ask about | Command | Source |
 | --- | --- | --- |
-| Sunrise, sunset, daylight, UV, the moon | `get_daylight` | Open-Meteo forecast; moon phase is calculated |
-| Sea temperature, waves, tides | `get_sea` | Open-Meteo marine. Tide times are estimated from hourly sea level, so treat them as approximate |
-| Your appointments | `get_calendar` | Your published Outlook calendar (below) |
-| Sums and unit conversions | `calculate` | Built-in parser, no `eval`. Converts with `<value> <unit> to <unit>` |
+| Sunrise, sunset, daylight, UV, the moon | `daylight` | Open-Meteo forecast; moon phase is calculated |
+| Sea temperature, waves, tides | `sea` | Open-Meteo marine. Tide times are estimated from hourly sea level, so treat them as approximate |
+| Your appointments | `calendar` | Your published Outlook calendar (below) |
+| Sums and unit conversions | `calculate` | Built-in parser, no `eval`. Sums can be said in words, "twelve times seven", and converted with `<value> <unit> to <unit>` |
 | People, places, things | `wikipedia` | Wikipedia search, then the opening sentences of the article (`wikipedia.sentences`) |
+| The time, date and stardate | `time` | The server's clock |
 | Timers and reminders | `set_timer`, `list_timers`, `cancel_timer` | Kept in `cache/timers.json` |
-| A diagnostic of the computer itself | `status_report` | Processor, memory, storage, uptime, loaded models, voice, timers. Needs authorisation. "Run a diagnostic", "level one diagnostic" or "computer status" run it directly |
-| Music | `search_music`, `play_music`, `music_control` | Your music folder (below) |
-| Red or yellow alert | `set_alert` | |
-| A personal log | `start_personal_log` | |
-| Moving, stopping, turning or pointing the ship | `helm` | The navigation system, below |
-| A place on the star chart | `star_chart` | The star chart |
+| A diagnostic of the computer itself | `status_report` | Processor, memory, storage, uptime, loaded models, voice, timers. Needs authorisation |
+| Music | `play_music`, `search_music`, `music_status`, `pause_music`, `resume_music`, `next_track`, `previous_track`, `stop_music` | Your music folder (below) |
+| Alerts | `set_alert`, `stand_down` | |
+| A personal log | `start_personal_log`, `end_log` | |
+| Notes | `write_memory`, `search_memory` | `memory.notes`, and memory search |
+| The ship itself: when it was built, how many decks it has, its maximum warp and its captain | `about_ship` | Your ship and crew settings |
+| Who the computer is, "who are you" or "what is your name" | `identify` | The ship's name |
+| Whether the ship could set off, "can we go to warp": which drives are working, and anything holding it | `helm_status` | The navigation system, below |
+| Moving, stopping, turning or pointing the ship | `set_course`, `all_stop`, `turn`, `orbit` and the rest | The navigation system, below |
+| A place on the star chart | `locate_place`, `about_place`, `distance` | The star chart, then the look-up |
 
-The date, time and stardate are sent with every request, so no tool is needed for them. So is the ship's navigation state: where it is and what it is doing, any course laid in, what is ahead and on the main viewer, the nearest planet, sensor contacts, what is in the system, the shields and the damage report. The model answers questions about the ship from that. Any order the spoken commands don't catch goes to the `helm` tool, which calls the same navigation functions they do: `course`, `speed`, `engage`, `stop`, `approach`, `through`, `orbit`, `break_orbit`, `dock`, `undock`, `turn`, `face` and `show`. Its reply is what the ship did, spoken as it is. Stardates use the Kelvin timeline format: the year, then the day of the year, such as 2026.356.
+"What time is it", "what is the date" and "what is the stardate" give all three. They are also sent with everything the chat model talks through, with the ship's navigation state: where it is and what it is doing, any course laid in, what is ahead and on the main viewer, the nearest planet, sensor contacts, what is in the system, the shields and the damage report. Stardates use the Kelvin timeline format: the year, then the day of the year, such as 2026.356.
 
 Requests to outside services send the `userAgent` from `config.json`. Wikipedia asks for a descriptive one with a contact URL.
 
@@ -140,9 +163,9 @@ The **Audio** panel shows what's playing. It has a position bar, transport butto
 
 ### Crew locations
 
-"Where is Nova?", "Where's the captain?", "Who is on the bridge?" and "Where is everyone?" are answered from the crew in the config, without the model. Each crew member has a name, a rank, a bio, their quarters and a schedule. Each schedule entry puts them in a place from one time to another on the days ticked. The place is a room on the ship, their own quarters, or not on board. An entry that passes midnight belongs to the day it starts on. Entries are checked in order. Outside them all, a person is in their quarters, or not on board if they have none.
+"Where is Nova?", "Where's the captain?", "Who is on the bridge?" and "Where is everyone?" are answered from the crew in the config, without the model. The ship's schematic opens on the deck of the first room named, with each room someone is in flashing and their names on it, until another panel is shown. Each crew member has a name, a rank, a bio, their quarters and a schedule. Each schedule entry puts them in a place from one time to another on the days ticked. The place is a room on the ship, their own quarters, or not on board. An entry that passes midnight belongs to the day it starts on. Entries are checked in order. Outside them all, a person is in their quarters, or not on board if they have none.
 
-A person can be named by their full name, first or last name, rank, or rank and last name, such as "Commander Patel". When several people match, as "lieutenant" might, they are all given, and the longest name said wins. The decks, rooms and crew are also given to the model in the system prompt, so it can answer "who is the captain" or "what is on deck 2".
+A person can be named by their full name, first or last name, rank, or rank and last name, such as "Commander Patel". When several people match, as "lieutenant" might, they are all given, and the longest name said wins. The decks, rooms and crew are also given to the model in the chat prompt, so it can answer "who is the captain" or "what is on deck 2".
 
 ### Ship designer and crew manager
 
@@ -197,7 +220,7 @@ The drawings are in `src/stations.ts`.
 
 **Planets by kind.** "Set a course for the planet" goes to the nearest planet in the system the ship is in, and "the class K planet" to the nearest planet of that class. These work wherever a planet can be named, as in "orbit the class M planet" or "approach the planet".
 
-**Where things are.** "Where are we", "ETA", "how far is Romulus", "how long to Qo'noS at warp 9", "nearest starbase", "what systems are nearby", "scan" or "list planets" for the system the ship is in, which adds its sensor contacts and anything a mission adds, "what planets are in the Bajor system", and "tell me about Andoria".
+**Where things are.** "Where are we", "ETA", "how far is Romulus", "how long to Qo'noS at warp 9", "nearest starbase", "what systems are nearby", "scan" or "list planets" for the system the ship is in, which adds its sensor contacts and anything a mission adds, "what planets are in the Bajor system", and "tell me about Andoria". "Where is Vulcan" says how far away it is and the system it is in, and opens the star chart with the system selected and in the middle, and the planet, station or wormhole marked in its details.
 
 **Ship's systems.** "Status report", "ship status" or "systems report" gives the alert condition, where the ship is and how fast it is going, any course laid in, the shields and how much energy they hold, the weapons and the damage report, with no authorisation needed. "Raise shields", "shields up", "lower shields" and "shields down". "Weapons status", and "fire", which needs a target. "Damage report". "Divert power to structural integrity" (or "reinforce structural integrity") and "structural integrity off".
 
@@ -246,7 +269,7 @@ Places a mission needs are on the chart too. Those it discovers are marked `undi
 
 The planet classes used are B (geothermal), D (planetoid or moon), H (desert), J (gas giant), K (adaptable), L (marginal), M (Earth-like), N (reducing), O (ocean), P (ice) and Y (demon). The viewer draws each one differently. The names and classes come from the shows and from [STAPI](https://stapi.co/), the Star Trek API built from Memory Alpha. Where those don't give a class, it is a best guess.
 
-Names such as Qo'noS can be given a pronunciation in `piper.pronounce`, as `config.json` does for Qo'noS, Ty'Gokor, T'Khut and H'atoria.
+Names such as Qo'noS can be given a pronunciation in `piper.pronounce`, as `config.json` does for Qo'noS, Ty'Gokor, T'Khut, H'atoria and Bajor. A name is matched whole and with its capitals, so a form such as Bajoran needs its own entry.
 
 ### Vessels
 
@@ -298,14 +321,12 @@ Each phenomenon has:
 
 ### Authorisation
 
-Anything under `data/classified/` (`memory.classified`), and the tools listed in `auth.tools` (`status_report` by default), need your authorisation code. When the model tries to use a classified file or one of those tools, the server holds the request and the computer says "Authorisation required." Say or type the code within 20 seconds. The input box masks it, and it isn't shown in the log, saved in the history, logged or sent to the model. Then:
+The commands listed in `auth.commands` (`status_report` by default) need your authorisation code. When you give one of those commands, the server holds the request and the computer says "Authorisation required." Say or type the code within 20 seconds. The input box masks it, and it isn't shown in the log, saved in the history, logged or sent to the model. Then:
 
 - **Correct code:** the held request carries on. The code authorises that one request only, so every protected command asks for it again.
 - **Wrong code:** "Authorisation code rejected." You can try again.
 - **`auth.attempts` wrong codes:** access is locked for `auth.lockoutMinutes`.
 - **"Cancel":** drops the request.
-
-Classified files are left out of automatic recall, `search_memory`, and listings of the wider memory.
 
 The code is checked against `auth.codeHashes` in `config.local.json`, a list of accepted codes. Each is the SHA-256 of the code in lower case, with spaces and punctuation removed and spoken numbers turned into digits. So "Picard Alpha 1" and "picard alpha one" both become `picardalpha1`. To set a new code:
 
@@ -440,11 +461,9 @@ The `trekcore/` files come from [TrekCore](https://www.trekcore.com/audio/), whe
 
 ## Testing
 
-`npm test` runs the unit tests in `test/` with Node's test runner. They check which command each phrase goes to, the replies of the commands that don't need the model, authorisation, the navigation flow, and how the interface takes the wake word off what is heard. They run against a scratch config and scratch ship, comms and memory files in a temporary folder, with the clock mocked, so they never touch the live ship or need Ollama.
+`npm test` runs the unit tests in `test/` with Node's test runner. They check which command each phrase goes to, the replies of the commands that don't need the model, authorisation, the navigation flow, and how the interface takes the wake word off what is heard. They run against a scratch config and scratch ship, comms and memory files in a temporary folder, with the clock mocked, so they never touch the live ship or need Ollama. No outside service is reached: tests that need the embedding model, the language models or Wikipedia stand in for them.
 
-- `node scripts/eval-loop.ts <model>` runs whole conversations against a scratch copy of memory and checks what was saved and said, and how long it took. Add `+<answer model>` to test split mode, where a second model writes the replies.
-- `node scripts/eval-tools.ts <model>` checks a model's first move (which tool, if any) for 20 requests.
-- `node scripts/bench-models.ts [model ...]` measures how fast each tool-capable Ollama model reads our prompt and writes an answer.
+`node scripts/eval-loop.ts [<chat model>] [<extraction model>]` runs whole conversations through the command pipeline with the real models, `llm.model` and `llm.extractModel` unless others are given. It checks which command each request went to, or whether the model took it, what was noted and said, and how long each reply took to start and finish. It works on a scratch copy of memory with fresh timers, ship, messages and discoveries, so nothing real changes. It needs Ollama, and the music checks need `music.root`.
 
 ## Voice
 

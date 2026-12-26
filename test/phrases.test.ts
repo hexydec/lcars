@@ -2,10 +2,31 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import tree from "../commands.json" with { type: "json" };
 import { handlers } from "../server/commands.ts";
+import { subscribe } from "../server/events.ts";
 import { route, run } from "./helpers.ts";
 
 // a node of the phrase tree, as commands.json writes it
 type Node = { keywords: string[]; command?: string | string[]; next?: Node[] };
+
+// the panels the browser is told to show while something is said, with what each points out, by listening while it is carried out
+function panels(text: string): Promise<unknown[]> {
+	const shown: unknown[] = [];
+	let closing = () => {};
+	subscribe({
+		writeHead() {},
+		write(data: string) {
+			const event = JSON.parse(/^data: (.*)/.exec(data)?.[1] ?? "null");
+			shown.push(...event?.type === "panel" ? [event] : []);
+		},
+		on(name: string, done: () => void) {
+			closing = done;
+		}
+	} as never);
+	return run(text).then(() => {
+		closing();
+		return shown;
+	});
+}
 
 // every command a tree reaches, from its nodes down
 function reached(nodes: Node[]): string[] {
@@ -38,20 +59,26 @@ describe("the phrase tree", () => {
 		assert.equal(route("take us out of orbit"), "break_orbit");
 	});
 
-	it("tells a crew member from a place, and leaves other questions to the model", () => {
+	it("tells a crew member from a place, and leaves other questions to the look-up", () => {
 		assert.equal(route("where is Commander Riker"), "locate_crew");
 		assert.equal(route("where is Riker"), "locate_crew");
 		assert.equal(route("where is Andoria"), "locate_place");
 		assert.equal(route("who is on the bridge"), "locate_crew");
-		assert.equal(route("who is Commander Riker?"), "model");
+		assert.equal(route("who is Commander Riker?"), "ask");
 		assert.equal(route("what is Andoria"), "about_place");
-		assert.equal(route("what is the capital of France?"), "model");
+		assert.equal(route("what is the capital of France?"), "ask");
 	});
 
 	it("says where a place is from the ship, and the system it is in", async () => {
 		assert.equal((await run("where is Vulcan")).reply, "Vulcan is 16.4 light years from our current location.");
 		assert.equal((await run("where is the Bajoran wormhole")).reply, "The Bajoran wormhole is 52.3 light years from our current location, in the Bajor system.");
 		assert.equal((await run("where is Spacedock")).reply, "Earth Spacedock is in this system.");
+	});
+
+	it("shows a place on the star chart, and crew on the ship's plan, when asked where they are", async () => {
+		assert.deepEqual(await panels("where is the Bajoran wormhole"), [{ type: "panel", panel: "chart", focus: { system: "Bajor", place: "Bajoran wormhole" } }]);
+		assert.deepEqual(await panels("where is Riker"), [{ type: "panel", panel: "ship", focus: { rooms: [{ id: "bridge", people: ["Commander Riker"] }] } }]);
+		assert.deepEqual(await panels("where is Narnia"), []);
 	});
 
 	it("answers within the branch it has taken when what follows can't be done", async () => {

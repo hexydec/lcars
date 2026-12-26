@@ -1,4 +1,4 @@
-import { command, replies, type Act, type Command, type Handler, type Heard, type Said } from "../command.ts";
+import { acting, command, replies, type Act, type Command, type Handler, type Heard, type Needs, type Said } from "../command.ts";
 import config from "../config.ts";
 import { broadcast, onConnect } from "../events.ts";
 import { bayHeading, findSystem, spot, stationLook, stationSpot, wormholeLook, wormholeSpot } from "../starmap.ts";
@@ -122,12 +122,9 @@ export function shipCommand(name: string, match: (said: Said) => Act | null): Co
 	});
 }
 
-// commands the phrase tree reaches that change the ship, by name, each saved and shown once it is carried out
-export function shipReplies(acts: Record<string, (heard: Heard) => Act>): Record<string, Handler> {
-	return replies(Object.fromEntries(Object.entries(acts).map(([name, act]) => [name, (heard: Heard): Act => async reply => {
-		await act(heard)(reply);
-		update();
-	}])));
+// recognised commands that change the ship, by name, each saved and shown once it is carried out
+export function shipReplies(acts: Record<string, ((heard: Heard) => Act) | Needs>): Record<string, Handler> {
+	return replies(Object.fromEntries(Object.entries(acts).map(([name, given]) => [name, (heard: Heard): Act => reply => Promise.resolve(acting(name, given)(heard)(reply)).then(update)])));
 }
 
 // a mission's scene on the viewer, such as "beacon", or none with null, at normal magnification

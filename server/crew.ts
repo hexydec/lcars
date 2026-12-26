@@ -1,6 +1,8 @@
 import { allRooms, days, fullName, type Day, type Person, type Rule } from "../shared/settings.ts";
+import type { PlanFocus } from "../shared/view.ts";
 import { replies } from "./command.ts";
 import config from "./config.ts";
+import { broadcast } from "./events.ts";
 import { placeName } from "./plan.ts";
 
 const away = "not on board";
@@ -29,11 +31,13 @@ function roomPlace(id: string | null): string | null {
 	return found ? placeName(found.room, found.deck) : null;
 }
 
-// where a person is now, as a phrase such as "on the bridge"; outside their schedule they are in their quarters, if they have any
-function whereabouts(person: Person, now: Date): string {
+// where a person is now, as a phrase such as "on the bridge", with the room's id, or null when they are not on board; outside their
+// schedule they are in their quarters, if they have any
+function whereabouts(person: Person, now: Date): { place: string; room: string | null } {
 	const rule = person.schedule.find(item => covers(item, now)),
-			place = rule ? rule.place : "quarters";
-	return place === "away" ? away : place === "quarters" ? roomPlace(person.quarters) ?? away : roomPlace(place) ?? away;
+			id = !rule || rule.place === "quarters" ? person.quarters : rule.place === "away" ? null : rule.place,
+			place = roomPlace(id);
+	return { place: place ?? away, room: place ? id : null };
 }
 
 // lower case words only, so "Ten-Forward" and "ten forward" match
@@ -68,17 +72,21 @@ function bare(text: string): string {
 	return text.toLowerCase().replace(/[^\p{L}\s]/gu, " ").replace(/\b(?:the|in|on|at|a)\b/g, " ").replace(/\s+/g, " ").trim();
 }
 
-// where crew members are: one person, everyone, or who is in a place; null when the request names none of these
-export function locate(query: string, now: Date = new Date()): string | null {
-	const all = config.crew.map(person => ({ person, place: whereabouts(person, now) })),
+// where crew members are: one person, everyone, or who is in a place, as said, with each room they are in by its id and who is there,
+// or the room alone when nobody is in it; null when the request names none of these
+function locate(query: string, now: Date = new Date()): { said: string; rooms: PlanFocus } | null {
+	const all = config.crew.map(person => ({ person, ...whereabouts(person, now) })),
 			people = named(query),
 			words = bare(query),
 			there = words ? all.filter(({ place }) => bare(place).includes(words)) : [],
 
 			// every room on the ship, to answer for a place nobody is in
-			places = allRooms(config.ship.decks).map(({ room, deck }) => placeName(room, deck)),
-			place = words ? places.find(item => bare(item).includes(words)) : undefined,
-			say = (found: typeof all) => found.map(({ person, place }) => `${fullName(person)} is ${place}.`).join(" ");
+			places = allRooms(config.ship.decks).map(({ room, deck }) => ({ id: room.id, name: placeName(room, deck) })),
+			place = words ? places.find(item => bare(item.name).includes(words)) : undefined,
+			say = (found: typeof all) => ({
+				said: found.map(({ person, place }) => `${fullName(person)} is ${place}.`).join(" "),
+				rooms: { rooms: [...new Set(found.flatMap(({ room }) => room ? [room] : []))].map(id => ({ id, people: found.filter(({ room }) => room === id).map(({ person }) => fullName(person)) })) }
+			});
 	if (people.length) {
 		return say(all.filter(({ person }) => people.includes(person)));
 	} else if (!words || /^(?:everyone|everybody|all|crew|all crew|board|aboard|onboard|ship|board ship|aboard ship|onboard ship)$/.test(words)) {
@@ -86,15 +94,25 @@ export function locate(query: string, now: Date = new Date()): string | null {
 	} else if (there.length) {
 		return say(there);
 	} else if (place) {
-		return `Nobody is ${place} at present.`;
+		return { said: `Nobody is ${place.name} at present.`, rooms: { rooms: [{ id: place.id, people: [] }] } };
 	}
 	return null;
 }
 
-// where crew members are: "where is the captain", "who is on the bridge", "where is everyone", from what follows "where is" or "who is"
+// where crew members are, shown on the ship's plan: "where is the captain", "who is on the bridge", "where is everyone", from what
+// follows "where is" or "who is"
 export const crewHandlers = replies({
-	locate_crew: ({ path, rest }) => reply => {
-		const query = [...path.slice(1), rest].join(" ").trim();
-		reply.push(locate(query) ?? `No crew member or place called ${query} is aboard.`);
+	locate_crew: {
+		parse: ({ path, rest }) => ({ person: [...path.slice(1), rest].join(" ").trim() }),
+		ready: ({ person }) => locate(person) !== null,
+		act: ({ person }) => reply => {
+			const found = locate(person);
+			if (found) {
+				broadcast({ type: "panel", panel: "ship", focus: found.rooms });
+				reply.push(found.said);
+			} else {
+				reply.push(`No crew member or place called ${person} is aboard.`);
+			}
+		}
 	}
 });

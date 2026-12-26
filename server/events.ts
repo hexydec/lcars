@@ -1,12 +1,12 @@
 import type { ServerResponse } from "node:http";
-import type { PhenomenonView, ShipView, VesselView } from "../shared/view.ts";
+import type { Focus, PhenomenonView, ShipView, VesselView } from "../shared/view.ts";
 import type { Part, Readings } from "../shared/weather.ts";
 import type { MessageView } from "./comms.ts";
 import type { Player } from "./music.ts";
 import type { Condition, Mode } from "./state.ts";
 
 // what the main panel of the interface shows when the computer changes it
-export type Panel = "log" | "chart" | "viewscreen" | "missions";
+export type Panel = "log" | "chart" | "viewscreen" | "missions" | "ship";
 
 export type Broadcast =
 	| { type: "condition"; condition: Condition }
@@ -19,7 +19,7 @@ export type Broadcast =
 	| { type: "vessels"; vessels: VesselView[] }
 	| { type: "phenomena"; phenomena: PhenomenonView[] }
 	| { type: "chart" }
-	| { type: "panel"; panel: Panel }
+	| { type: "panel"; panel: Panel; focus: Focus | null }
 	| { type: "mission"; title: string | null }
 	| { type: "comms"; messages: MessageView[] }
 	| { type: "effect"; sound: string }

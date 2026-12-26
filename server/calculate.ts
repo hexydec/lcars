@@ -1,3 +1,6 @@
+import { replies } from "./command.ts";
+import { numberWords } from "./words.ts";
+
 type Unit = {
 	dimension: string;
 	factor: number;
@@ -223,14 +226,59 @@ function format(value: number): string {
 	throw new Error("The result is not a finite number");
 }
 
-// the calculate tool: arithmetic, or a conversion written as "<expression> <unit> to <unit>"
-export function calculate(input: string): string {
-	const conversion = /^(.+?)\s*([a-z°][a-z°0-9/ ]*?)\s+(?:to|in|into|as)\s+([a-z°][a-z°0-9/ ]*?)\s*$/i.exec(input.trim());
-	const from = conversion?.[2].toLowerCase() ?? "";
-	const to = conversion?.[3].toLowerCase() ?? "";
-	if (conversion && isUnit(from) && isUnit(to)) {
-		const value = evaluate(conversion[1]);
-		return `${format(value)} ${from} = ${format(convert(value, from, to))} ${to}`;
-	}
-	return `${input.trim()} = ${format(evaluate(input))}`;
+// a conversion written as "<expression> <unit> to <unit>": the expression and the units, or null when it isn't one
+function conversionOf(input: string): { expression: string; from: string; to: string } | null {
+	const conversion = /^(.+?)\s*([a-z°][a-z°0-9/ ]*?)\s+(?:to|in|into|as)\s+([a-z°][a-z°0-9/ ]*?)\s*$/i.exec(input.trim()),
+			from = conversion?.[2].toLowerCase() ?? "",
+			to = conversion?.[3].toLowerCase() ?? "";
+	return conversion && isUnit(from) && isUnit(to) ? { expression: conversion[1], from, to } : null;
 }
+
+// the result of arithmetic, or of a conversion with the unit converted to
+function result(input: string): string {
+	const conversion = conversionOf(input);
+	return conversion ? `${format(convert(evaluate(conversion.expression), conversion.from, conversion.to))} ${conversion.to}` : format(evaluate(input));
+}
+
+// the operators of a sum as they are said, and how each is written
+const said: [RegExp, string][] = [
+	[/\b(\d+) point (\d+)\b/g, "$1.$2"],
+	[/\bsquare root of (\d+(?:\.\d+)?)/g, "sqrt($1)"],
+	[/\bcube root of (\d+(?:\.\d+)?)/g, "cbrt($1)"],
+	[/\b(?:multiplied by|times|x)\b/g, "*"],
+	[/\b(?:divided by|over)\b/g, "/"],
+	[/\bplus\b/g, "+"],
+	[/\b(?:minus|take away|less)\b/g, "-"],
+	[/\bto the power of\b/g, "^"],
+	[/\bsquared\b/g, "^2"],
+	[/\bcubed\b/g, "^3"],
+	[/\b(?:percent|per cent) of\b/g, "% *"],
+	[/\b(?:percent|per cent)\b/g, "%"],
+	[/\bfactorial\b/g, "!"]
+];
+
+// a sum as it was said, "12 times 7" or "15 percent of 80", written with symbols, "12 * 7" or "15 % * 80"
+function symbols(text: string): string {
+	return said.reduce((sum, [pattern, symbol]) => sum.replace(pattern, symbol), text.split(" ").map(word => numberWords[word] ?? word).join(" "));
+}
+
+// whether a sum said can be worked out
+function workable(text: string): boolean {
+	try {
+		result(symbols(text));
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+// working out a sum, "what is 12 times 7", "convert 10 miles to kilometres", from the words after the first keyword
+export const calculateHandlers = replies({
+	calculate: {
+		parse: ({ path, rest }) => ({ expression: [...path.slice(1), rest].join(" ").trim() }),
+		ready: ({ expression }) => Boolean(expression) && workable(expression),
+		act: ({ expression }) => reply => {
+			reply.push(expression && workable(expression) ? `${result(symbols(expression))}.` : "Unable to comply. Please give the sum again.");
+		}
+	}
+});

@@ -8,7 +8,6 @@ import { shipValues } from "../server/ship/systems.ts";
 import { bayHeading, baySpot, chart, discover, distance, edgeOf, findPlace, forget, findSystem, spot, stationSpot, systems, wormholeSpot, type Position } from "../server/starmap.ts";
 import { berthAt, clearing, lineUp } from "../shared/dock.ts";
 import { asking, setCondition, state } from "../server/state.ts";
-import { runTool } from "../server/tools.ts";
 import { along, berthing, drawnFrom, ends, shortest, turnFor, unberthing, way } from "../shared/motion.ts";
 import type { ShipView } from "../shared/view.ts";
 import { route, run } from "./helpers.ts";
@@ -563,7 +562,7 @@ describe("turning", () => {
 	});
 });
 
-describe("the language model's helm", () => {
+describe("the chat model's view of the ship", () => {
 	it("is told where the ship is, what is ahead and what is around it", async () => {
 		await run("show me the star");
 		const state = navigationState();
@@ -571,28 +570,5 @@ describe("the language model's helm", () => {
 		assert.match(state, /Ahead of the ship, on the main viewer: the star\b/);
 		assert.match(state, /The nearest other planet is Grid 986 II\./);
 		assert.match(state, /Shields are (?:raised|lowered)\.$/);
-	});
-
-	it("carries out orders with the same navigation as the spoken ones", async () => {
-		assert.equal(await runTool("helm", { order: "turn", degrees: "-45" }), "Turning 45 degrees to starboard.");
-		assert.equal(await runTool("helm", { order: "show", target: "the star" }), "On screen: the star.");
-		assert.equal(await runTool("helm", { order: "through", target: "the star" }), "Unable to comply. The ship would not survive passing through the star.");
-		assert.match(await runTool("helm", { order: "course", target: "Grid 986 II", engage: "yes" }), /^Breaking orbit\. Moving to Grid 986 II at /);
-		assert.equal(ship.course?.planet, "Grid 986 II");
-		while (ship.course) {
-			arrive();
-		}
-		assert.equal(ship.orbit, "Grid 986 II");
-	});
-
-	it("sends back an order it can't carry out, for the model to put right", async () => {
-		assert.match(await runTool("helm", { order: "warp" }), /^Error: Unknown order warp\./);
-		assert.match(await runTool("helm", { order: "course" }), /^Error: The course order needs a target/);
-		assert.match(await runTool("helm", { order: "turn", degrees: "left" }), /^Error: The turn order needs degrees/);
-	});
-
-	it("looks places up on the star charts", async () => {
-		assert.match(await runTool("star_chart", { place: "Vulcan" }), /Vulcan is [\d.]+ light years away\./);
-		assert.equal(await runTool("star_chart", { place: "Nowhere" }), "Nowhere is not on the star charts.");
 	});
 });

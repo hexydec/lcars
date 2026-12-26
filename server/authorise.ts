@@ -35,7 +35,7 @@ function codeFor(question: string, resume: Run): Command {
 }
 
 // hold a request until the user gives their authorisation code
-export function* withhold(question: string, resume: Run): Generator<Event> {
+function* withhold(question: string, resume: Run): Generator<Event> {
 	ask(codeFor(question, resume), holdFor);
 	yield { type: "secret" };
 	yield { type: "text", text: "Authorisation required." };

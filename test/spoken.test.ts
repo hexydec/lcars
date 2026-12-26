@@ -9,7 +9,7 @@ describe("speech", () => {
 
 	it("reads Roman numerals as numbers", () => {
 		assert.equal(forSpeech("Moving to Rigel IV at warp 1."), "Moving to Rigel 4 at warp 1.");
-		assert.equal(forSpeech("Bajor VIII, Rigel XII and Beta Penthe III."), "Bajor 8, Rigel 12 and Beta Penthe 3.");
+		assert.equal(forSpeech("Bajor VIII, Rigel XII and Beta Penthe III."), "Bay zhore 8, Rigel 12 and Beta Penthee 3.");
 		assert.equal(forSpeech("Rigel V and Rigel X."), "Rigel 5 and Rigel 10.");
 	});
 

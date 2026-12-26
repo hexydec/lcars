@@ -17,14 +17,18 @@ config.starmap.discovered = path.join(scratch, "discovered.json");
 config.timers.file = path.join(scratch, "timers.json");
 config.memory.root = path.join(scratch, "memory");
 config.search.index = path.join(scratch, "index.json");
+config.commands.index = path.join(scratch, "command-index.json");
 config.music.root = "";
 config.auth.codeHashes = [createHash("sha256").update(normalise(code).join("")).digest("hex")];
-config.auth.tools = ["set_alert"];
+config.auth.commands = ["set_alert"];
 config.auth.attempts = 3;
 
 // a made-up ship and crew, always in the same place
 config.ship.decks = [{ rooms: [{ id: "bridge", type: "bridge", size: "large" }, { id: "riker", type: "quarters", size: "small" }] }];
 config.crew = [{ name: "Riker", rank: "Commander", bio: "", quarters: "riker", schedule: [{ days: ["sun", "mon", "tue", "wed", "thu", "fri", "sat"], from: "00:00", to: "23:59", place: "bridge" }] }];
+
+// no outside service is reached, so the language models fail unless a test stands in for them
+mock.method(globalThis, "fetch", (url: string) => Promise.reject(new Error(`No network in tests: ${url}`)));
 
 // the clock, moved on by the tests, so journeys and countdowns pass at once
 mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: Date.parse("2026-12-22T10:00:00Z") });

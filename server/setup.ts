@@ -29,11 +29,13 @@ export function readSettings(): Promise<Settings> {
 	});
 }
 
-// the LLM server's models, less the embedding model, or none when it cannot be reached
+// the LLM server's models, less the embedding models for memory search and recognising commands, named with or without the tag
+// Ollama gives the latest version, or none when it cannot be reached
 export function listModels(): Promise<string[]> {
+	const embedding = [config.search.model, config.commands.model].flatMap(name => [name, `${name}:latest`]);
 	return fetch(`${config.llm.url}/models`)
 		.then(response => response.ok ? response.json() : { data: [] })
-		.then((list: { data: { id: string }[] }) => list.data.map(model => model.id).filter(id => id !== config.search.model).sort())
+		.then((list: { data: { id: string }[] }) => list.data.map(model => model.id).filter(id => !embedding.includes(id)).sort())
 		.catch(() => []);
 }
 

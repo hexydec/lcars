@@ -440,11 +440,28 @@ function enteredMouth(): Wormhole {
 	return systems.flatMap(system => system.wormholes ?? []).find(item => item.name === transit.wormhole && item.to === transit.to)!;
 }
 
-// why the helm can't be given orders, or null when it can: passing through a wormhole, or drawn into one
-function helpless(): string | null {
-	return ship.transit ? `Unable to comply. We are inside ${wormholeName(enteredMouth())}.`
-		: ship.course?.pulled ? "Unable to comply. The graviton pull is too strong."
+// what is holding the ship, or null when nothing is: passing through a wormhole, or drawn into one
+function holding(): string | null {
+	return ship.transit ? `We are inside ${wormholeName(enteredMouth())}.`
+		: ship.course?.pulled ? "The graviton pull is too strong."
 		: null;
+}
+
+// why the helm can't be given orders, or null when it can
+function helpless(): string | null {
+	const held = holding();
+	return held ? `Unable to comply. ${held}` : null;
+}
+
+// whether the ship could set off, as asked "can we go to warp": what holds it, the engines that are offline, or that it can, and how fast
+export function helmReady(): string {
+	const held = holding(),
+			offline = (["warp", "impulse"] as const).filter(part => !online(part));
+	return held ? `Negative. ${held}`
+		: offline.length === 2 ? `Negative. ${offlineList(offline)}`
+		: offline[0] === "warp" ? `Impulse only. ${offlineList(offline)}`
+		: offline[0] === "impulse" ? `Warp only, up to warp ${config.ship.maxWarp}. ${offlineList(offline)}`
+		: `Affirmative. We can go to warp ${config.ship.maxWarp}${ship.docked ? `, once released from ${ship.docked}` : ""}.`;
 }
 
 // arrive at the end of a course: at warp, short of the place asked for, going straight on to it at full impulse, or at the edge of
@@ -874,7 +891,7 @@ export function turnBy(degrees: number, reply: string[]): void {
 // show something around the ship on the main viewer, turning the ship to bring it into view
 export function show(name: string, reply: string[]): void {
 	ship.viewer = true;
-	broadcast({ type: "panel", panel: "viewscreen" });
+	broadcast({ type: "panel", panel: "viewscreen", focus: null });
 	face(name, reply);
 }
 

@@ -977,6 +977,10 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	margin: 3px 0;
 }
 
+.lcars__chart-place--marked {
+	color: var(--orange);
+}
+
 .lcars__pill--small {
 	min-width: 0;
 	padding: 2px 12px;
@@ -1707,6 +1711,12 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	stroke: var(--black);
 	stroke-width: 3;
 	stroke-linejoin: round;
+}
+
+.lcars__schematic-room--pointed path {
+	stroke: #fff;
+	stroke-width: 5;
+	animation: blink 1.2s steps(2) infinite;
 }
 
 .lcars__schematic-lift rect {

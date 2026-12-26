@@ -47,8 +47,8 @@ async function models(): Promise<string> {
 	}
 }
 
-// the status_report tool: a diagnostic of the computer's own systems
-export async function statusReport(): Promise<string> {
+// a diagnostic of the computer's own systems
+async function statusReport(): Promise<string> {
 	const [load, disk, llm, files] = await Promise.all([cpuLoad(), statfs(root), models(), tree().then(count)]);
 	const free = os.freemem() / gigabyte;
 	const total = os.totalmem() / gigabyte;

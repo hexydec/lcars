@@ -1,6 +1,6 @@
 import { fullName, roomTypes, sizes, type Deck, type Room, type RoomType } from "../shared/settings.ts";
 import type { PartView } from "../shared/view.ts";
-import { shipPlan, type Plan, type Ship } from "./api.ts";
+import { shipPlan, type Plan, type PlanFocus, type Ship } from "./api.ts";
 import { element } from "./dom.ts";
 import { on } from "./events.ts";
 import { addEntry } from "./log.ts";
@@ -41,10 +41,12 @@ type Condition = Pick<Ship, "hull" | "plating" | "shields" | "charge" | "breache
 // a line of the status board: what it is, how it stands, and how well, as a level the board colours it by
 type Status = { name: string; value: string; level: "good" | "fair" | "bad" | "off" };
 
-// the plan, once loaded, as it only changes when the computer core restarts, the deck shown, and the ship's condition as last sent
+// the plan, once loaded, as it only changes when the computer core restarts, the deck shown, the ship's condition as last sent, and
+// the rooms the computer pointed out, as in "where is Remy", with who is in each, until the panel is left
 let plan: Plan | null = null,
 		selected = 0,
-		condition: Condition | null = null;
+		condition: Condition | null = null,
+		pointed: PlanFocus["rooms"] = [];
 
 // the parts drawn on the side view, by the callout that names them: the warp drive's coils and core, the impulse engines, and the
 // sensors in the deflector dish
@@ -348,14 +350,15 @@ function door(placed: Placed): SVGLineElement {
 	return shape("line", { class: "lcars__schematic-door", x1: (centre - half).toFixed(1), y1: y, x2: (centre + half).toFixed(1), y2: y });
 }
 
-// a room on the deck plan, labelled with its type and who sleeps there
+// a room on the deck plan, labelled with its type, who sleeps there and who the computer pointed out in it, and marked when it was
 function roomShape(placed: Placed, shown: Plan): SVGGElement {
 	const { room } = placed,
 			name = roomTypes[room.type],
-			occupants = shown.crew.filter(person => person.quarters === room.id).map(fullName),
+			found = pointed.find(item => item.id === room.id),
+			occupants = [...new Set([...shown.crew.filter(person => person.quarters === room.id).map(fullName), ...found?.people ?? []])],
 			centre = (placed.from + placed.to) / 2,
 			reach = placed.shallow ? (middle - corridor) / 2 : (Math.min(edge(centre), halfWidth) - corridor) / 2,
-			group = shape("g", { class: `lcars__schematic-room lcars__room--${room.type}` });
+			group = shape("g", { class: `lcars__schematic-room lcars__room--${room.type}${found ? " lcars__schematic-room--pointed" : ""}` });
 	group.append(
 		shape("title", {}, [name, ...occupants].join(": ")),
 		shape("path", { d: outline(placed) }),
@@ -411,14 +414,35 @@ on("ship", ({ ship }) => {
 	}
 });
 
-// load the plan the first time the panel is shown
+// the deck holding the first of the rooms the computer pointed out, or the deck already shown
+function pointedDeck(shown: Plan): number {
+	const deck = shown.decks.findIndex(item => item.rooms.some(room => room.id === pointed[0]?.id));
+	return deck < 0 ? selected : deck;
+}
+
+// the rooms the computer points out on the ship's plan, as in "where is Remy", on their deck once the plan is loaded
+on("panel", ({ focus }) => {
+	if (focus && "rooms" in focus) {
+		pointed = focus.rooms;
+		if (plan) {
+			select(pointedDeck(plan));
+		}
+	}
+});
+
+// load the plan the first time the panel is shown, on the deck the computer pointed out, if any; leaving the panel forgets the rooms
 register("ship", panel, element<HTMLButtonElement>("[data-action=ship]"), visible => {
 	if (visible && !plan) {
 		shipPlan()
 			.then(loaded => {
 				plan = loaded;
-				select(0);
+				select(pointedDeck(loaded));
 			})
 			.catch((error: Error) => addEntry("error", error.message));
+	} else if (!visible && pointed.length) {
+		pointed = [];
+		if (plan) {
+			select(selected);
+		}
 	}
 });

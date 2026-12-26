@@ -106,6 +106,16 @@ describe("damage", () => {
 		assert.match(damageReport(), /Warp drive is offline\./);
 	});
 
+	it("says what the ship can do without its drives", async () => {
+		ship.offline = ["warp"];
+		assert.equal((await run("can we go to warp")).reply, "Impulse only. Warp drive is offline.");
+		ship.offline = ["impulse"];
+		assert.equal((await run("can we go to warp")).reply, `Warp only, up to warp ${config.ship.maxWarp}. Impulse engines are offline.`);
+		ship.offline = ["warp", "impulse"];
+		assert.match((await run("can we go to warp")).reply, /^Negative\. Warp drive and impulse engines are offline\.$/i);
+		ship.offline = [];
+	});
+
 	it("can't raise the shields or reinforce the hull without the parts for them", async () => {
 		ship.offline = ["shields", "integrity"];
 		assert.equal((await run("raise shields")).reply, "Unable to comply. Shield generator is offline.");

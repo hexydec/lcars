@@ -1,4 +1,4 @@
-// set up the project in one go: packages, private settings, memory, downloads, the embedding model and the build
+// set up the project in one go: packages, private settings, memory, downloads, the embedding models and the build
 // usage: npm run setup   (steps already done are skipped, so it can be run again after an update)
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -26,7 +26,7 @@ async function fromSample(sample: string, target: string): Promise<void> {
 	}
 }
 
-// pull the embedding model for memory search, if Ollama is installed
+// pull an embedding model, if Ollama is installed
 function pullEmbedding(model: string): void {
 	console.log(`> ollama pull ${model}`);
 	const result = spawnSync("ollama", ["pull", model], { stdio: "inherit" });
@@ -45,6 +45,7 @@ await fromSample("memory-sample", "memory");
 await import("./fetch.ts");
 const { default: config } = await import("../server/config.ts");
 pullEmbedding(config.search.model);
+pullEmbedding(config.commands.model);
 
 run("npm run build");
 console.log("Setup complete. Edit config.local.json and memory/core/, then run: npm run dev");

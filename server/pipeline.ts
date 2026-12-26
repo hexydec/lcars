@@ -1,7 +1,7 @@
 import type { ServerResponse } from "node:http";
 import { authorised } from "./authorise.ts";
 import { hear, type Confirm, type Event, type Turn } from "./command.ts";
-import { recognise } from "./commands.ts";
+import { recognised } from "./commands.ts";
 import config from "./config.ts";
 import { appendMemory } from "./memory.ts";
 import { replyStarted, voice } from "./speech.ts";
@@ -20,7 +20,7 @@ export type Reply =
 	| { type: "done"; reply: string };
 
 // replies that refuse or reject a request
-const refusal = /^(?:Unable to comply|Authorisation (?:code rejected|failed)|No music matches|No music is queued|Unable to locate|No place called|There is no)/;
+const refusal = /^(?:Unable to comply|Authorisation (?:code rejected|failed)|No music matches|No music is queued|Unable to locate|No place called|There is no|That information is not available)/;
 
 // remove Markdown formatting so the reply reads cleanly when spoken
 function plain(text: string): string {
@@ -45,10 +45,10 @@ function log(question: string, reply: string): Promise<string> {
 }
 
 // carry out what was said, restricted commands waiting for the authorisation code
-export function handler(history: Turn[], question: string): AsyncGenerator<Event> {
+export async function* handler(history: Turn[], question: string): AsyncGenerator<Event> {
 	const said = hear(question, history),
-			{ name, run } = recognise(said);
-	return config.auth.tools.includes(name) ? authorised(said.code, said.text, run) : run();
+			{ name, run } = await recognised(said);
+	yield* config.auth.commands.includes(name) ? authorised(said.code, said.text, run) : run();
 }
 
 // stream an answer as newline-delimited JSON: sentences as they complete, then their audio, in order

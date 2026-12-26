@@ -13,5 +13,5 @@
 		"resolveJsonModule": true,
 		"skipLibCheck": true
 	},
-	"include": ["server", "shared", "src", "scripts", "training", "vite.config.ts"]
+	"include": ["server", "shared", "src", "scripts", "vite.config.ts"]
 }

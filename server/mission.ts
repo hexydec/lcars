@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { changeAlert } from "./alert.ts";
-import { command, replies, type Act, type Command, type Handler, type Heard, type Said } from "./command.ts";
+import { acting, command, replies, type Act, type Command, type Handler, type Heard, type Needs, type Said } from "./command.ts";
 import { announcement, receive } from "./comms.ts";
 import config from "./config.ts";
 import { broadcast, onConnect, type Value } from "./events.ts";
@@ -395,9 +395,9 @@ export async function clip(name: string): Promise<Buffer | null> {
 }
 
 // mission commands the phrase tree reaches, by name, each reply kept so it is voiced from the store when said again
-function missionReplies(acts: Record<string, (heard: Heard) => Act>): Record<string, Handler> {
-	return replies(Object.fromEntries(Object.entries(acts).map(([name, act]) => [name, (heard: Heard): Act => async reply => {
-		await act(heard)(reply);
+function missionReplies(acts: Record<string, ((heard: Heard) => Act) | Needs>): Record<string, Handler> {
+	return replies(Object.fromEntries(Object.entries(acts).map(([name, given]) => [name, (heard: Heard): Act => async reply => {
+		await acting(name, given)(heard)(reply);
 		keep(reply.join(" "));
 	}])));
 }
@@ -405,21 +405,25 @@ function missionReplies(acts: Record<string, (heard: Heard) => Act>): Record<str
 // starting a mission by name, "begin mission ion storm", or the list of them when none is named; listing them in the missions panel;
 // aborting the one under way; and its hints, "what now", "what are our orders"
 export const missionHandlers = missionReplies({
-	begin_mission: ({ rest }) => async reply => {
-		const all = await missions(),
-				name = squash(rest),
-				wanted = name ? all.find(item => squash(item.title).includes(name) || name.includes(squash(item.title))) : undefined;
-		if (running) {
-			reply.push(`Unable to comply. The ${running.mission.title} mission is under way. Say abort mission first.`);
-		} else if (wanted) {
-			start(wanted, reply);
-		} else {
-			reply.push(`Missions available: ${all.map(item => item.title).join(", ")}. Say begin mission, then its name.`);
+	begin_mission: {
+		parse: ({ rest }) => ({ mission: rest }),
+		ready: () => true,
+		act: ({ mission }) => async reply => {
+			const all = await missions(),
+					name = squash(mission),
+					wanted = name ? all.find(item => squash(item.title).includes(name) || name.includes(squash(item.title))) : undefined;
+			if (running) {
+				reply.push(`Unable to comply. The ${running.mission.title} mission is under way. Say abort mission first.`);
+			} else if (wanted) {
+				start(wanted, reply);
+			} else {
+				reply.push(`Missions available: ${all.map(item => item.title).join(", ")}. Say begin mission, then its name.`);
+			}
 		}
 	},
 	list_missions: () => async reply => {
 		const all = await missions();
-		broadcast({ type: "panel", panel: "missions" });
+		broadcast({ type: "panel", panel: "missions", focus: null });
 		reply.push(all.map(item => `${item.title}: ${item.description}`).join(" "));
 	},
 	abort_mission: () => reply => {

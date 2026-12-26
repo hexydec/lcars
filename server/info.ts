@@ -1,4 +1,5 @@
 import ical, { type ParameterValue } from "node-ical";
+import { stardate } from "../shared/stardate.ts";
 import type { Day, Icon, Part, Readings } from "../shared/weather.ts";
 import { replies } from "./command.ts";
 import config from "./config.ts";
@@ -103,17 +104,8 @@ export async function forecast(place: Place, parts: Part[]): Promise<string[]> {
 			};
 	setViewer(true);
 	broadcast({ type: "weather", readings: found, parts });
-	broadcast({ type: "panel", panel: "viewscreen" });
+	broadcast({ type: "panel", panel: "viewscreen", focus: null });
 	return parts.map(part => sentences[part]);
-}
-
-// the get_weather tool: everything, one line each, for home or a named place
-export async function getWeather(name: string = ""): Promise<string> {
-	const place = name ? await findPlace(name) : home;
-	if (place) {
-		return (await forecast(place, ["now", "today", "tomorrow"])).join("\n");
-	}
-	return `No place called ${name} was found.`;
 }
 
 // decode the entities and CDATA wrappers RSS titles use
@@ -129,15 +121,12 @@ function decode(text: string): string {
 		.trim();
 }
 
-// the latest headlines from one of the configured RSS feeds
-export async function getHeadlines(feed: string, count: number): Promise<string> {
-	const feeds: Record<string, string> = config.news.feeds;
-	if (Object.hasOwn(feeds, feed)) {
-		const xml = await fetchText(feeds[feed]);
-		const titles = [...xml.matchAll(/<item\b[\s\S]*?<title>([\s\S]*?)<\/title>/g)].map(match => decode(match[1]));
-		return titles.slice(0, count).map((title, i) => `${i + 1}. ${title}`).join("\n") || "The feed has no headlines.";
-	}
-	return `Unknown feed ${feed}. Available feeds: ${Object.keys(feeds).join(", ")}`;
+// the configured RSS feeds, by name
+const feeds: Record<string, string> = config.news.feeds;
+
+// the titles of the latest headlines from one of the configured RSS feeds
+function headlines(feed: string, count: number): Promise<string[]> {
+	return fetchText(feeds[feed]).then(xml => [...xml.matchAll(/<item\b[\s\S]*?<title>([\s\S]*?)<\/title>/g)].map(match => decode(match[1])).slice(0, count));
 }
 
 type Daylight = {
@@ -184,14 +173,14 @@ export function moonPhase(date: Date = new Date()): string {
 	return `${names[Math.round(age / month * 8) % 8]}, ${illumination} percent illuminated`;
 }
 
-// sunrise, sunset, length of day and UV for today and tomorrow, and the moon
-export async function getDaylight(): Promise<string> {
+// sunrise, sunset, length of day and UV for today and tomorrow, and the moon, a sentence each
+async function daylight(): Promise<string[]> {
 	const { latitude, longitude, place } = config.weather;
 	const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&timezone=auto&forecast_days=2`
 		+ "&daily=sunrise,sunset,daylight_duration,uv_index_max";
 	const { daily }: Daylight = JSON.parse(await fetchText(url));
 	const day = (i: number, name: string) => `${name} in ${place}: sunrise ${clock(daily.sunrise[i])}, sunset ${clock(daily.sunset[i])}, ${duration(daily.daylight_duration[i])} of daylight, UV index up to ${Math.round(daily.uv_index_max[i])}.`;
-	return [day(0, "Today"), day(1, "Tomorrow"), `Moon: ${moonPhase()}.`].join("\n");
+	return [day(0, "Today"), day(1, "Tomorrow"), `Moon: ${moonPhase()}.`];
 }
 
 // high and low tides from the hourly sea level, timed between the hours by fitting a curve through each turning point
@@ -213,7 +202,7 @@ function tides(times: string[], levels: (number | null)[], after: string): strin
 }
 
 // sea temperature, waves and the next tides off the configured place
-export async function getSea(): Promise<string> {
+async function getSea(): Promise<string> {
 	const { latitude, longitude, place } = config.weather;
 	const url = `https://marine-api.open-meteo.com/v1/marine?latitude=${latitude}&longitude=${longitude}&timezone=auto&forecast_days=2`
 		+ "&current=sea_surface_temperature,wave_height,wave_direction,wave_period&hourly=sea_level_height_msl";
@@ -232,18 +221,57 @@ export async function getSea(): Promise<string> {
 	return lines.join(" ");
 }
 
-// the opening sentences of the Wikipedia article that best matches a query
-export async function wikipedia(query: string): Promise<string> {
+// the Wikipedia article that best matches a query: its title, its opening sentences and whether the title has several meanings, or
+// null when none does
+export async function article(query: string): Promise<{ title: string; text: string; ambiguous: boolean } | null> {
 	const search = `${config.wikipedia.url}/w/api.php?action=query&list=search&srlimit=1&srprop=&format=json&srsearch=${encodeURIComponent(query)}`;
-	const { query: result }: { query: { search: { title: string }[] } } = JSON.parse(await fetchText(search));
-	if (result.search.length) {
+	const { query: result }: { query?: { search: { title: string }[] } } = JSON.parse(await fetchText(search));
+	if (result?.search.length) {
 		const title = result.search[0].title;
 		const summary: { type: string; extract: string } = JSON.parse(await fetchText(`${config.wikipedia.url}/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, "_"))}`));
 		const sentences = summary.extract.replace(/:?\n+/g, ". ").match(/[^.!?]+[.!?]+(?:\s|$)/g) ?? [summary.extract];
-		const note = summary.type === "disambiguation" ? " (This title has several meanings; ask the user which one they mean.)" : "";
-		return `Wikipedia, ${title}: ${sentences.slice(0, config.wikipedia.sentences).join("").trim()}${note}`;
+		return { title, text: sentences.slice(0, config.wikipedia.sentences).join("").trim(), ambiguous: summary.type === "disambiguation" };
 	}
-	return `Wikipedia has no article matching ${query}.`;
+	return null;
+}
+
+// the opening of an article on a wiki, as sentences
+export type Article = { title: string; sentences: string[] };
+
+// a wiki's text as sentences, without section headings, episode citations such as (TNG: "Q Who"), reference marks such as [1], or the
+// cut-off sentence that ends a shortened opening
+function sentencesOf(text: string): string[] {
+	const plain = text.replace(/^=+[^=\n]*=+$/gm, "").replace(/\s*\([^()]*(?:Star Trek|TOS|TAS|TNG|DS9|VOY|ENT|DIS|PIC|LD|PRO|SNW)\b[^()]*\)/g, "").replace(/\s*\[\d+\]/g, "").replace(/\s+/g, " ").trim().replace(/[^.!?]*(?:\.\.\.|…)$/, "").trim();
+	return plain ? (plain.match(/[^.!?]+[.!?]+(?:\s|$)/g) ?? [plain]).map(sentence => sentence.trim()) : [];
+}
+
+// the openings of the Memory Alpha articles that best match a query, in the order found, all from the one search so the wiki is asked
+// once: not disambiguation pages, such as "Khan may refer to", nor articles about the shows themselves, whose titles are in italics, as
+// Star Trek: Picard's is
+export async function trekArticles(query: string): Promise<Article[]> {
+	const url = `${config.memoryAlpha.url}/api.php?action=query&generator=search&gsrlimit=8&gsrsearch=${encodeURIComponent(query)}&prop=pageprops&ppprop=disambiguation|displaytitle|fandomdescription&format=json`,
+			found: { query?: { pages: Record<string, { title: string; index: number; pageprops?: { disambiguation?: string; displaytitle?: string; fandomdescription?: string } }> } } = JSON.parse(await fetchText(url));
+	return Object.values(found.query?.pages ?? {})
+		.sort((a, b) => a.index - b.index)
+		.filter(page => page.pageprops?.disambiguation === undefined && !page.pageprops?.displaytitle?.includes("<i>"))
+		.map(page => ({ title: page.title, sentences: sentencesOf(page.pageprops?.fandomdescription ?? "") }))
+		.filter(article => article.sentences.length);
+}
+
+// the opening of the Wikipedia article that best matches a query and isn't a disambiguation page, or none; read from its start, as the
+// opening alone is empty for an article that begins with a sidebar
+export async function wikipediaArticles(query: string): Promise<Article[]> {
+	const api = `${config.wikipedia.url}/w/api.php`,
+			search = `${api}?action=query&generator=search&gsrlimit=3&gsrsearch=${encodeURIComponent(query)}&prop=pageprops&ppprop=disambiguation&format=json`,
+			results: { query?: { pages: Record<string, { title: string; index: number; pageprops?: { disambiguation?: string } }> } } = JSON.parse(await fetchText(search)),
+			title = Object.values(results.query?.pages ?? {}).sort((a, b) => a.index - b.index).find(page => page.pageprops?.disambiguation === undefined)?.title;
+	if (title) {
+		const url = `${api}?action=query&titles=${encodeURIComponent(title)}&prop=extracts&exchars=1200&explaintext=1&format=json`,
+				found: { query?: { pages: Record<string, { extract?: string }> } } = JSON.parse(await fetchText(url)),
+				sentences = sentencesOf(Object.values(found.query?.pages ?? {})[0]?.extract ?? "");
+		return sentences.length ? [{ title, sentences }] : [];
+	}
+	return [];
 }
 
 function text(value: ParameterValue | undefined): string {
@@ -253,27 +281,25 @@ function text(value: ParameterValue | undefined): string {
 const dayFormat: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" };
 const timeFormat: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" };
 
-// appointments from the published calendar, from today for a number of days
-export async function getCalendar(days: number): Promise<string> {
-	if (config.calendar.url) {
-		const from = new Date();
-		from.setHours(0, 0, 0, 0);
-		const to = new Date(from.getTime() + days * 86400000 - 1);
-		const calendar = ical.sync.parseICS(await fetchText(config.calendar.url));
-		const instances = Object.values(calendar)
-			.filter(item => item?.type === "VEVENT" && item.status !== "CANCELLED")
-			.flatMap(item => ical.expandRecurringEvent(item as Parameters<typeof ical.expandRecurringEvent>[0], { from, to, expandOngoing: true }))
-			.sort((a, b) => a.start.getTime() - b.start.getTime());
-		const lines = instances.slice(0, 25).map(instance => {
-			const when = instance.isFullDay
-				? "all day"
-				: `${instance.start.toLocaleTimeString("en-GB", timeFormat)} to ${instance.end.toLocaleTimeString("en-GB", timeFormat)}`;
-			const location = text(instance.event.location);
-			return `${instance.start.toLocaleDateString("en-GB", dayFormat)}, ${when}: ${text(instance.summary)}${location ? ` (${location})` : ""}`;
-		});
-		return lines.join("\n") || `No appointments in the next ${days} days.`;
-	}
-	return "No calendar is configured. The user must add their published Outlook calendar link to config.local.json.";
+// appointments from the published calendar, a line each, for a number of days from a number of days after today
+async function appointments(days: number, after: number = 0): Promise<string[]> {
+	const from = new Date();
+	from.setHours(0, 0, 0, 0);
+	from.setDate(from.getDate() + after);
+	const to = new Date(from.getTime() + days * 86400000 - 1);
+	const calendar = ical.sync.parseICS(await fetchText(config.calendar.url));
+	const instances = Object.values(calendar)
+		.filter(item => item?.type === "VEVENT" && item.status !== "CANCELLED")
+		.flatMap(item => ical.expandRecurringEvent(item as Parameters<typeof ical.expandRecurringEvent>[0], { from, to, expandOngoing: true }))
+		.sort((a, b) => a.start.getTime() - b.start.getTime());
+	const lines = instances.slice(0, 25).map(instance => {
+		const when = instance.isFullDay
+			? "all day"
+			: `${instance.start.toLocaleTimeString("en-GB", timeFormat)} to ${instance.end.toLocaleTimeString("en-GB", timeFormat)}`;
+		const location = text(instance.event.location);
+		return `${instance.start.toLocaleDateString("en-GB", dayFormat)}, ${when}: ${text(instance.summary)}${location ? ` (${location})` : ""}`;
+	});
+	return lines;
 }
 
 // a weather request with an optional place after "in", and an optional day at the end
@@ -281,13 +307,61 @@ const weatherPattern = /^(.*?)(?: in ((?:(?!today\b|tomorrow\b|now\b)\S+ ?)+?))?
 
 // weather requests: now and today, or tomorrow, at home or in a named place, such as "what's the weather like in Paris tomorrow"
 export const weatherHandlers = replies({
-	weather: ({ path, rest }) => async reply => {
-		const [, request = "", place = "", when = ""] = weatherPattern.exec([...path, rest].join(" ")) ?? [],
-				found = place ? await findPlace(place) : home;
-		if (found) {
-			reply.push(...await forecast(found, /\btomorrows?\b/.test(`${request} ${when}`) ? ["tomorrow"] : ["now", "today"]));
-		} else {
-			reply.push(`Unable to locate ${place}.`);
+	weather: {
+		parse: ({ path, rest }) => {
+			const [, request = "", place = "", when = ""] = weatherPattern.exec([...path, rest].join(" ")) ?? [];
+			return { place, day: `${request} ${when}`.trim() };
+		},
+		ready: () => true,
+		act: ({ place, day }) => async reply => {
+			const found = place ? await findPlace(place) : home;
+			if (found) {
+				reply.push(...await forecast(found, /\btomorrows?\b/.test(day) ? ["tomorrow"] : ["now", "today"]));
+			} else {
+				reply.push(`Unable to locate ${place}.`);
+			}
 		}
+	}
+});
+
+// the time, date and stardate; the news, "the technology news"; daylight; the sea; appointments, "what have I got on tomorrow"; and
+// Wikipedia, "search wikipedia for jupiter"
+export const infoHandlers = replies({
+	time: () => reply => {
+		const now = new Date();
+		reply.push(`It is ${now.toLocaleTimeString("en-GB", timeFormat)} on ${now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}, stardate ${stardate(now)}.`);
+	},
+	headlines: {
+		parse: ({ rest }) => ({ feed: rest }),
+		ready: () => true,
+		act: ({ feed }) => reply => {
+			const name = Object.keys(feeds).find(key => feed.includes(key)) ?? Object.keys(feeds)[0];
+			return headlines(name, config.news.count).then(titles => {
+				reply.push(titles.length ? titles.map(title => /[.!?]$/.test(title) ? title : `${title}.`).join(" ") : "The feed has no headlines.");
+			});
+		}
+	},
+	daylight: () => reply => daylight().then(lines => {
+		reply.push(...lines);
+	}),
+	sea: () => reply => getSea().then(said => {
+		reply.push(said);
+	}),
+	calendar: {
+		parse: ({ path, rest }) => ({ day: /\b(?:today|tomorrow)\b/.exec([...path, rest].join(" "))?.[0] ?? "" }),
+		ready: () => true,
+		act: ({ day }) => reply => {
+			const days = /\b(?:today|tomorrow)\b/.test(day) ? 1 : config.calendar.days;
+			return (config.calendar.url ? appointments(days, /\btomorrow\b/.test(day) ? 1 : 0) : Promise.resolve(null)).then(lines => {
+				reply.push(!lines ? "No calendar is configured." : lines.length ? lines.map(line => `${line}.`).join(" ") : `No appointments ${days === 1 ? day : `in the next ${days} days`}.`);
+			});
+		}
+	},
+	wikipedia: {
+		parse: ({ rest }) => ({ subject: rest.replace(/^(?:for|about|on|up) /, "").replace(/ (?:on|in) wikipedia$/, "") }),
+		ready: ({ subject }) => Boolean(subject),
+		act: ({ subject }) => reply => (subject ? article(subject) : Promise.resolve(null)).then(found => {
+			reply.push(found ? `${found.text}${found.ambiguous ? " This title has several meanings." : ""}` : subject ? `Wikipedia has no article matching ${subject}.` : "Please specify what to look up.");
+		})
 	}
 });

@@ -422,12 +422,6 @@ export function hailVessel(name: string | null, reply: string[]): void {
 	}
 }
 
-// whether a name is a vessel in the system the ship is in
-export function vesselNamed(name: string): boolean {
-	const where = whereNow();
-	return where.system !== null && findVessel(where.system, name) !== null;
-}
-
 // rotate the shield harmonics, undoing what every vessel has adapted to them, while the shields are raised
 export function rotateHarmonics(reply: string[]): void {
 	if (!online("shields")) {
