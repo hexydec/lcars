@@ -237,7 +237,7 @@ describe("replies", () => {
 
 	it("answers a hail on screen, once, doing what was to be done once it was answered", async () => {
 		let answered = 0;
-		receive("Admiral Picard", "Report to Starbase 11.", "admiral", () => answered++);
+		receive("Admiral Picard", "Report to Starbase 11.", "admiral", null, () => answered++);
 		assert.equal((await run("any messages")).reply, "1 transmission waiting, from Admiral Picard.");
 		assert.equal(route("on screen"), "answer_hail");
 		assert.equal((await run("on screen")).reply, "On screen.");

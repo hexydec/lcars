@@ -7,13 +7,14 @@ import config from "./config.ts";
 import { broadcast, onConnect, type Value } from "./events.ts";
 import { push } from "./narrate.ts";
 import { addContact, loseContact, setReadings } from "./ship/contacts.ts";
+import { whereNow } from "./ship/navigation.ts";
 import { findPhenomenonSpec, phenomenonValues } from "./ship/phenomena.ts";
 import { addPhenomenon, addVessel, clearSpace, dismissVessel } from "./ship/programs.ts";
 import { onLost, shipValues } from "./ship/systems.ts";
 import { findSpec, vesselValues, type Hail } from "./ship/vessels.ts";
 import { setMissionScene, setViewer, update } from "./ship/view.ts";
 import { hasVoice, keep, prepareLine } from "./speech.ts";
-import { discover, forget } from "./starmap.ts";
+import { discover, findSystem, forget, placeBeacon } from "./starmap.ts";
 import { setCondition, type Condition as AlertCondition } from "./state.ts";
 import { opening, respond, stockReplies, type Standing, type Talk } from "./talk.ts";
 import { bare, numberWords } from "./words.ts";
@@ -33,11 +34,11 @@ type Test = {
 // seconds, with a hail of its own, and sent away to warp; a phenomenon can be brought in the same way, to drift through; a message to
 // someone can be recorded, the next thing said, then acted on as {1}; what is said can be sent to someone the mission talks with, whose
 // reply comes as a message after a while, with what to do once it is answered: when they have agreed, when they have refused, or
-// otherwise; the ship's systems are its own, so a mission changes only its own values, and is won or failed by ending it, or lost when
-// the ship is
+// otherwise; a warning beacon can be left at the mouth of a wormhole in the system the ship is in, which stays once the mission ends;
+// the ship's systems are its own, so a mission changes only its own values, and is won or failed by ending it, or lost when the ship is
 type Action =
 	| { say: string }
-	| { message: { from: string; text: string; voice?: string; answered?: Action[] } }
+	| { message: { from: string; text: string; voice?: string; clip?: string; answered?: Action[] } }
 	| { record: { to: string; do: Action[] } }
 	| { talk: { to: string; said: string; agreed?: Action[]; refused?: Action[]; answered?: Action[] } }
 	| { sound: string }
@@ -48,6 +49,7 @@ type Action =
 	| { routine: string }
 	| { stage: string }
 	| { screen: string | null }
+	| { beacon: string }
 	| { viewer: boolean }
 	| { alert: AlertCondition }
 	| { discover: string }
@@ -183,7 +185,7 @@ function run(actions: Action[], reply: string[] | null): void {
 				}
 			} else if ("message" in action) {
 				const stage = sim.stage;
-				receive(action.message.from, fill(action.message.text, sim), action.message.voice ?? null, () => {
+				receive(action.message.from, fill(action.message.text, sim), action.message.voice ?? null, action.message.clip ?? null, () => {
 					if (running === sim && sim.stage === stage) {
 						run(action.message.answered ?? [], null);
 					}
@@ -229,6 +231,14 @@ function run(actions: Action[], reply: string[] | null): void {
 				enter(action.stage, reply);
 			} else if ("screen" in action) {
 				setMissionScene(action.screen);
+			} else if ("beacon" in action) {
+				const now = whereNow(),
+						system = now.system ? findSystem(now.system) : null,
+						wormhole = system?.wormholes?.find(item => item.name === action.beacon);
+				if (system && wormhole && now.local) {
+					placeBeacon(system, wormhole, now.local);
+					update();
+				}
 			} else if ("viewer" in action) {
 				setViewer(action.viewer);
 			} else if ("alert" in action) {

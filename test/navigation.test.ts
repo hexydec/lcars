@@ -5,7 +5,7 @@ import { addContact, findContact, loseContact, setReadings } from "../server/shi
 import { legOf, ship } from "../server/ship/model.ts";
 import { laidInCourse, location, navigationState } from "../server/ship/navigation.ts";
 import { shipValues } from "../server/ship/systems.ts";
-import { bayHeading, baySpot, chart, discover, distance, edgeOf, findPlace, forget, findSystem, spot, stationSpot, systems, wormholeSpot, type Position } from "../server/starmap.ts";
+import { bayHeading, baySpot, beaconsIn, chart, discover, distance, edgeOf, findPlace, forget, findSystem, known, placeBeacon, spot, stationSpot, systems, wormholeSpot, type Position } from "../server/starmap.ts";
 import { berthAt, clearing, lineUp } from "../shared/dock.ts";
 import { asking, setCondition, state } from "../server/state.ts";
 import { along, berthing, drawnFrom, ends, shortest, turnFor, unberthing, way } from "../shared/motion.ts";
@@ -63,7 +63,7 @@ describe("navigation", () => {
 		assert.match(reply, /^Course laid in for the Rigel system, [\d.]+ light years away\.$/);
 		assert.equal(ship.course, null);
 		const laidIn = laidInCourse()!;
-		assert.deepEqual({ ...laidIn, takes: null }, { leaving: "Earth Spacedock", to: "the Rigel system", warp: 9.2, impulse: 0, takes: null });
+		assert.deepEqual({ ...laidIn, takes: null }, { leaving: "Earth Spacedock", to: "the Rigel system", warp: 9.2, impulse: 0, takes: null, after: 0 });
 		assert.ok(laidIn.takes! > 0);
 	});
 
@@ -456,6 +456,31 @@ describe("approaching", () => {
 			arrive();
 		}
 	});
+
+	it("comes out of a wormhole clear of the far mouth's pull, facing into the system, and is drawn in by a charted wormhole's pull", async () => {
+		const corvus = findSystem("Corvus")!,
+				conduit = corvus.wormholes![0],
+				mouth = wormholeSpot(corvus, conduit);
+		mock.timers.tick(ship.transit!.emerges - Date.now() + 1);
+		assert.equal(ship.system, "Corvus");
+		assert.ok(distance(ship.local!, mouth) > conduit.pull!);
+		assert.ok(distance(ship.local!, spot(corvus, "Corvus II")) < distance(mouth, spot(corvus, "Corvus II")));
+		mock.timers.tick(1000);
+		assert.equal(shipValues().pulled, "");
+		assert.equal((await run("approach the conduit")).reply, "Approaching the Corvus conduit at full impulse.");
+		while (!shipValues().pulled) {
+			mock.timers.tick(250);
+		}
+		assert.ok(distance(ship.local ?? mouth, mouth) <= conduit.pull!);
+		arrive();
+		mock.timers.tick(ship.transit!.emerges - Date.now() + 1);
+		assert.equal(ship.system, "Grid 986");
+		setCondition("normal");
+		await run("go through the conduit");
+		while (ship.course) {
+			arrive();
+		}
+	});
 });
 
 describe("planets by kind", () => {
@@ -570,5 +595,24 @@ describe("the chat model's view of the ship", () => {
 		assert.match(state, /Ahead of the ship, on the main viewer: the star\b/);
 		assert.match(state, /The nearest other planet is Grid 986 II\./);
 		assert.match(state, /Shields are (?:raised|lowered)\.$/);
+	});
+});
+
+describe("warning beacons", () => {
+	it("leaves one beacon beside a wormhole's mouth in the system it was placed in, towards the ship, until the wormhole is forgotten", () => {
+		const corvus = findSystem("Corvus")!,
+				conduit = corvus.wormholes![0],
+				mouth = wormholeSpot(corvus, conduit),
+				charted = known(conduit);
+		placeBeacon(corvus, conduit, { x: mouth.x - 2, y: mouth.y });
+		placeBeacon(corvus, conduit, { x: mouth.x - 2, y: mouth.y });
+		assert.equal(beaconsIn(corvus).length, 1);
+		assert.ok(distance(beaconsIn(corvus)[0], { x: mouth.x - 0.3, y: mouth.y }) < 1e-9);
+		assert.deepEqual(beaconsIn(findSystem("Grid 986")!), []);
+		forget(["Corvus conduit"]);
+		assert.deepEqual(beaconsIn(corvus), []);
+		if (charted) {
+			discover("Corvus conduit");
+		}
 	});
 });

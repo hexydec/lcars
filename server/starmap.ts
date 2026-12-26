@@ -20,8 +20,8 @@ const stationLooks: Record<Station["kind"], string> = { starbase: "spacedock", s
 // one mouth of a wormhole: the system its other mouth is in, which goes by the same name, how long the ship takes to pass through
 // from this mouth, in seconds, how the main viewer draws it, the energy its forces strike a ship with and how often, in seconds, while
 // it is drawn into this mouth and passes through from it, and whether the chart hides it until the ship finds it; while it is hidden,
-// the sensors can detect it as a signature, by the name and other names it goes by, as described in a scan, and it can open and draw
-// in a ship that comes within its pull, in the system's units
+// the sensors can detect it as a signature, by the name and other names it goes by, as described in a scan; and it can draw in a ship
+// that comes within its pull, in the system's units, hidden or not
 export type Wormhole = {
 	name: string;
 	to: string;
@@ -71,8 +71,16 @@ export const powers: Record<string, string> = data.powers;
 export const systems = data.systems as System[];
 
 // the hidden systems and wormholes the ship has found, kept between runs
-const discoveredFile = path.resolve(import.meta.dirname, "..", config.starmap.discovered);
-const discovered = new Set<string>(existsSync(discoveredFile) ? JSON.parse(readFileSync(discoveredFile, "utf8")) : []);
+// a warning beacon: the system it was placed in, the wormhole whose mouth it marks there, and where it is, in the system's units
+export type Beacon = { system: string; wormhole: string; at: Position };
+
+// how far from a wormhole's mouth a warning beacon is placed, in a system's units
+const beaconGap = 0.3;
+
+const discoveredFile = path.resolve(import.meta.dirname, "..", config.starmap.discovered),
+		beaconsFile = path.resolve(import.meta.dirname, "..", config.starmap.beacons);
+const discovered = new Set<string>(existsSync(discoveredFile) ? JSON.parse(readFileSync(discoveredFile, "utf8")) : []),
+		beacons: Beacon[] = existsSync(beaconsFile) ? JSON.parse(readFileSync(beaconsFile, "utf8")) : [];
 let saving = Promise.resolve();
 
 // whether the chart shows a system or wormhole: always, unless it is hidden until the ship finds it
@@ -80,13 +88,18 @@ export function known(item: System | Wormhole): boolean {
 	return !item.undiscovered || discovered.has(item.name);
 }
 
+// save part of the chart to its file, once any save under way is done
+function saveTo(file: string, data: unknown): void {
+	const json = JSON.stringify(data, null, "\t");
+	saving = saving.then(async () => {
+		await mkdir(path.dirname(file), { recursive: true });
+		await writeFile(file, json);
+	}).catch((error: Error) => console.error(`Unable to save the star chart: ${error.message}`));
+}
+
 // save the hidden systems and wormholes the ship has found, and send the browser the new chart
 function saveDiscovered(): void {
-	const json = JSON.stringify([...discovered], null, "\t");
-	saving = saving.then(async () => {
-		await mkdir(path.dirname(discoveredFile), { recursive: true });
-		await writeFile(discoveredFile, json);
-	}).catch((error: Error) => console.error(`Unable to save the star chart: ${error.message}`));
+	saveTo(discoveredFile, [...discovered]);
 	broadcast({ type: "chart" });
 }
 
@@ -98,12 +111,31 @@ export function discover(name: string): void {
 	}
 }
 
-// hide found systems and wormholes again, as a mission that finds them does as it starts
+// hide found systems and wormholes again, with the beacons marking them, as a mission that finds them does as it starts
 export function forget(names: string[]): void {
+	const kept = beacons.filter(beacon => !names.includes(beacon.system) && !names.includes(beacon.wormhole));
 	if (names.some(name => discovered.has(name))) {
 		names.forEach(name => discovered.delete(name));
 		saveDiscovered();
 	}
+	if (kept.length < beacons.length) {
+		beacons.splice(0, beacons.length, ...kept);
+		saveTo(beaconsFile, beacons);
+	}
+}
+
+// mark a wormhole's mouth with a warning beacon, a little way out from it towards a position, such as the ship's, in place of any there
+export function placeBeacon(system: System, wormhole: Wormhole, from: Position): void {
+	const mouth = wormholeSpot(system, wormhole),
+			apart = distance(from, mouth),
+			at = apart > 0 ? { x: mouth.x + (from.x - mouth.x) / apart * beaconGap, y: mouth.y + (from.y - mouth.y) / apart * beaconGap } : { x: mouth.x + beaconGap, y: mouth.y };
+	beacons.splice(0, beacons.length, ...beacons.filter(beacon => beacon.system !== system.name || beacon.wormhole !== wormhole.name), { system: system.name, wormhole: wormhole.name, at });
+	saveTo(beaconsFile, beacons);
+}
+
+// where the warning beacons in a system are, in its units
+export function beaconsIn(system: System): Position[] {
+	return beacons.filter(beacon => beacon.system === system.name).map(beacon => beacon.at);
 }
 
 // the wormholes of a system that the chart shows
@@ -142,13 +174,18 @@ export function distance(a: Position, b: Position): number {
 	return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
+// the names a wormhole goes by: its own, its aliases, and those of the signature either of its mouths shows while it is hidden
+function wormholeNames(wormhole: Wormhole): string[] {
+	return systems.flatMap(system => system.wormholes ?? []).filter(item => item.name === wormhole.name).flatMap(item => [item.name, ...item.aliases ?? [], ...item.signature ? [item.signature.name, ...item.signature.aliases ?? []] : []]);
+}
+
 // the mouth of a wormhole on the chart nearest a position, by a name it goes by, or any when asked for "the wormhole" or "the conduit",
 // as both mouths of a wormhole share its name
 export function findWormhole(name: string, from: Position): Place | null {
 	const wanted = squash(name);
 	const any = /^(?:wormhole|conduit)$/.test(wanted);
 	const found = systems.flatMap(system => wormholesOf(system)
-		.filter(wormhole => any || [wormhole.name, ...wormhole.aliases ?? []].some(other => squash(other) === wanted))
+		.filter(wormhole => any || wormholeNames(wormhole).some(other => squash(other) === wanted))
 		.map(wormhole => ({ system, planet: null, station: null, wormhole })));
 	return found.sort((a, b) => distance(from, a.system) - distance(from, b.system))[0] ?? null;
 }

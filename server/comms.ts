@@ -12,11 +12,11 @@ import { keep } from "./speech.ts";
 import { ask, asking, release } from "./state.ts";
 import { cancels } from "./words.ts";
 
-// a message received over comms, in the voice of whoever sent it, kept until it is cleared
-export type Message = { id: number; from: string; text: string; voice: string | null; received: string; read: boolean };
+// a message received over comms, in the voice of whoever sent it or as an audio clip, kept until it is cleared
+export type Message = { id: number; from: string; text: string; voice: string | null; clip: string | null; received: string; read: boolean };
 
 // what the browser is sent: the messages, newest first, with the text of only those that have been played
-export type MessageView = Omit<Message, "voice" | "text"> & { text: string | null };
+export type MessageView = Omit<Message, "voice" | "clip" | "text"> & { text: string | null };
 
 const file = path.resolve(import.meta.dirname, "..", config.comms.file);
 const messages: Message[] = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
@@ -29,7 +29,7 @@ const answers = new Map<number, () => void>();
 const recordFor = 300000;
 
 function view(): MessageView[] {
-	return messages.map(({ voice, text, ...message }) => ({ ...message, text: message.read ? text : null })).reverse();
+	return messages.map(({ voice, clip, text, ...message }) => ({ ...message, text: message.read ? text : null })).reverse();
 }
 
 // save the messages and send them to the browser
@@ -49,9 +49,9 @@ export function announcement(from: string): string {
 
 // a message arrives as a hail: the computer announces it, and it waits to be answered, keeping only the most recent, with what to do
 // once it is answered; it is known by the number it is given
-export function receive(from: string, text: string, voice: string | null, answered: () => void = () => {}): number {
+export function receive(from: string, text: string, voice: string | null, clip: string | null, answered: () => void = () => {}): number {
 	const id = (messages.at(-1)?.id ?? 0) + 1;
-	messages.push({ id, from, text, voice, received: new Date().toISOString(), read: false });
+	messages.push({ id, from, text, voice, clip, received: new Date().toISOString(), read: false });
 	messages.splice(0, Math.max(0, messages.length - config.comms.keep));
 	answers.set(id, answered);
 	keep(text, voice ?? "computer");
@@ -92,7 +92,7 @@ export function playMessage(id: number): boolean {
 		message.read = true;
 		setViewer(true);
 		broadcast({ type: "panel", panel: "viewscreen", focus: null });
-		push(message.text, null, message.voice, null, message.from);
+		push(message.text, null, message.voice, message.clip ?? null, message.from);
 		answers.get(id)?.();
 		answers.delete(id);
 		update();

@@ -5,8 +5,9 @@ import type { Build, Craft } from "./damage.ts";
 
 // the vessels that can be out in space, and the ones that are, which a mission brings in; each runs a program, as the programs say
 
-// a hail: who it is from, what it says, and the voice it is said in, if not the computer's
-export type Hail = { from: string; text: string; voice?: string };
+// a hail: who it is from, what it says, the voice it is said in, if not the computer's, and an audio clip from the missions folder played
+// in place of the words, if any
+export type Hail = { from: string; text: string; voice?: string; clip?: string };
 
 // what a vessel says, or the computer says of it: as it first fires, gives up waiting for an answer, locks on to the crew while the
 // shields are down, beams aboard, adapts to the shields, shrugs off the ship's weapons, and answers being hailed

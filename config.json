@@ -263,7 +263,8 @@
 		"folder": "missions"
 	},
 	"starmap": {
-		"discovered": "cache/discovered.json"
+		"discovered": "cache/discovered.json",
+		"beacons": "cache/beacons.json"
 	},
 	"selfDestruct": {
 		"minutes": 5,

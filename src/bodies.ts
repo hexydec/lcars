@@ -1,6 +1,8 @@
 // the things the main viewer draws: planets of each class, stars, wormholes and sensor contacts, where a pose puts them, and the field
 // of stars the ship flies through; stations are in stations.ts
 
+import { height, width, type Terrain, type World } from "./terrain.ts";
+
 // a frame of the viewer as something is drawn in it, measured against the smaller side, with the origin at the centre
 export type View = {
 	ctx: CanvasRenderingContext2D;
@@ -18,15 +20,16 @@ export type Star = { x: number; y: number; z: number };
 // a ring of a conduit's wall, or a streak along it, at an angle round the wall, and how far off it is, as the stars are
 export type Wall = { ring: boolean; angle: number; z: number };
 
-// a point on a sphere's surface, with a size for features such as continents
+// a point on a sphere's surface, with a size for features such as craters
 type Spot = { lon: number; lat: number; radius: number };
 
-// how a planet looks: its surface from the lit side to the dark, its land, islands or craters, its clouds, the bands of a gas giant,
-// and the glow of its atmosphere
+// how a planet looks: its surface from the lit side to the dark, its terrain or craters, its clouds, the bands of a gas giant, and the
+// glow of its atmosphere
 export type Look = {
 	light: string;
 	dark: string;
-	land: { spots: "continents" | "islands" | "craters"; colour: string } | null;
+	terrain: Terrain | null;
+	craters: string | null;
 	clouds: string | null;
 	bands: string | null;
 	air: string | null;
@@ -56,20 +59,15 @@ export const walls: Wall[] = [
 	...Array.from({ length: 80 }, (_, i) => ({ ring: false, angle: i * 2.39996, z: (i + 1) / 80 }))
 ];
 
-// continents and clouds in clusters, and the lights of an assimilated world
-const continents: Spot[] = Array.from({ length: 7 }, () => ({ lon: random() * Math.PI * 2, lat: (random() - 0.5) * 2.2 })).flatMap(centre =>
-	Array.from({ length: 16 }, () => ({ lon: centre.lon + (random() - 0.5) * 0.8, lat: centre.lat + (random() - 0.5) * 0.5, radius: 0.05 + random() * 0.1 }))
-);
+// clouds, and the lights of an assimilated world
 const clouds: Spot[] = Array.from({ length: 50 }, () => ({ lon: random() * Math.PI * 2, lat: (random() - 0.5) * 2.6, radius: 0.03 + random() * 0.06 }));
 const lights: Spot[] = Array.from({ length: 420 }, () => ({ lon: random() * Math.PI * 2, lat: Math.asin(random() * 2 - 1) * 0.95, radius: random() }));
 
 // the lights on each face of the cube, as positions across the face
 export const panels: { u: number; v: number; phase: number }[] = Array.from({ length: 30 }, () => ({ u: random(), v: random(), phase: random() * 10 }));
 
-// the scattered islands of an ocean world, and the craters of an airless one
-const islands: Spot[] = continents.filter((_, i) => i % 5 === 0).map(spot => ({ ...spot, radius: spot.radius * 0.45 }));
+// the craters of an airless world
 const craters: Spot[] = Array.from({ length: 90 }, () => ({ lon: random() * Math.PI * 2, lat: Math.asin(random() * 2 - 1), radius: 0.015 + random() ** 3 * 0.12 }));
-const surfaces = { continents, islands, craters };
 
 // a wormhole's vortex: streaks of light in blues and violets, each its own share of the way in from the rim, curling round as it
 // goes, and the stars drawn in along it, each its own way round and speed, from a sequence of its own so the planets stay as they are
@@ -81,18 +79,42 @@ const swirl = seeded(986),
 
 // planets by class, and an assimilated world
 export const looks: Record<string, Look> = {
-	M: { light: "#3c78c0", dark: "#0d2a55", land: { spots: "continents", colour: "rgba(98, 140, 70, 0.95)" }, clouds: "rgba(255, 255, 255, 0.3)", bands: null, air: "rgba(120, 180, 255, 0.6)", assimilated: false },
-	L: { light: "#6a8a50", dark: "#1f2c16", land: { spots: "continents", colour: "rgba(60, 92, 44, 0.9)" }, clouds: "rgba(255, 255, 255, 0.2)", bands: null, air: "rgba(170, 210, 255, 0.45)", assimilated: false },
-	O: { light: "#2a6ad0", dark: "#061c48", land: { spots: "islands", colour: "rgba(110, 150, 80, 0.9)" }, clouds: "rgba(255, 255, 255, 0.35)", bands: null, air: "rgba(120, 180, 255, 0.6)", assimilated: false },
-	K: { light: "#b06a48", dark: "#3a1a10", land: { spots: "continents", colour: "rgba(130, 62, 40, 0.85)" }, clouds: "rgba(255, 230, 210, 0.06)", bands: null, air: "rgba(255, 170, 120, 0.35)", assimilated: false },
-	H: { light: "#d8b070", dark: "#4a3018", land: { spots: "continents", colour: "rgba(176, 124, 70, 0.8)" }, clouds: null, bands: null, air: "rgba(255, 210, 150, 0.3)", assimilated: false },
-	N: { light: "#e0c888", dark: "#5a4a20", land: null, clouds: "rgba(255, 244, 210, 0.45)", bands: null, air: "rgba(255, 230, 160, 0.45)", assimilated: false },
-	P: { light: "#e8f0f6", dark: "#4a6070", land: { spots: "continents", colour: "rgba(180, 204, 222, 0.8)" }, clouds: "rgba(255, 255, 255, 0.2)", bands: null, air: "rgba(200, 230, 255, 0.5)", assimilated: false },
-	D: { light: "#9a9a96", dark: "#262626", land: { spots: "craters", colour: "rgba(60, 60, 58, 0.7)" }, clouds: null, bands: null, air: null, assimilated: false },
-	B: { light: "#8a6a5a", dark: "#2a1810", land: { spots: "craters", colour: "rgba(255, 110, 40, 0.55)" }, clouds: null, bands: null, air: null, assimilated: false },
-	J: { light: "#d8b080", dark: "#4a3018", land: null, clouds: null, bands: "rgba(120, 70, 40, 0.4)", air: "rgba(255, 220, 180, 0.3)", assimilated: false },
-	Y: { light: "#ff7030", dark: "#3a0804", land: { spots: "continents", colour: "rgba(255, 200, 80, 0.7)" }, clouds: "rgba(60, 20, 10, 0.3)", bands: null, air: "rgba(255, 120, 60, 0.5)", assimilated: false },
-	borg: { light: "#5b605a", dark: "#1a1d1a", land: { spots: "continents", colour: "rgba(30, 34, 30, 0.8)" }, clouds: null, bands: null, air: "rgba(120, 255, 150, 0.4)", assimilated: true }
+	M: {
+		light: "#3c78c0", dark: "#0d2a55", craters: null, clouds: null, bands: null, air: "rgba(120, 180, 255, 0.6)", assimilated: false,
+		terrain: { seed: 11, deep: [12, 38, 88], shallow: [46, 112, 178], low: [74, 118, 56], high: [128, 116, 88], dry: [170, 150, 102], land: 0.32, water: true, caps: true, clouds: { colour: [255, 255, 255], cover: 0.85 } }
+	},
+	L: {
+		light: "#6a8a50", dark: "#1f2c16", craters: null, clouds: null, bands: null, air: "rgba(170, 210, 255, 0.45)", assimilated: false,
+		terrain: { seed: 23, deep: [22, 52, 64], shallow: [54, 104, 100], low: [46, 82, 38], high: [92, 104, 66], dry: [104, 116, 64], land: 0.6, water: true, caps: false, clouds: { colour: [255, 255, 255], cover: 0.6 } }
+	},
+	O: {
+		light: "#2a6ad0", dark: "#061c48", craters: null, clouds: null, bands: null, air: "rgba(120, 180, 255, 0.6)", assimilated: false,
+		terrain: { seed: 37, deep: [6, 28, 76], shallow: [36, 110, 196], low: [96, 138, 70], high: [140, 130, 96], dry: null, land: 0.06, water: true, caps: true, clouds: { colour: [255, 255, 255], cover: 0.9 } }
+	},
+	K: {
+		light: "#b06a48", dark: "#3a1a10", craters: null, clouds: null, bands: null, air: "rgba(255, 170, 120, 0.35)", assimilated: false,
+		terrain: { seed: 41, deep: [104, 50, 32], shallow: [136, 68, 44], low: [186, 104, 66], high: [222, 170, 128], dry: [164, 80, 48], land: 0.7, water: false, caps: true, clouds: { colour: [255, 230, 210], cover: 0.2 } }
+	},
+	H: {
+		light: "#d8b070", dark: "#4a3018", craters: null, clouds: null, bands: null, air: "rgba(255, 210, 150, 0.3)", assimilated: false,
+		terrain: { seed: 53, deep: [130, 86, 46], shallow: [176, 124, 72], low: [214, 174, 112], high: [236, 214, 168], dry: [196, 138, 80], land: 0.5, water: false, caps: false, clouds: null }
+	},
+	N: { light: "#e0c888", dark: "#5a4a20", terrain: null, craters: null, clouds: "rgba(255, 244, 210, 0.45)", bands: null, air: "rgba(255, 230, 160, 0.45)", assimilated: false },
+	P: {
+		light: "#e8f0f6", dark: "#4a6070", craters: null, clouds: null, bands: null, air: "rgba(200, 230, 255, 0.5)", assimilated: false,
+		terrain: { seed: 67, deep: [52, 76, 98], shallow: [110, 144, 168], low: [222, 232, 240], high: [248, 251, 255], dry: [184, 204, 220], land: 0.62, water: true, caps: true, clouds: { colour: [255, 255, 255], cover: 0.5 } }
+	},
+	D: { light: "#9a9a96", dark: "#262626", terrain: null, craters: "rgba(60, 60, 58, 0.7)", clouds: null, bands: null, air: null, assimilated: false },
+	B: { light: "#8a6a5a", dark: "#2a1810", terrain: null, craters: "rgba(255, 110, 40, 0.55)", clouds: null, bands: null, air: null, assimilated: false },
+	J: { light: "#d8b080", dark: "#4a3018", terrain: null, craters: null, clouds: null, bands: "rgba(120, 70, 40, 0.4)", air: "rgba(255, 220, 180, 0.3)", assimilated: false },
+	Y: {
+		light: "#ff7030", dark: "#3a0804", craters: null, clouds: null, bands: null, air: "rgba(255, 120, 60, 0.5)", assimilated: false,
+		terrain: { seed: 79, deep: [255, 168, 60], shallow: [220, 76, 24], low: [64, 24, 14], high: [118, 48, 26], dry: null, land: 0.62, water: false, caps: false, clouds: { colour: [70, 24, 12], cover: 0.55 } }
+	},
+	borg: {
+		light: "#5b605a", dark: "#1a1d1a", craters: null, clouds: null, bands: null, air: "rgba(120, 255, 150, 0.4)", assimilated: true,
+		terrain: { seed: 97, deep: [26, 30, 26], shallow: [46, 50, 46], low: [76, 82, 76], high: [108, 112, 104], dry: null, land: 0.6, water: false, caps: false, clouds: null }
+	}
 };
 
 // the colour of each kind of star
@@ -117,6 +139,81 @@ function spots(view: View, items: Spot[], x: number, y: number, r: number, turn:
 	});
 }
 
+// a disc of a size in pixels, with each pixel's row and column of the map, -1 outside, and how lit it is and how much the sun glints
+type Disc = { row: Int32Array; column: Float32Array; light: Float32Array; glint: Float32Array; image: ImageData; canvas: HTMLCanvasElement };
+
+// the sizes discs are drawn at, the smallest that fits a planet then scaled to it, and the sun's direction, from the upper left
+const discSizes = [96, 192, 384, 768],
+		sun = [-0.55, -0.45, 0.7].map((part, _, all) => part / Math.hypot(...all));
+
+// the maps of the worlds seen, null while one is being made, and the discs drawn, by size
+const worlds = new Map<Terrain, World | null>(),
+		discs = new Map<number, Disc>();
+
+// a world's map, made away from the page the first time it is asked for, so null until it is ready
+function mapOf(terrain: Terrain): World | null {
+	if (!worlds.has(terrain)) {
+		const worker = new Worker(new URL("./cartography.ts", import.meta.url), { type: "module" });
+		worlds.set(terrain, null);
+		worker.addEventListener("message", (event: MessageEvent<World>) => {
+			worlds.set(terrain, event.data);
+			worker.terminate();
+		});
+		worker.postMessage(terrain);
+	}
+	return worlds.get(terrain) ?? null;
+}
+
+// a disc of a size: where each pixel falls on the map, and its light and glint from the sun
+function disc(size: number): Disc {
+	const found: Disc = { row: new Int32Array(size * size).fill(-1), column: new Float32Array(size * size), light: new Float32Array(size * size), glint: new Float32Array(size * size), image: new ImageData(size, size), canvas: document.createElement("canvas") };
+	found.canvas.width = found.canvas.height = size;
+	for (let py = 0; py < size; py++) {
+		for (let px = 0; px < size; px++) {
+			const nx = (px + 0.5) / size * 2 - 1,
+					ny = (py + 0.5) / size * 2 - 1,
+					inside = 1 - nx * nx - ny * ny;
+			if (inside > 0) {
+				const nz = Math.sqrt(inside),
+						at = py * size + px,
+						facing = nx * sun[0] + ny * sun[1] + nz * sun[2];
+				found.row[at] = Math.min(height - 1, Math.floor((0.5 + Math.asin(ny) / Math.PI) * height)) * width;
+				found.column[at] = (Math.atan2(nx, nz) / (Math.PI * 2) + 1) * width;
+				found.light[at] = 0.62 + 0.38 * Math.max(0, facing);
+				found.glint[at] = facing > 0 ? Math.max(0, 2 * facing * nz - sun[2]) ** 24 * 140 : 0;
+			}
+		}
+	}
+	return found;
+}
+
+// a world's map wrapped round a disc turned so far, its clouds turning faster than the ground, with the sun glinting off its seas
+function surface(ctx: CanvasRenderingContext2D, world: World, x: number, y: number, r: number, turn: number): void {
+	const size = discSizes.find(item => item >= r * 2) ?? discSizes.at(-1)!,
+			shown = discs.get(size) ?? disc(size),
+			data = shown.image.data,
+			ground = turn / (Math.PI * 2) * width,
+			sky = ground * 1.4,
+			cover = world.clouded ?? [0, 0, 0],
+			last = width - 1;
+	discs.set(size, shown);
+	for (let at = 0, out = 0; at < shown.row.length; at++, out += 4) {
+		const row = shown.row[at];
+		if (row >= 0) {
+			const point = row + ((shown.column[at] + ground) & last),
+					cloud = world.clouded ? world.cloud[row + ((shown.column[at] + sky) & last)] / 255 : 0,
+					light = shown.light[at],
+					glint = world.water[point] ? shown.glint[at] * (1 - cloud) : 0;
+			data[out] = (world.red[point] + (cover[0] - world.red[point]) * cloud) * light + glint;
+			data[out + 1] = (world.green[point] + (cover[1] - world.green[point]) * cloud) * light + glint;
+			data[out + 2] = (world.blue[point] + (cover[2] - world.blue[point]) * cloud) * light + glint;
+			data[out + 3] = 255;
+		}
+	}
+	shown.canvas.getContext("2d")!.putImageData(shown.image, 0, 0);
+	ctx.drawImage(shown.canvas, x - r, y - r, r * 2, r * 2);
+}
+
 // a planet lit from the upper left: its surface, land, bands and cloud, or the grey grid and green lights of an assimilated world
 export function planet(view: View, x: number, y: number, r: number, look: Look): void {
 	const { ctx, time } = view;
@@ -127,13 +224,18 @@ export function planet(view: View, x: number, y: number, r: number, look: Look):
 	ctx.beginPath();
 	ctx.arc(x, y, r, 0, Math.PI * 2);
 	ctx.clip();
-	const surface = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 0, x, y, r);
-	surface.addColorStop(0, look.light);
-	surface.addColorStop(1, look.dark);
-	ctx.fillStyle = surface;
-	ctx.fillRect(x - r, y - r, r * 2, r * 2);
-	if (look.land) {
-		spots(view, surfaces[look.land.spots], x, y, r, turn, look.land.colour);
+	const world = look.terrain ? mapOf(look.terrain) : null;
+	if (world) {
+		surface(ctx, world, x, y, r, turn);
+	} else {
+		const gradient = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 0, x, y, r);
+		gradient.addColorStop(0, look.light);
+		gradient.addColorStop(1, look.dark);
+		ctx.fillStyle = gradient;
+		ctx.fillRect(x - r, y - r, r * 2, r * 2);
+	}
+	if (look.craters) {
+		spots(view, craters, x, y, r, turn, look.craters);
 	}
 
 	// a gas giant's bands, wider and fainter in turn, with a storm drifting across them
@@ -221,6 +323,21 @@ export function flasher(ctx: CanvasRenderingContext2D, x: number, y: number, r: 
 	if (time % period < 0.18) {
 		glow(ctx, x, y, r, [[0, "rgba(255, 255, 255, 1)"], [0.2, "rgba(255, 80, 60, 0.9)"], [1, "rgba(255, 40, 20, 0)"]]);
 	}
+}
+
+// a warning beacon: a grey mast with a crossbar, and a red light on top, flashing
+export function beacon({ ctx, size, time }: View, at: Pose): void {
+	const x = at.x * size,
+			y = at.y * size,
+			s = at.r * size;
+	ctx.save();
+	ctx.fillStyle = "#8a8f98";
+	ctx.fillRect(x - s * 0.4, y - s, s * 0.8, s * 2);
+	ctx.fillStyle = "#50545c";
+	ctx.fillRect(x - s, y - s * 0.15, s * 2, s * 0.3);
+	glow(ctx, x, y - s * 1.1, s * 0.8, [[0, "rgba(255, 90, 70, 0.9)"], [1, "rgba(255, 40, 20, 0)"]]);
+	flasher(ctx, x, y - s * 1.1, Math.max(s * 3, size * 0.006), time, 1.2);
+	ctx.restore();
 }
 
 // a star: a bright core in a glow of its colour, gently twinkling

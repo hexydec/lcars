@@ -37,7 +37,7 @@ const nearby = 0.5;
 // how long the computer waits to be told where to go on arriving at the edge of a system
 const chooseFor = 120000;
 
-// how fast a hidden wormhole's pull draws the ship in, as a fraction of full impulse, before it speeds up into the mouth, and how often the helm checks for one, in
+// how fast a wormhole's pull draws the ship in, as a fraction of full impulse, before it speeds up into the mouth, and how often the helm checks for one, in
 // milliseconds
 const pullSpeed = 0.15;
 const pullCheck = 250;
@@ -351,13 +351,17 @@ function prepareArrival(course: Course): void {
 	].filter(Boolean).forEach(prepare);
 }
 
-// enter a wormhole's mouth with its sound, leaving the system, jumping to warp through it at the highest warp factor, and dropping
-// out of warp to emerge just past its other mouth, on the heading it went in on
+// enter a wormhole's mouth with its sound, leaving the system, at the highest warp factor through it, and dropping out of warp to
+// emerge past its other mouth, clear of that mouth's pull, facing into the far system, towards its main planet or else its star
 export function enterWormhole(system: System, wormhole: Wormhole): void {
 	const far = findSystem(wormhole.to)!,
-			mouth = wormholeSpot(far, far.wormholes!.find(item => item.name === wormhole.name)!),
+			other = far.wormholes!.find(item => item.name === wormhole.name)!,
+			mouth = wormholeSpot(far, other),
+			main = mainPlanet(far),
+			inwards = main ? spot(far, main.name) : { x: 0, y: 0 },
+			heading = Math.atan2(inwards.y - mouth.y, inwards.x - mouth.x),
 			warp = config.ship.maxWarp,
-			end = before(mouth, ship.heading, -beyond),
+			end = before(mouth, heading, -beyond - (other.pull ?? 0)),
 			span = reach({ warp, departs: 0, moves: 0, jumps: 0, arrives: wormhole.seconds, drawn: false, initial: 0, clears: 0, berths: 0 }, warpSpeed(warp)),
 			enters = Date.now();
 	ship.course = null;
@@ -367,7 +371,8 @@ export function enterWormhole(system: System, wormhole: Wormhole): void {
 	ship.orbit = null;
 	ship.docked = null;
 	ship.position = { x: system.x, y: system.y };
-	ship.transit = { wormhole: wormhole.name, to: wormhole.to, start: before(end, ship.heading, span), mouth, end, warp, enters, emerges: enters + wormhole.seconds * 1000 };
+	ship.heading = heading;
+	ship.transit = { wormhole: wormhole.name, to: wormhole.to, start: before(end, heading, span), mouth, end, warp, enters, emerges: enters + wormhole.seconds * 1000 };
 	broadcast({ type: "effect", sound: "wormhole" });
 	schedule();
 	update();
@@ -391,12 +396,12 @@ function emerge(): void {
 	update();
 }
 
-// the hidden wormhole mouth whose pull the ship has come within, at impulse or at rest in the system it is in, unless one is drawing it
-// in already or the ship has been lost, or null when there is none
+// the wormhole mouth whose pull the ship has come within, at impulse or at rest in the system it is in, unless one is drawing it
+// in already, it is on its way into that mouth, or the ship has been lost, or null when there is none
 function pulling(): { system: System; wormhole: Wormhole } | null {
 	const now = whereNow(),
 			system = now.system && now.local && !ship.lost && !ship.transit && !ship.course?.pulled && !(ship.course && warped(ship.course)) ? findSystem(now.system)! : null,
-			wormhole = system?.wormholes?.find(item => item.pull && !known(item) && distance(now.local!, wormholeSpot(system, item)) <= item.pull) ?? null;
+			wormhole = system?.wormholes?.find(item => item.pull && !(ship.course?.wormhole === item.name && !ship.course.short) && distance(now.local!, wormholeSpot(system, item)) <= item.pull) ?? null;
 	return system && wormhole ? { system, wormhole } : null;
 }
 
@@ -417,7 +422,7 @@ function drawing(): void {
 	update();
 }
 
-// a hidden wormhole opens as the ship comes within its pull, drawing it from the speed it was going into its mouth, with a warning
+// a wormhole with a pull draws the ship in as it comes within it, drawing it from the speed it was going into its mouth, with a warning
 function pullIn(): void {
 	const pull = pulling();
 	if (pull) {
@@ -580,16 +585,17 @@ export function speedOf(text: string): Speed {
 	return /impulse/.test(text) ? { impulse: /half/.test(text) ? 0.5 : /quarter/.test(text) ? 0.25 : 1 } : { warp: warpFactor(text) };
 }
 
-// the course laid in at the helm, before it is engaged: where it would set off from and go to, at what speed, and how long it would
-// take, in milliseconds, or null when it cannot be done at that speed, as at impulse to another system
-export function laidInCourse(): { leaving: string; to: string; warp: number; impulse: number; takes: number | null } | null {
+// the course laid in at the helm, before it is engaged: where it would set off from and go to, at what speed, how long it would take,
+// in milliseconds, or null when it cannot be done at that speed, as at impulse to another system, and how long the leg at impulse
+// after it takes, when it drops out of warp short of a planet, station or wormhole
+export function laidInCourse(): { leaving: string; to: string; warp: number; impulse: number; takes: number | null; after: number } | null {
 	const destination = ship.helm.destination;
 	const speed = destination ? speedFor(destination, ship.helm.speed) : null;
 	if (destination && speed) {
 		const warp = "warp" in speed ? speed.warp : 0;
 		const impulse = "impulse" in speed ? speed.impulse : 0;
 		const course = warp || destination.system === ship.system ? plot(destination, warp, impulse, null, Boolean(destination.station) && !ship.helm.dock, false).course : null;
-		return { leaving: course?.leaving ?? whereFrom(), to: destinationName(destination), warp, impulse, takes: course ? course.arrives - course.departs + course.after : null };
+		return { leaving: course?.leaving ?? whereFrom(), to: destinationName(destination), warp, impulse, takes: course ? course.arrives - course.departs : null, after: course?.after ?? 0 };
 	}
 	return null;
 }

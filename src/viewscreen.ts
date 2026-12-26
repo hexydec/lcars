@@ -1,9 +1,9 @@
 import { shortest } from "../shared/motion.ts";
 import type { Ship } from "./api.ts";
-import { anomaly, conduit, looks, planet, star, stars, walls, wormhole, type View } from "./bodies.ts";
+import { anomaly, beacon, conduit, looks, planet, star, stars, walls, wormhole, type View } from "./bodies.ts";
 import { element } from "./dom.ts";
 import { on } from "./events.ts";
-import { follow, frame as flight, setPhenomena, setVessels, type Sight } from "./flight.ts";
+import { follow, frame as flight, paces, setPhenomena, setVessels, type Sight } from "./flight.ts";
 import { register } from "./panels.ts";
 import { engulfed, phenomenon } from "./phenomena.ts";
 import { focuses, scenes } from "./scenery.ts";
@@ -40,10 +40,14 @@ const focal = 1;
 // how long the viewer says a transmission has ended before it goes back to the view, in seconds
 const endedFor = 2;
 
+// the share of the stars still seen streaming past at warp, the rest fading out as the ship reaches warp speed
+const warpStars = 0.35;
+
 const ctx = dom.screen.getContext("2d")!;
 let layers: Layer[] = [];
 let open = false;
 let shown: Ship | null = null;
+let received = 0;
 let scene: string | null = null;
 let opened = 0;
 let zoom = 1;
@@ -75,26 +79,30 @@ function drawStars(width: number, height: number, size: number, dt: number, turn
 		item.x = Math.random() * 4 - 2;
 		item.y = Math.random() * 4 - 2;
 	});
+	const seen = stars.length * (1 - (1 - warpStars) * Math.min(1, speed / paces.light));
 	ctx.strokeStyle = "rgb(220, 232, 255)";
 	ctx.lineCap = "round";
-	stars.forEach(item => {
+	stars.forEach((item, index) => {
 		item.x = ((item.x + turned * focal * 2 * item.z + 2) % 4 + 4) % 4 - 2;
-		const near = 1 - item.z;
-		const x = width / 2 + item.x / item.z * scale;
-		const y = height / 2 + item.y / item.z * scale;
-		const tail = item.z + speed * 0.05 + 0.0005;
-		ctx.globalAlpha = Math.min(1, 0.2 + near * 1.1);
-		ctx.lineWidth = 0.6 + near * 1.8;
-		ctx.beginPath();
-		ctx.moveTo(width / 2 + item.x / tail * scale, height / 2 + item.y / tail * scale);
-		ctx.lineTo(x, y);
-		ctx.stroke();
+		if (index < seen) {
+			const near = 1 - item.z;
+			const x = width / 2 + item.x / item.z * scale;
+			const y = height / 2 + item.y / item.z * scale;
+			const tail = item.z + speed * 0.05 + 0.0005;
+			ctx.globalAlpha = Math.min(1, 0.2 + near * 1.1) * Math.min(1, seen - index);
+			ctx.lineWidth = 0.6 + near * 1.8;
+			ctx.beginPath();
+			ctx.moveTo(width / 2 + item.x / tail * scale, height / 2 + item.y / tail * scale);
+			ctx.lineTo(x, y);
+			ctx.stroke();
+		}
 	});
 	ctx.globalAlpha = 1;
 	ctx.lineCap = "butt";
 }
 
-// a star, planet, station, docking bay, wormhole by its look, sensor contact, vessel or phenomenon of the system as the ship sees it
+// a star, planet, station, docking bay, wormhole by its look, sensor contact, warning beacon, vessel or phenomenon of the system as the
+// ship sees it
 function sighted(view: View, sight: Sight): void {
 	const { pose, size } = { pose: sight.pose, size: view.size };
 	if (sight.kind === "star") {
@@ -107,6 +115,8 @@ function sighted(view: View, sight: Sight): void {
 		wormhole(view, pose);
 	} else if (sight.kind === "contact") {
 		anomaly(view, pose);
+	} else if (sight.kind === "beacon") {
+		beacon(view, pose);
 	} else if (sight.kind === "vessel" && sight.combat) {
 		vessel(view, sight.look, pose, sight.combat);
 	} else if (sight.kind === "phenomenon") {
@@ -140,7 +150,7 @@ function render(now: number): void {
 		dom.screen.width = width;
 		dom.screen.height = height;
 	}
-	speed += (ship.pace - speed) * Math.min(1, dt * (ship.pace > 0.5 ? 6 : 1.5));
+	speed = ship.conduit !== null && ship.pace > speed ? ship.pace : speed + (ship.pace - speed) * Math.min(1, dt * (ship.pace > 0.5 ? 6 : 1.5));
 	zoom += (magnify - zoom) * Math.min(1, dt * 4);
 	ctx.setTransform(1, 0, 0, 1, 0, 0);
 	ctx.fillStyle = "#000";
@@ -244,7 +254,7 @@ function refresh(): void {
 		magnify = ship.screen.magnify;
 		dom.zoom.textContent = ship.screen.magnify === 1 ? "" : `Magnification ×${ship.screen.magnify}`;
 		if (!frame) {
-			follow(ship, now, false);
+			follow(ship, received, false);
 			last = now;
 			frame = requestAnimationFrame(render);
 		}
@@ -257,7 +267,8 @@ function refresh(): void {
 // follow the ship as the computer core sends it
 export function viewShip(next: Ship): void {
 	shown = next;
-	follow(next, performance.now() / 1000, frame !== 0);
+	received = performance.now() / 1000;
+	follow(next, received, frame !== 0);
 	refresh();
 }
 

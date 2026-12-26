@@ -14,7 +14,7 @@ export type Screen = { scene: string | null; magnify: number; on: boolean };
 
 // a system as the main viewer flies through it: its name, the colour of its star, and where its star, planets, moons, stations,
 // wormholes and the sensor contacts in it lie in space, with each planet's class and whether it is a moon or assimilated, how each
-// station looks and the way its docking bay runs, and how each wormhole looks
+// station looks and the way its docking bay runs, how each wormhole looks, and where the warning beacons placed in it are
 export type Layout = {
 	name: string;
 	star: string;
@@ -24,6 +24,7 @@ export type Layout = {
 	stations: { name: string; look: string; bay: number; x: number; y: number }[];
 	wormholes: { name: string; look: string; x: number; y: number }[];
 	contacts: { name: string; x: number; y: number }[];
+	beacons: Position[];
 };
 
 // a vessel as the main viewer draws it: its name, how it looks and its radius, where it is in space, the way it is heading and how far
@@ -77,7 +78,7 @@ export type PhenomenonView = {
 export type ShipView = {
 	name: string;
 	system: string | null;
-	transit: { id: number; wormhole: string; start: Position; mouth: Position; end: Position; warp: number; departs: number; moves: number; jumps: number; arrives: number; drawn: boolean; initial: number; clears: number; berths: number } | null;
+	transit: { id: number; wormhole: string; start: Position; mouth: Position; end: Position; warp: number; departs: number; moves: number; jumps: null; arrives: number; drawn: boolean; initial: number; clears: number; berths: number } | null;
 	position: Position;
 	edge: boolean;
 	orbit: string | null;
@@ -115,7 +116,7 @@ export type ShipView = {
 		clears: number;
 		berths: number;
 	} | null;
-	laidIn: { leaving: string; to: string; warp: number; impulse: number; takes: number | null } | null;
+	laidIn: { leaving: string; to: string; warp: number; impulse: number; takes: number | null; after: number } | null;
 	shields: boolean;
 	charge: number;
 	hull: number;

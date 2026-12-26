@@ -17,8 +17,11 @@ import { departed, findSpec, findVessel, present, vessels, vesselsIn, type Hail,
 // either follows the ship about the system it is in, but not out of it; each phenomenon drifts on in a straight line, striking the ship
 // while it is inside
 
-// how far a vessel holds from the ship, as times its own radius
-const holds = 4;
+// how far a vessel holds from the ship, as times its own radius, far enough to show above a planet the ship orbits
+const holds = 16;
+
+// how far to the left of the ship's heading a vessel comes in from, in radians, so it stays clear of a planet the ship orbits
+const approach = 0.6;
 
 // the share of the way to its holding point a vessel covers each second as it brakes, and how near it, as a share of its holding
 // distance, it comes before stopping
@@ -98,14 +101,14 @@ function show(): void {
 	shown.phenomena = phenomena.length > 0;
 }
 
-// where something brought into a system appears: at a planet, station or wormhole in it, or else so far ahead of the ship, when the
-// ship is near, or at the system's edge
-function entry(system: System, from: string | null, off: number, near: Position | null): Position {
+// where something brought into a system appears: at a planet, station or wormhole in it, or else so far off ahead of the ship, turned
+// to its left by an angle, when the ship is near, or at the system's edge
+function entry(system: System, from: string | null, off: number, near: Position | null, angle: number = 0): Position {
 	const place = from ? { system, planet: system.planets.find(item => item.name === from) ?? null, station: system.stations?.find(item => item.name === from) ?? null, wormhole: system.wormholes?.find(item => item.name === from) ?? null } : null;
-	return place ? placeSpot(place) : near ? { x: near.x + Math.cos(ship.heading) * off, y: near.y + Math.sin(ship.heading) * off } : { x: edgeOf(system), y: 0 };
+	return place ? placeSpot(place) : near ? { x: near.x + Math.cos(ship.heading + angle) * off, y: near.y + Math.sin(ship.heading + angle) * off } : { x: edgeOf(system), y: 0 };
 }
 
-// bring a vessel into a system, the ship's own when none is given: from a planet, station or wormhole in it, or else ahead of the ship,
+// bring a vessel into a system, the ship's own when none is given: from a planet, station or wormhole in it, or else ahead and to the left of the ship,
 // about as far off as it covers in so many seconds, or at the system's edge when the ship is elsewhere; a hail of its own replaces the
 // one its kind sends, and it replaces any vessel of its kind already there
 export function addVessel(name: string, systemName: string | null, from: string | null, arrives: number, hail: Hail | null): void {
@@ -114,7 +117,7 @@ export function addVessel(name: string, systemName: string | null, from: string 
 			system = findSystem(systemName ?? where.system ?? "");
 	if (spec && system) {
 		const near = where.system === system.name ? where.local : null,
-				at = entry(system, from, spec.speed * impulseSpeed(1) * arrives, near);
+				at = entry(system, from, spec.speed * impulseSpeed(1) * arrives, near, approach);
 		removeVessel(name);
 		departed.delete(name);
 		vessels.push({
@@ -233,7 +236,7 @@ function arrive(vessel: Vessel, now: number): void {
 	if (hail) {
 		vessel.state = "hailing";
 		vessel.hailed = now;
-		vessel.message = receive(hail.from, hail.text, hail.voice ?? null, () => answered(vessel));
+		vessel.message = receive(hail.from, hail.text, hail.voice ?? null, hail.clip ?? null, () => answered(vessel));
 	} else {
 		vessel.state = vessel.spec.program === "hostile" ? "attacking" : "holding";
 	}

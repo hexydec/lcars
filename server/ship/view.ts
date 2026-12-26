@@ -1,7 +1,7 @@
 import { acting, command, replies, type Act, type Command, type Handler, type Heard, type Needs, type Said } from "../command.ts";
 import config from "../config.ts";
 import { broadcast, onConnect } from "../events.ts";
-import { bayHeading, findSystem, spot, stationLook, stationSpot, wormholeLook, wormholeSpot } from "../starmap.ts";
+import { bayHeading, beaconsIn, findSystem, spot, stationLook, stationSpot, wormholeLook, wormholeSpot } from "../starmap.ts";
 import type { Layout, ShipView } from "../../shared/view.ts";
 import { contactsIn } from "./contacts.ts";
 import { allParts, partName } from "./damage.ts";
@@ -23,7 +23,8 @@ function layout(name: string): Layout {
 		planets: system.planets.map(planet => ({ name: planet.name, class: planet.class, moon: Boolean(planet.moon), assimilated: Boolean(planet.assimilated), ...inSpace(system, spot(system, planet.name)) })),
 		stations: (system.stations ?? []).map(station => ({ name: station.name, look: stationLook(station), bay: bayHeading(station), ...inSpace(system, stationSpot(system, station)) })),
 		wormholes: (system.wormholes ?? []).map(wormhole => ({ name: wormhole.name, look: wormholeLook(wormhole), ...inSpace(system, wormholeSpot(system, wormhole)) })),
-		contacts: contactsIn(name).filter(contact => !contact.wormhole && !contact.vessel && !contact.phenomenon).map(contact => ({ name: contact.name, ...inSpace(system, contact.at) }))
+		contacts: contactsIn(name).filter(contact => !contact.wormhole && !contact.vessel && !contact.phenomenon).map(contact => ({ name: contact.name, ...inSpace(system, contact.at) })),
+		beacons: beaconsIn(system).map(at => inSpace(system, at))
 	};
 }
 
@@ -45,7 +46,7 @@ function view(): ShipView {
 			warp: transit.warp,
 			departs: transit.enters - now,
 			moves: transit.enters - now,
-			jumps: transit.enters - now,
+			jumps: null,
 			arrives: transit.emerges - now,
 			drawn: false,
 			initial: 0,

@@ -12,6 +12,7 @@
 	"talks": {
 		"thorlians": {
 			"from": "First Speaker Anoth",
+			"voice": "thorlian",
 			"patience": 3,
 			"delays": { "calm": [10, 16], "angry": [3, 6] },
 			"courtesies": ["please", "thank you", "thanks", "honoured", "honored", "honour", "honor", "respectfully", "with respect", "forgive", "pardon", "sorry", "apologise", "apologize", "apologies", "grateful", "kindly", "humbly", "may we", "might we", "would you"],
@@ -227,7 +228,7 @@
 				{
 					"after": 3,
 					"do": [
-						{ "message": { "from": "First Speaker Anoth", "text": "Starship, I am First Speaker Anoth of the Thorlian Concord. You have come to our world without invitation. Tell us truly why you have come." } }
+						{ "message": { "from": "First Speaker Anoth", "voice": "thorlian", "text": "Starship, I am First Speaker Anoth of the Thorlian Concord. You have come to our world without invitation. Tell us truly why you have come." } }
 					]
 				}
 			],
@@ -297,6 +298,7 @@
 						{
 							"message": {
 								"from": "First Speaker Anoth",
+								"voice": "thorlian",
 								"text": "Captain, we have talked long, and the Concord is not of one mind. We must deliberate alone. Leave us, and we will send word when we are ready.",
 								"answered": [
 									{
@@ -328,6 +330,7 @@
 						{
 							"message": {
 								"from": "First Speaker Anoth",
+								"voice": "thorlian",
 								"text": "You leave while we are still speaking, Captain? Then we have nothing more to say to you.",
 								"answered": [{ "after": 1, "do": [{ "end": "failed" }] }]
 							}

@@ -18,7 +18,7 @@ type Camera = Point & { yaw: number };
 
 // a star, planet, station, wormhole, sensor contact, vessel or phenomenon: what it is, how it looks, its name, where it lies, its
 // radius, or a station's size, the way a station's docking bay runs, and a vessel's part in a fight
-type Body = { kind: "star" | "planet" | "station" | "wormhole" | "contact" | "vessel" | "phenomenon"; look: string; name: string; x: number; y: number; r: number; bay: number; combat?: Combat };
+type Body = { kind: "star" | "planet" | "station" | "wormhole" | "contact" | "vessel" | "phenomenon" | "beacon"; look: string; name: string; x: number; y: number; r: number; bay: number; combat?: Combat };
 
 // how the camera moves: from where it was, turning to a heading between two times, and moving to where it is going along a leg, on
 // the clock the frames are drawn by, as the ship does, or gliding there at impulse when it comes to rest somewhere new; leaving a dock
@@ -60,6 +60,9 @@ const moonRadius = 0.018;
 const starRadius = 0.1;
 const stationSize = 0.012;
 const wormholeRadius = 0.03;
+
+// how big a warning beacon is, in a system's units, large enough to see from beside the mouth it marks
+const beaconSize = 0.012;
 const contactRadius = 0.15;
 
 // how near a station's docking bay is drawn, in a system's units
@@ -82,7 +85,7 @@ const immersing = 0.15;
 
 // how fast the stars stream past at warp 1 and at the highest warp factor; faster in between as the ship's speed rises, and slower as
 // it slows from warp; otherwise they stay still
-const paces = { light: 0.8, top: 2.2 };
+export const paces = { light: 0.8, top: 2.2 };
 
 let plan: Plan = still({ x: 0, y: 0, h: 0, yaw: 0 });
 let bodies: Body[] = [];
@@ -122,7 +125,8 @@ function layout(systems: Layout[]): Body[] {
 		...system.planets.map((planet): Body => ({ kind: "planet", look: planet.assimilated ? "borg" : planet.class, name: planet.name, x: planet.x, y: planet.y, r: planet.moon ? moonRadius : radii[planet.class] ?? planetRadius, bay: 0 })),
 		...system.stations.map((station): Body => ({ kind: "station", look: station.look, name: station.name, x: station.x, y: station.y, r: stationSize, bay: station.bay })),
 		...system.wormholes.map((wormhole): Body => ({ kind: "wormhole", look: wormhole.look, name: wormhole.name, x: wormhole.x, y: wormhole.y, r: wormholeRadius, bay: 0 })),
-		...system.contacts.map((contact): Body => ({ kind: "contact", look: "", name: contact.name, x: contact.x, y: contact.y, r: contactRadius, bay: 0 }))
+		...system.contacts.map((contact): Body => ({ kind: "contact", look: "", name: contact.name, x: contact.x, y: contact.y, r: contactRadius, bay: 0 })),
+		...system.beacons.map((at): Body => ({ kind: "beacon", look: "", name: "warning beacon", x: at.x, y: at.y, r: beaconSize, bay: 0 }))
 	]);
 }
 
@@ -325,7 +329,7 @@ export function follow(next: Ship, now: number, running: boolean): void {
 		};
 	} else if (transit) {
 
-		// through a wormhole: jumping to warp at its mouth, on through the conduit, and dropping out of warp past its far mouth
+		// through a wormhole: at warp from its mouth, on through the conduit, and dropping out of warp past its far mouth
 		const leg = timed(transit, now);
 		plan = { from: { ...transit.start, h: 0, yaw: next.heading }, to: { ...transit.end, h: 0, yaw: next.heading }, turn: [leg.departs, leg.moves], leg, out: null, into: null, watch: null };
 	} else {

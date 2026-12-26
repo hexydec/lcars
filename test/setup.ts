@@ -14,6 +14,7 @@ const scratch = mkdtempSync(path.join(tmpdir(), "computer-test-"));
 config.ship.file = path.join(scratch, "ship.json");
 config.comms.file = path.join(scratch, "comms.json");
 config.starmap.discovered = path.join(scratch, "discovered.json");
+config.starmap.beacons = path.join(scratch, "beacons.json");
 config.timers.file = path.join(scratch, "timers.json");
 config.memory.root = path.join(scratch, "memory");
 config.search.index = path.join(scratch, "index.json");

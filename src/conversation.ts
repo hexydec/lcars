@@ -296,15 +296,13 @@ export function order(command: string): void {
 	}
 }
 
-// play pushed speech: its sound, then any audio clip, then the words, in the computer's voice or over comms
+// play pushed speech: its sound, then its audio clip, or else the words when it has none or the clip can't be played
 async function utter(wav: string, sound: string | null, voice: string | null, clip: string | null): Promise<void> {
 	if (sound && isSound(sound)) {
 		await chirp(sound);
 	}
-	if (clip) {
-		await play(await load(`/api/mission/clip?name=${encodeURIComponent(clip)}`));
-	}
-	if (wav) {
+	const played = clip ? await load(`/api/mission/clip?name=${encodeURIComponent(clip)}`).then(play).then(() => true, () => false) : false;
+	if (wav && !played) {
 		const buffer = await decode(wav);
 		await (voice ? transmit(buffer) : speak(buffer));
 	}
