@@ -579,6 +579,17 @@
 			"wormholes": [
 				{ "name": "Corvus conduit", "to": "Corvus", "seconds": 20, "aliases": ["transwarp conduit", "alpha quadrant"], "damage": { "power": 10, "every": 3 } }
 			]
+		},
+		{
+			"name": "Thorla", "aliases": ["thorla system", "thorlian homeworld", "thorlian system", "thor la", "torla"], "x": 18, "y": 62, "power": "Independent", "star": "yellow", "undiscovered": true,
+			"description": "An uncharted system beyond Starbase 12, home of the Thorlian Concord, a warp-capable people the Federation has yet to meet.",
+			"main": "Thorla III",
+			"planets": [
+				{ "name": "Thorla I", "class": "D" },
+				{ "name": "Thorla II", "class": "H" },
+				{ "name": "Thorla III", "class": "M" },
+				{ "name": "Thorla IV", "class": "J" }
+			]
 		}
 	]
 }

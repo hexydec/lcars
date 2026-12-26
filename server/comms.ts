@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { replies } from "./command.ts";
+import { command, replies, type Said } from "./command.ts";
 import config from "./config.ts";
 import { broadcast, onConnect } from "./events.ts";
 import { push } from "./narrate.ts";
@@ -9,6 +9,8 @@ import { offlineList } from "./ship/damage.ts";
 import { online } from "./ship/model.ts";
 import { setViewer } from "./ship/view.ts";
 import { keep } from "./speech.ts";
+import { ask, asking, release } from "./state.ts";
+import { cancels } from "./words.ts";
 
 // a message received over comms, in the voice of whoever sent it, kept until it is cleared
 export type Message = { id: number; from: string; text: string; voice: string | null; received: string; read: boolean };
@@ -22,6 +24,9 @@ let saving = Promise.resolve();
 
 // what to do once a message is answered, by its number, such as a mission's next move; not kept between runs
 const answers = new Map<number, () => void>();
+
+// how long the computer waits for a message to be said, once it is recording one, long enough to type a considered one
+const recordFor = 300000;
 
 function view(): MessageView[] {
 	return messages.map(({ voice, text, ...message }) => ({ ...message, text: message.read ? text : null })).reverse();
@@ -53,6 +58,31 @@ export function receive(from: string, text: string, voice: string | null, answer
 	push(announcement(from), "incoming");
 	update();
 	return id;
+}
+
+// recording a message to someone: the main viewer shows the transmission being recorded, and whatever is said next is the message,
+// sent on with the reply for what the computer says of it; or it is dropped, when it is cancelled or nothing is said in time
+export function record(to: string, sent: (said: Said, reply: string[]) => void): void {
+	const taking = command("transmission", said => reply => {
+		release();
+		if (cancels.test(said.text)) {
+			broadcast({ type: "recording", to: null, sent: false });
+			reply.push("Transmission cancelled.");
+		} else {
+			broadcast({ type: "recording", to: null, sent: true });
+			sent(said, reply);
+		}
+	});
+	setViewer(true);
+	broadcast({ type: "panel", panel: "viewscreen", focus: null });
+	broadcast({ type: "recording", to, sent: false });
+	ask(taking, recordFor);
+	setTimeout(() => {
+		if (asking() === taking) {
+			release();
+			broadcast({ type: "recording", to: null, sent: false });
+		}
+	}, recordFor);
 }
 
 // play a message on the main viewer and mark it read, running what was to be done once it was answered, the first time

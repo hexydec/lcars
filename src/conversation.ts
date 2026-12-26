@@ -67,6 +67,9 @@ let awaitTimer = 0;
 // whether the next command is an authorisation code, which is masked and kept out of the history
 let secret = false;
 
+// whether a message is being recorded, when what is said is taken without the wake word until it is sent or dropped
+let transmitting = false;
+
 // speech pushed by the computer core, such as a mission's events, played in turn when the computer is free
 let narration = Promise.resolve();
 let waiting: (() => void)[] = [];
@@ -124,10 +127,16 @@ function awaitFor(milliseconds: number, then: () => void): void {
 	awaitTimer = window.setTimeout(then, milliseconds);
 }
 
-// after a reply, take a follow-up without the wake word for a short time, leaving any music at full volume
+// after a reply, take a follow-up without the wake word for a short time, or for as long as a message is being recorded, leaving any music
+// at full volume
 function awaitFollowUp(): void {
 	if (listener?.active && mode === "command") {
-		awaitFor(followUpTimeout, endTransmission);
+		if (transmitting) {
+			clearTimeout(awaitTimer);
+			changeState("awaiting");
+		} else {
+			awaitFor(followUpTimeout, endTransmission);
+		}
 		duck(false);
 	} else {
 		rest();
@@ -264,11 +273,15 @@ async function execute(command: string): Promise<void> {
 }
 
 // stop the command being carried out and anything being said, or close a listening window, and drop any request waiting for authorisation
+// or any message being recorded
 function cancel(): void {
 	current?.abort();
 	silence();
 	clearTimeout(awaitTimer);
 	cancelRequest();
+	if (transmitting) {
+		signal({ type: "recording", to: null, sent: false });
+	}
 	if (isFree()) {
 		endTransmission();
 	}
@@ -304,6 +317,15 @@ export function afterNarration(action: () => void): void {
 
 // pushed speech plays once the computer is free, then a reply is taken without the wake word; a transmission is logged with who sent
 // it, shown on the main viewer while it plays, and sounds the end of transmission as it closes
+// a message being recorded keeps the window for a command open until it is sent or dropped, and its dropping closes the window
+on("recording", ({ to }) => {
+	transmitting = to !== null;
+	if (!transmitting && state === "awaiting") {
+		clearTimeout(awaitTimer);
+		endTransmission();
+	}
+});
+
 on("speech", ({ text, wav, sound, voice, clip, from }) => {
 	afterNarration(async () => {
 		await whenFree();

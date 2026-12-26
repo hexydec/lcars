@@ -193,7 +193,7 @@ Every journey runs to the same timeline on the computer core and the main viewer
 
 Between systems the speed is a warp factor, "warp 6", "warp nine point two" or "maximum warp", up to `ship.maxWarp`. It can be put many ways, such as "set speed to maximum warp", "go to warp 8" or "increase to warp 9". Under way, a new speed alone, such as "warp 9" or "half impulse", changes speed at once on the course, from where the ship is, with no need to engage again. Within a system it is "full impulse", "half impulse" or "one quarter impulse", for getting close to planets. A warp factor within a system makes a short hop: the ship jumps to warp, drops out a little short of the planet or station, and goes on at full impulse. Full impulse is `ship.impulseSpeed` (0.3) units of the system each second, half impulse half that, and one quarter impulse a quarter, so the further the planet, the longer it takes. Planets lie one unit apart, the first one unit from the star.
 
-Travel takes `ship.secondsPerDay` (30) real seconds for each day of ship time, so 16 light years to Vulcan at warp 8 takes about 6 days, or three minutes. Speed rises with the warp factor to the power of ten thirds, so warp 9.2 is about 1,630 times the speed of light. Warp 1, the speed of light, is four times full impulse, and the same warp factor covers ground as fast within a system as between systems, so a hop at maximum warp is over in an instant. The computer speaks journeys in ship time.
+Travel takes `ship.secondsPerDay` (15) real seconds for each day of ship time, so 16 light years to Vulcan at warp 8 takes about 6 days, or a minute and a half. Speed rises with the warp factor to the power of ten thirds, so warp 9.2 is about 1,630 times the speed of light. Warp 1, the speed of light, is four times full impulse, and the same warp factor covers ground as fast within a system as between systems, so a hop at maximum warp is over in an instant. The computer speaks journeys in ship time.
 
 **Orbit and docking.** "Standard orbit" orbits the system's main planet, and "orbit Mars" a named one, at once, at full impulse. "Break orbit", "dock", "dock at Spacedock" and "undock". "Dock" alone docks at the nearest station, such as the one the ship is holding position near. Leaving can name the station, as in "leave Spacedock", "depart Deep Space 9" or "undock from the station". The computer refuses if the ship is docked somewhere else. Orbiting or docking somewhere in another system lays in a course there, to give a warp speed and engage. A course laid in by "dock at" docks on arrival; any other course to a station holds position near it.
 
@@ -391,6 +391,8 @@ The actions are:
 
 - **`say`:** speak.
 - **`message`:** a hail, `from` someone, in a `voice` set up in `piper.voices`, which waits to be answered. Its `answered` actions run when it is, if the stage that sent it is still under way, so a mission can give you time after a message before acting on it.
+- **`record`:** record a message `to` someone. The main viewer shows "Recording transmission" and who it is to, and the next thing said is the message: it runs `do` with the message as `{1}`, and the viewer shows "Transmission sent". While it waits, what is said needs no wake word. Saying "cancel", or pressing Escape, drops it, and so does saying nothing for 5 minutes, long enough to type a careful message.
+- **`talk`:** send what was `said`, usually `{1}` from a command or a recording, to someone in the mission's `talks`, named by `to`. Their reply comes back as a message, after a pause. Once it is answered, if the stage is still the same, its `agreed`, `refused` or `answered` actions run, as described below.
 - **`sound`:** play one of the sounds in `src/sounds.ts`, in turn with what is said.
 - **`play`:** play an audio clip by its file name, from `missions/`. Clips are kept out of git, as they're usually the show's own audio, so anyone running the mission needs to add them.
 - **`set` and `add`:** change the mission's values.
@@ -408,7 +410,25 @@ The actions are:
 - **`alert`:** set the alert condition.
 - **`screen`:** show a scene on the main viewer over the ship's own view, until the mission ends or `null` clears it. It also resets the magnification.
 - **`viewer`:** `true` switches to the viewscreen, as "on screen" does, and `false` goes back to the log.
-- **`end`:** `won` completes the mission. A mission is lost only when the ship is: destroyed, or captured.
+- **`end`:** `won` completes the mission, and `failed` ends it as failed. A mission is also lost when the ship is destroyed or captured.
+
+A mission's `talks` are the people it can talk with, each by name. They reply only with stock lines from the mission file, so every reply is voiced ahead of time with the mission's other lines. Each has `from`, who replies, and optionally a `voice`.
+
+A message must include one of their `courtesies`, words or phrases such as "please" or "thank you", checked in the words as they were said. Otherwise, the example phrase nearest what was said decides how it's taken, by embedding with `search.model`. The phrases are:
+- **`apologies`:** apologising.
+- **`offences`:** offending them, in phrase lists by kind, such as threats or talk of trade.
+- **Each request's `met`:** meeting that request.
+- **`neutral`:** none of these. They stop anything else being forced to the nearest category.
+
+How they reply:
+- **An offence, or a message without a courtesy:** their outrage goes up one. They reply with that kind's line for the new outrage level, from its `replies`, or from `discourteous` when there was no courtesy, so each offence gets an angrier line. At `patience` offences, they refuse and the talks end.
+- **While they're offended:** only an apology works. They reply with `forgiven`, then repeat their current request. Anything else gets the `waiting` line for their outrage.
+- **When they're calm:** meeting the current request gets its `thanks`, then the next request's `ask`. The `requests` are made in order. Anything else, including a later request answered early, gets `unanswered`, then the current request again.
+- **When every request is met:** they agree.
+
+Each reply comes after a pause, a random number of seconds within `delays`: `calm` while they're calm, and `angry` while they're offended. Thorlian anger comes back fast. The `talk` action runs `agreed` or `refused` once that reply is answered, and otherwise `answered`.
+
+No language model writes the replies. granite4:350m couldn't judge what was said, getting about half right where the nearest phrase got 19 of 20. It also didn't keep to the tone it was given.
 
 `missions/ion-storm.json` is a short example. Once the ship reaches Kaelon, an ion storm drifts in from ahead. Raise the shields before it arrives and keep them up until it has passed, and the hull comes through untouched. With them down, the storm strikes the hull every few seconds while the ship is inside. The mission is complete once the storm has passed.
 
@@ -425,6 +445,16 @@ The view is drawn in code. Systems, planets, stations, wormholes, sensor contact
 For example, `"beacon"`. When the ship is hit, the viewer shakes. Venting through an open breach weakens the hull without shaking it. If the shields took the hit, there's a blue shimmer and the shield impact sound. If they didn't, there's a burst of fire, an explosion and the damage alarm. Going to warp and dropping out of it have their own sounds too.
 
 `missions/corvus.json` is a longer mission: orders from Admiral Picard to find a missing ship, an anomaly that opens into a wormhole as you move closer, which pulls the ship through to Grid 986 in the Delta Quadrant, with the Tamsin's warp trail found by scanning, an assimilated planet and a Borg attack, with hull breaches to seal, shield harmonics to rotate, the conduit straining the hull on the way back, repairs before reporting in, and a beacon to finish. The mission never moves the ship, and never takes over a navigation command. You fly it with the navigation system, and the mission moves on from where you go: into orbit of the planet, and into the conduit to escape. The conduit's own forces strike the ship both ways, as its `damage` in the star map says, so raise the shields before it draws you in. Full shields ride it out, but after the Borg attack the ship may need power diverted to the structural integrity field to survive the trip back.
+
+`missions/first-contact.json` is a negotiation. Admiral Picard's briefing tells you what the Thorlians are like and adds their uncharted system, Thorla, to the star chart. Once the ship is in orbit of Thorla III, First Speaker Anoth hails it. Answer their hail, then say "send message", "reply" or "respond". Once the computer says "Recording. Go ahead.", say your message, always with a courtesy. You can also say it in one go, as "tell them …" or "send a message saying …". Their reply takes 10 to 16 seconds while they're calm, and 3 to 6 while they're offended. You can't send another message until you've heard it. They ask four things in turn:
+- why you have come;
+- what you want from them, as traders once cheated them;
+- whether you will help their children, sick with the grey fever;
+- whether the Federation will stay out of their space unless invited.
+
+Threats, trade, haste, refusals and plain speech offend them. Apologise before anything else, and they repeat the question. Once all four are answered, they agree to receive a Federation delegation, and the mission is complete.
+
+The mission fails, without anyone turning hostile, if they are offended three times, if sixteen messages pass without agreement, or if you leave orbit mid-talk.
 
 The Borg cube is a vessel from `starmap/vessels.json`. The mission only brings it in, ahead of the ship, about 40 seconds out. It closes in from the distance, an unknown vessel on sensors at first, and hails once it is close. Nothing raises the shields for you as it comes: raise them yourself, or call yellow or red alert, which does. Thirty seconds after you answer, it attacks, warning first that it is locking on if the shields are down. Unanswered, it attacks 45 seconds after hailing.
 

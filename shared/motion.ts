@@ -42,10 +42,14 @@ export function drawnTime(plain: number): number {
 	return Math.max(drawnLeast, plain - drawnFor * (drawnGains - 1));
 }
 
-// how many times as fast as full impulse the ship goes at a warp factor: four times at warp 1, the speed of light, rising with the
-// warp factor to the power of ten thirds
+// how many times the speed of light the ship goes at a warp factor: the warp factor to the power of ten thirds
+export function timesLight(warp: number): number {
+	return warp ** (10 / 3);
+}
+
+// how many times as fast as full impulse the ship goes at a warp factor: four times at warp 1, the speed of light
 export function timesImpulse(warp: number): number {
-	return 4 * warp ** (10 / 3);
+	return 4 * timesLight(warp);
 }
 
 // an angle as the shortest turn, between minus and plus half a circle

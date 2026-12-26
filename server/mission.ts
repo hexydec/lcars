@@ -2,7 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { changeAlert } from "./alert.ts";
 import { acting, command, replies, type Act, type Command, type Handler, type Heard, type Needs, type Said } from "./command.ts";
-import { announcement, receive } from "./comms.ts";
+import { announcement, receive, record } from "./comms.ts";
 import config from "./config.ts";
 import { broadcast, onConnect, type Value } from "./events.ts";
 import { push } from "./narrate.ts";
@@ -15,6 +15,7 @@ import { setMissionScene, setViewer, update } from "./ship/view.ts";
 import { hasVoice, keep, prepareLine } from "./speech.ts";
 import { discover, forget } from "./starmap.ts";
 import { setCondition, type Condition as AlertCondition } from "./state.ts";
+import { opening, respond, stockReplies, type Standing, type Talk } from "./talk.ts";
 import { bare, numberWords } from "./words.ts";
 
 // a test on the mission's values and the ship's: each value named in "is" must equal its value, and each in "below" or "above" be less or more;
@@ -29,11 +30,16 @@ type Test = {
 // waits to be answered, with what to do once it is, if the stage that sent it is still under way; a hidden system or wormhole can be
 // added to the chart; the sensors can find a contact the ship can approach, where a planet, station or wormhole of a system lies, even
 // a hidden one, and lose it again; a vessel can be brought in, from a place in a system or ahead of the ship, arriving in about so many
-// seconds, with a hail of its own, and sent away to warp; a phenomenon can be brought in the same way, to drift through; the ship's
-// systems are its own, so a mission changes only its own values, and is won by ending it, or lost when the ship is
+// seconds, with a hail of its own, and sent away to warp; a phenomenon can be brought in the same way, to drift through; a message to
+// someone can be recorded, the next thing said, then acted on as {1}; what is said can be sent to someone the mission talks with, whose
+// reply comes as a message after a while, with what to do once it is answered: when they have agreed, when they have refused, or
+// otherwise; the ship's systems are its own, so a mission changes only its own values, and is won or failed by ending it, or lost when
+// the ship is
 type Action =
 	| { say: string }
 	| { message: { from: string; text: string; voice?: string; answered?: Action[] } }
+	| { record: { to: string; do: Action[] } }
+	| { talk: { to: string; said: string; agreed?: Action[]; refused?: Action[]; answered?: Action[] } }
 	| { sound: string }
 	| { play: string }
 	| { set: Record<string, Value> }
@@ -52,7 +58,7 @@ type Action =
 	| { phenomenon: { name: string; system?: string; from?: string; arrives?: number } }
 	| { after: number; do: Action[] }
 	| { if: Test; then: Action[]; else?: Action[] }
-	| { end: "won" };
+	| { end: "won" | "failed" };
 
 // a command the mission understands: the ways of saying it, as patterns over the simplified words, and what it does;
 // the first whose pattern matches and whose test passes is used, and what a pattern captures is available as {1}, {2} and so on
@@ -77,9 +83,9 @@ type Stage = {
 	hints?: string[];
 };
 
-// a mission: its commands, repeats and watches that apply in every stage, its routines, which are actions it can run by name, and its
-// limits, which keep values within a lowest and highest; the places it goes are on the star chart, hidden until found when they are new,
-// and those it finds are hidden again as it starts
+// a mission: its commands, repeats and watches that apply in every stage, its routines, which are actions it can run by name, those it
+// talks with, by name, and its limits, which keep values within a lowest and highest; the places it goes are on the star chart, hidden
+// until found when they are new, and those it finds are hidden again as it starts
 type Mission = {
 	title: string;
 	description: string;
@@ -90,6 +96,7 @@ type Mission = {
 	values: Record<string, Value>;
 	limits?: Record<string, [number, number]>;
 	routines?: Record<string, Action[]>;
+	talks?: Record<string, Talk>;
 	commands?: MissionCommand[];
 	every?: Every[];
 	watch?: Watch[];
@@ -100,6 +107,8 @@ type Running = {
 	mission: Mission;
 	stage: string;
 	values: Record<string, Value>;
+	standings: Record<string, Standing>;
+	heard: string;
 	captured: string[];
 	timers: { at: number; do: Action[] }[];
 	ticks: number;
@@ -179,6 +188,28 @@ function run(actions: Action[], reply: string[] | null): void {
 						run(action.message.answered ?? [], null);
 					}
 				});
+			} else if ("talk" in action) {
+				const stage = sim.stage,
+						talk = sim.mission.talks![action.talk.to];
+				respond(talk, fill(action.talk.said, sim), sim.heard, sim.standings[action.talk.to] ?? opening).then(found => {
+					if (running === sim && sim.stage === stage) {
+						const answered = (found.ended === "agreed" ? action.talk.agreed : found.ended === "refused" ? action.talk.refused : action.talk.answered) ?? [];
+						sim.standings[action.talk.to] = found.standing;
+						run([{ after: found.delay, do: [{ message: { from: talk.from, text: found.reply, voice: talk.voice, answered } }] }], null);
+					}
+				}).catch((error: Error) => {
+					console.error(`Talking with ${action.talk.to} failed: ${error.message}`);
+					push("No reply was received.");
+				});
+			} else if ("record" in action) {
+				const stage = sim.stage;
+				record(action.record.to, (said, reply) => {
+					if (running === sim && sim.stage === stage) {
+						sim.heard = said.text;
+						sim.captured = [said.words];
+						run(action.record.do, reply);
+					}
+				});
 			} else if ("sound" in action) {
 				push("", action.sound);
 			} else if ("play" in action) {
@@ -237,9 +268,9 @@ function enter(name: string, reply: string[] | null): void {
 	run(sim.mission.stages[name].enter ?? [], reply);
 }
 
-// end the mission: won, lost with the ship destroyed or captured, or aborted; the ship keeps whatever damage it took, the sensors
-// lose whatever the mission had them find, and the vessels and phenomena it brought in are gone
-function finish(outcome: "won" | "lost" | "captured" | "ended", reply: string[] | null): void {
+// end the mission: won, failed, lost with the ship destroyed or captured, or aborted; the ship keeps whatever damage it took, the
+// sensors lose whatever the mission had them find, and the vessels and phenomena it brought in are gone
+function finish(outcome: "won" | "failed" | "lost" | "captured" | "ended", reply: string[] | null): void {
 	const sim = running!;
 	clearInterval(sim.clock);
 	running = null;
@@ -249,6 +280,7 @@ function finish(outcome: "won" | "lost" | "captured" | "ended", reply: string[] 
 	setReadings({});
 	setMissionScene(null);
 	const closing = outcome === "won" ? "Mission complete."
+		: outcome === "failed" ? "Mission failed."
 		: outcome === "lost" ? "Mission failed. The ship was destroyed."
 		: outcome === "captured" ? "Mission failed. The ship was captured."
 		: "Mission aborted.";
@@ -300,7 +332,7 @@ function tick(): void {
 }
 
 function start(mission: Mission, reply: string[]): void {
-	running = { mission, stage: mission.start, values: { ...mission.values }, captured: [], timers: [], ticks: 0, elapsed: 0, watched: [], watchedAlways: [], clock: setInterval(tick, 1000) };
+	running = { mission, stage: mission.start, values: { ...mission.values }, standings: {}, heard: "", captured: [], timers: [], ticks: 0, elapsed: 0, watched: [], watchedAlways: [], clock: setInterval(tick, 1000) };
 	reply.push(`Mission accepted: ${mission.title}.`);
 	forget(mission.hidden ?? []);
 	setMissionScene(mission.screen ?? null);
@@ -350,6 +382,11 @@ function lines(mission: Mission): [string, string][] {
 		} else if ("message" in action) {
 			found.push([announcement(action.message.from), "computer"], [action.message.text, action.message.voice && hasVoice(action.message.voice) ? action.message.voice : "computer"]);
 			walk(action.message.answered ?? []);
+		} else if ("talk" in action) {
+			walk([...action.talk.agreed ?? [], ...action.talk.refused ?? [], ...action.talk.answered ?? []]);
+		} else if ("record" in action) {
+			found.push(["Transmission cancelled.", "computer"]);
+			walk(action.record.do);
 		} else if ("phenomenon" in action) {
 			found.push(...Object.values(findPhenomenonSpec(action.phenomenon.name)?.lines ?? {}).map((line): [string, string] => [line, "computer"]));
 		} else if ("vessel" in action) {
@@ -366,6 +403,10 @@ function lines(mission: Mission): [string, string][] {
 	[...mission.commands ?? [], ...Object.values(mission.stages).flatMap(stage => stage.commands ?? [])].forEach(command => walk(command.do));
 	[...mission.every ?? [], ...mission.watch ?? []].forEach(item => walk(item.do));
 	Object.values(mission.routines ?? {}).forEach(walk);
+	Object.values(mission.talks ?? {}).forEach(talk => {
+		const voice = talk.voice && hasVoice(talk.voice) ? talk.voice : "computer";
+		found.push([announcement(talk.from), "computer"], ...stockReplies(talk).map((text): [string, string] => [text, voice]));
+	});
 	Object.values(mission.stages).forEach(stage => {
 		walk(stage.enter ?? []);
 		[...stage.every ?? [], ...stage.watch ?? []].forEach(item => walk(item.do));
@@ -439,10 +480,12 @@ export const missionHandlers = missionReplies({
 	}
 });
 
-// the commands of the mission under way, which come before the phrase tree
+// the commands of the mission under way, which come before the phrase tree, keeping the words as they were said for someone it talks
+// with to judge their courtesy
 export const missionOwn = missionCommand("mission", said => {
 	const found = running ? understood(said.words) : null;
 	return found && (reply => {
+		running!.heard = said.text;
 		running!.captured = found.captured;
 		run(found.command.do, reply);
 	});

@@ -1,11 +1,10 @@
 import { check, locked } from "./auth.ts";
 import { say, type Command, type Event, type Run } from "./command.ts";
 import { ask, release } from "./state.ts";
+import { cancels } from "./words.ts";
 
 // how long the computer waits for the code
 const holdFor = 60000;
-
-const cancels = /^\W*(?:cancel|abort|belay|never ?mind)\b/i;
 
 // the answer to a request for the code: whatever is said next is the code, which carries on with the request it was asked for
 function codeFor(question: string, resume: Run): Command {

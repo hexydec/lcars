@@ -184,7 +184,7 @@
 		"maxWarp": 9.6,
 		"cruisingWarp": 9.2,
 		"systemWarp": 1,
-		"secondsPerDay": 30,
+		"secondsPerDay": 15,
 		"impulseSpeed": 0.3,
 		"repairRate": 0.5,
 		"dockRepairRate": 2,

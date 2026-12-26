@@ -1,10 +1,10 @@
 import config from "../config.ts";
 import type { Position } from "../starmap.ts";
-import { timesImpulse } from "../../shared/motion.ts";
+import { timesImpulse, timesLight } from "../../shared/motion.ts";
 
-// the ship time a journey takes at a warp factor, in hours, as the cube of the warp factor's power of ten thirds times light speed
+// the ship time a journey takes at a warp factor, in hours
 export function journeyHours(lightYears: number, warp: number): number {
-	return lightYears / warp ** (10 / 3) * 24 * 365.25;
+	return lightYears / timesLight(warp) * 24 * 365.25;
 }
 
 // light years to one decimal place, as said

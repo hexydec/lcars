@@ -1,0 +1,340 @@
+{
+	"title": "First Contact",
+	"description": "Make first contact with the Thorlians, and win their trust so that the Federation may send a delegation.",
+	"start": "briefing",
+	"hidden": ["Thorla"],
+	"aliases": {
+		"thorla": ["thor la", "torla", "taurla"],
+		"thorlians": ["thor lians?", "tor lians?", "taurlians?", "tholians?", "thorlian"],
+		"anoth": ["north", "an oath", "anath", "anuth"]
+	},
+	"values": { "exchanges": 0, "awaiting": false },
+	"talks": {
+		"thorlians": {
+			"from": "First Speaker Anoth",
+			"patience": 3,
+			"delays": { "calm": [10, 16], "angry": [3, 6] },
+			"courtesies": ["please", "thank you", "thanks", "honoured", "honored", "honour", "honor", "respectfully", "with respect", "forgive", "pardon", "sorry", "apologise", "apologize", "apologies", "grateful", "kindly", "humbly", "may we", "might we", "would you"],
+			"discourteous": [
+				"You forget your manners, Captain. Among the Thorlians, no one speaks so plainly to the First Speaker.",
+				"You speak to us without courtesy, Captain, and our patience is not endless.",
+				"Enough. You have neither manners nor respect. Leave our space, and do not return."
+			],
+			"apologies": [
+				"we apologise",
+				"we are sorry",
+				"please forgive us",
+				"forgive our rudeness",
+				"we meant no offence",
+				"we beg your pardon",
+				"please accept our apologies"
+			],
+			"neutral": [
+				"how many people live on your world",
+				"what is the weather like down there",
+				"good day",
+				"what do you call your star",
+				"who are you",
+				"tell us about your world"
+			],
+			"offences": {
+				"threat": {
+					"phrases": [
+						"give us your dilithium or face the consequences",
+						"our weapons are the finest in the quadrant",
+						"we could destroy your fleet",
+						"the federation is far more powerful than you",
+						"do as we say"
+					],
+					"replies": [
+						"You come to our world and speak of weapons? We will not be threatened, Captain.",
+						"A threat? We will not forget this, Captain.",
+						"We will hear no more threats. Leave our space at once, and do not return."
+					]
+				},
+				"trade": {
+					"phrases": [
+						"think of the riches our trade could bring",
+						"we will buy your minerals",
+						"we would like to set up a trade agreement",
+						"there is great profit to be made",
+						"we can sell you our technology"
+					],
+					"replies": [
+						"Trade. The last strangers who spoke of trade robbed us, Captain.",
+						"Profit? Are you no different from the ones who cheated us?",
+						"You are traders, like the ones before you. Leave our space, and do not return."
+					]
+				},
+				"haste": {
+					"phrases": [
+						"be quick about it",
+						"hurry up",
+						"we do not have all day",
+						"answer us now",
+						"we are running out of time"
+					],
+					"replies": [
+						"The Concord will not be hurried, Captain. We speak when we are ready.",
+						"You would hurry us? Among our people, impatience is an insult.",
+						"You have no patience, and so we have none for you. Leave our space, and do not return."
+					]
+				},
+				"refusal": {
+					"phrases": [
+						"we cannot help you",
+						"that is none of your concern",
+						"we will go where we like",
+						"your children are not our problem"
+					],
+					"replies": [
+						"That is not the answer we hoped for from a people who claim to come in peace.",
+						"You refuse us? We begin to doubt your words, Captain.",
+						"We have heard enough. Leave our space, and do not return."
+					]
+				}
+			},
+			"requests": [
+				{
+					"ask": "Tell us truly why you have come.",
+					"met": [
+						"we came to explore and to meet new peoples",
+						"we have come in peace to meet your people",
+						"we are explorers seeking friendship",
+						"we came to learn about your people",
+						"we hope our peoples can be friends"
+					],
+					"thanks": "Then you are welcome to speak with us, Captain."
+				},
+				{
+					"ask": "Strangers came here once to trade, and cheated us. What do you want from us?",
+					"met": [
+						"we want nothing from you",
+						"we ask nothing in return",
+						"we have not come to trade",
+						"we seek only friendship not profit",
+						"we will take nothing from your world"
+					],
+					"thanks": "That is well. We have no wish to be cheated again."
+				},
+				{
+					"ask": "Our children are falling sick with the grey fever, and our healers cannot cure it. Can your Federation help them?",
+					"met": [
+						"our doctors will help your children",
+						"we will share our medical knowledge freely",
+						"we can send medical help for the fever",
+						"our physicians will help cure the grey fever",
+						"we will help your sick children asking nothing in return"
+					],
+					"thanks": "Then you have our gratitude, Captain. Our healers will be ready to receive yours."
+				},
+				{
+					"ask": "And will your Federation keep out of our space unless we invite you?",
+					"met": [
+						"we will come only when invited",
+						"we will respect your borders",
+						"we will not interfere in your affairs",
+						"your space is your own",
+						"we will leave whenever you ask"
+					],
+					"thanks": "Then we understand one another, Captain. You have answered all we asked, and with courtesy. The Concord will receive a delegation from your Federation, and your healers will be welcome. Until then, go in peace."
+				}
+			],
+			"unanswered": "That does not answer what we asked, Captain.",
+			"forgiven": "Very well, Captain. We accept your apology.",
+			"waiting": [
+				"We are waiting for your apology, Captain.",
+				"We will hear nothing more from you until you apologise, Captain."
+			]
+		}
+	},
+	"routines": {
+		"compose": [
+			{
+				"if": { "is": { "awaiting": true } },
+				"then": [{ "say": "We are still awaiting their reply." }],
+				"else": [
+					{ "say": "Recording. Go ahead." },
+					{ "record": { "to": "First Speaker Anoth", "do": [{ "routine": "replied" }] } }
+				]
+			}
+		],
+		"send": [
+			{
+				"if": { "is": { "awaiting": true } },
+				"then": [{ "say": "We are still awaiting their reply." }],
+				"else": [{ "routine": "replied" }]
+			}
+		],
+		"replied": [
+			{ "add": { "exchanges": 1 } },
+			{ "set": { "awaiting": true } },
+			{ "say": "Message sent." },
+			{
+				"talk": {
+					"to": "thorlians",
+					"said": "{1}",
+					"agreed": [{ "stage": "agreed" }],
+					"refused": [{ "stage": "refused" }],
+					"answered": [
+						{ "set": { "awaiting": false } },
+						{ "if": { "above": { "exchanges": 15 } }, "then": [{ "stage": "withdrawn" }] }
+					]
+				}
+			}
+		]
+	},
+	"stages": {
+		"briefing": {
+			"enter": [
+				{
+					"after": 2,
+					"do": [
+						{
+							"message": {
+								"from": "Admiral Picard",
+								"voice": "admiral",
+								"text": "Captain, long-range sensors have found a warp-capable people in an uncharted system beyond Starbase 12. They call themselves the Thorlians. From their transmissions, they are formal and proud, and take offence at anything less than perfect courtesy, so mind your manners in every word. Ferengi traders cheated them a generation ago, so do not speak of trade, and do not hurry or threaten them. They will have questions of their own: answer each of them, and if you give offence, apologise at once. Take your ship to the Thorla system, enter orbit of their homeworld, and win their agreement to receive a Federation delegation. Picard out.",
+								"answered": [{ "discover": "Thorla" }]
+							}
+						}
+					]
+				}
+			],
+			"watch": [
+				{ "when": { "is": { "destination": "Thorla" } }, "do": [{ "stage": "en route" }] },
+				{ "when": { "is": { "system": "Thorla" } }, "do": [{ "stage": "arrived" }] }
+			],
+			"hints": ["Put Admiral Picard on screen, then set a course for the Thorla system, and engage."]
+		},
+		"en route": {
+			"watch": [
+				{ "when": { "is": { "system": "Thorla" } }, "do": [{ "stage": "arrived" }] }
+			],
+			"hints": ["We are on our way to the Thorla system. Wait until we arrive."]
+		},
+		"arrived": {
+			"readings": {
+				"Thorla": "Thorla III is home to some two billion Thorlians. Several warp-capable ships are in orbit. They are watching us."
+			},
+			"watch": [
+				{ "when": { "is": { "orbit": "Thorla III" } }, "do": [{ "stage": "contact" }] }
+			],
+			"hints": ["Enter orbit of Thorla III, the Thorlian homeworld."]
+		},
+		"contact": {
+			"enter": [
+				{
+					"after": 3,
+					"do": [
+						{ "message": { "from": "First Speaker Anoth", "text": "Starship, I am First Speaker Anoth of the Thorlian Concord. You have come to our world without invitation. Tell us truly why you have come." } }
+					]
+				}
+			],
+			"commands": [
+				{
+					"heard": [
+						"send(?: them)?(?: (?:message|reply|transmission|response))?(?: to (?:them|thorlians|(?:first )?speaker(?: anoth)?|anoth))?",
+						"(?:reply|respond)(?: to (?:them|thorlians|(?:first )?speaker(?: anoth)?|anoth))?",
+						"(?:record|compose|dictate)(?: (?:message|reply|transmission|response))?(?: to (?:them|thorlians|(?:first )?speaker(?: anoth)?|anoth))?"
+					],
+					"do": [{ "routine": "compose" }]
+				},
+				{
+					"heard": [
+						"(?:reply|respond)(?! to (?:(?:their|them|thorlians|first speaker|anoth)(?: |$))?(?:hail|message|transmission|call)?$)(?: to (?:them|thorlians|(?:first )?speaker(?: anoth)?|anoth))?(?: with| saying)? (.+)",
+						"(?:tell|say to|send to|message) (?:them|thorlians|(?:first )?speaker(?: anoth)?|anoth) (.+)",
+						"send(?: them)? (?:message|reply)(?: to (?:them|thorlians|(?:first )?speaker(?: anoth)?|anoth))?(?: saying| with)? (.+)"
+					],
+					"do": [{ "routine": "send" }]
+				}
+			],
+			"watch": [
+				{ "when": { "is": { "orbit": "" } }, "do": [{ "stage": "departed" }] }
+			],
+			"hints": ["Answer their hail, then say send message, and once the computer is recording, say your message. Be courteous in every message, with a please, a thank you or an apology, and answer what the First Speaker asks. If they are offended, apologise before anything else. Do not speak of trade, threats, haste or refusal, and stay in orbit while we talk."]
+		},
+		"agreed": {
+			"enter": [
+				{
+					"after": 10,
+					"do": [
+						{
+							"message": {
+								"from": "Admiral Picard",
+								"voice": "admiral",
+								"text": "Well done, Captain. A delegation will set out from Starbase 12 within the week. The Thorlians may one day be friends of the Federation. Picard out.",
+								"answered": [{ "after": 1, "do": [{ "end": "won" }] }]
+							}
+						}
+					]
+				}
+			]
+		},
+		"refused": {
+			"enter": [
+				{ "say": "The Thorlians have closed the channel." },
+				{
+					"after": 10,
+					"do": [
+						{
+							"message": {
+								"from": "Admiral Picard",
+								"voice": "admiral",
+								"text": "A setback, Captain. It may be years before the Thorlians will speak with us again. Picard out.",
+								"answered": [{ "after": 1, "do": [{ "end": "failed" }] }]
+							}
+						}
+					]
+				}
+			]
+		},
+		"withdrawn": {
+			"enter": [
+				{
+					"after": 2,
+					"do": [
+						{
+							"message": {
+								"from": "First Speaker Anoth",
+								"text": "Captain, we have talked long, and the Concord is not of one mind. We must deliberate alone. Leave us, and we will send word when we are ready.",
+								"answered": [
+									{
+										"after": 10,
+										"do": [
+											{
+												"message": {
+													"from": "Admiral Picard",
+													"voice": "admiral",
+													"text": "Then we must be patient, Captain. Return to Starbase 12. Picard out.",
+													"answered": [{ "after": 1, "do": [{ "end": "failed" }] }]
+												}
+											}
+										]
+									}
+								]
+							}
+						}
+					]
+				}
+			]
+		},
+		"departed": {
+			"enter": [
+				{ "say": "The Thorlians have closed the channel." },
+				{
+					"after": 2,
+					"do": [
+						{
+							"message": {
+								"from": "First Speaker Anoth",
+								"text": "You leave while we are still speaking, Captain? Then we have nothing more to say to you.",
+								"answered": [{ "after": 1, "do": [{ "end": "failed" }] }]
+							}
+						}
+					]
+				}
+			]
+		}
+	}
+}

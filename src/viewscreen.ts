@@ -286,6 +286,24 @@ on("transmission", ({ from }) => {
 	}
 });
 
+// a message being recorded on the viewer, the same as a transmission, with who it is to, then that it was sent for a moment, or gone at
+// once when it is dropped
+on("recording", ({ to, sent }) => {
+	clearTimeout(ending);
+	if (to !== null) {
+		dom.label.textContent = "Recording transmission";
+		dom.transmission.classList.remove("lcars__transmission--ended");
+		dom.from.textContent = `To ${to}`;
+		dom.transmission.hidden = false;
+	} else if (sent) {
+		dom.label.textContent = "Transmission sent";
+		dom.transmission.classList.add("lcars__transmission--ended");
+		ending = window.setTimeout(() => dom.transmission.hidden = true, endedFor * 1000);
+	} else {
+		dom.transmission.hidden = true;
+	}
+});
+
 // the viewer fills the main panel in place of the others
 register("viewscreen", null, element<HTMLButtonElement>("[data-action=viewscreen]"), visible => {
 	open = visible;

@@ -22,6 +22,7 @@ export type Broadcast =
 	| { type: "panel"; panel: Panel; focus: Focus | null }
 	| { type: "mission"; title: string | null }
 	| { type: "comms"; messages: MessageView[] }
+	| { type: "recording"; to: string | null; sent: boolean }
 	| { type: "effect"; sound: string }
 	| { type: "weather"; readings: Readings; parts: Part[] }
 	| { type: "speech"; text: string; wav: string; sound: string | null; voice: string | null; clip: string | null; from: string | null };
