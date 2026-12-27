@@ -1,5 +1,6 @@
 
 import { stardate } from "../shared/stardate.ts";
+import { spokenDuration } from "../shared/spoken.ts";
 import type { Day, Icon, Part, Readings } from "../shared/weather.ts";
 import { replies } from "./command.ts";
 import config from "./config.ts";
@@ -159,13 +160,6 @@ function clock(iso: string): string {
 	return iso.slice(11, 16);
 }
 
-function duration(seconds: number): string {
-	const total = Math.round(seconds / 60);
-	const hours = Math.floor(total / 60);
-	const minutes = total % 60;
-	return `${hours} hours ${minutes} minutes`;
-}
-
 // the moon's phase from its age in the 29.53 day cycle since a known new moon
 export function moonPhase(date: Date = new Date()): string {
 	const month = 29.530588853;
@@ -181,7 +175,7 @@ async function daylight(): Promise<string[]> {
 	const url = `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&timezone=auto&forecast_days=2`
 		+ "&daily=sunrise,sunset,daylight_duration,uv_index_max";
 	const { daily }: Daylight = JSON.parse(await fetchText(url));
-	const day = (i: number, name: string) => `${name} in ${place}: sunrise ${clock(daily.sunrise[i])}, sunset ${clock(daily.sunset[i])}, ${duration(daily.daylight_duration[i])} of daylight, UV index up to ${Math.round(daily.uv_index_max[i])}.`;
+	const day = (i: number, name: string) => `${name} in ${place}: sunrise ${clock(daily.sunrise[i])}, sunset ${clock(daily.sunset[i])}, ${spokenDuration(Math.round(daily.daylight_duration[i] / 60) * 60)} of daylight, UV index up to ${Math.round(daily.uv_index_max[i])}.`;
 	return [day(0, "Today"), day(1, "Tomorrow"), `Moon: ${moonPhase()}.`];
 }
 

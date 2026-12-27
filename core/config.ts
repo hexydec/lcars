@@ -18,7 +18,7 @@ export function merge(target: Record<string, unknown>, source: Record<string, un
 }
 
 // the settings saved in the setup panel, such as the ship, its crew and the authorisation code's hash, over those in config.json, as
-// the page loads and once they are first saved on the startup screen
+// the page loads and each time they are saved
 export function applySettings(): void {
 	merge(base, stored("settings", {}));
 }

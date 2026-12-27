@@ -43,7 +43,7 @@ The site serves the ONNX Runtime itself, one copy that the voices, the voice act
 
 ### Settings
 
-`config.json` holds the defaults, built into the site. The **Setup** button at the bottom right opens a panel for the settings each visitor makes their own: the ship's name and when it was built, the home town the weather is for, the authorisation code, the ship's decks and rooms, and the crew (see [Ship designer and crew manager](#ship-designer-and-crew-manager)). They are kept in the browser's local storage, over `config.json`. Those set up on the startup screen take effect at once; changes made later with the Setup button take effect when the page is reloaded.
+`config.json` holds the defaults, built into the site. The **Setup** button at the bottom right opens a panel for the settings each visitor makes their own: the ship's name and when it was built, the home town the weather is for, the authorisation code, the ship's decks and rooms, and the crew (see [Ship designer and crew manager](#ship-designer-and-crew-manager)). They are kept in the browser's local storage, over `config.json`, and take effect as soon as they are saved, whether on the startup screen or later with the Setup button.
 
 ### What the browser keeps
 
@@ -105,7 +105,7 @@ Each is carried out in the browser, without the language model. The names are th
 | People, places, things | `wikipedia` | Wikipedia search, then the opening sentences of the article (`wikipedia.sentences`) |
 | The time, date and stardate | `time` | Your clock |
 | Timers and reminders | `set_timer`, `list_timers`, `cancel_timer` | Kept in the browser |
-| A diagnostic of the computer itself | `status_report` | Processor cores, memory, storage, uptime, the language model, voices, memory files and timers. Needs authorisation |
+| A diagnostic of the computer itself | `status_report` | Processor cores, memory, storage, uptime, the embedding and language models and the voices (online, loading, failed to load or not installed), memory files and timers. Needs authorisation |
 | Alerts | `set_alert`, `stand_down` | |
 | A personal log | `start_personal_log`, `end_log` | |
 | Notes | `write_memory`, `search_memory` | `memory.notes`, and memory search |
@@ -141,7 +141,7 @@ The **Setup** panel has three pages:
 - **Decks:** the ship designer. Add decks, numbered from deck 1 at the top. On each deck, add rooms: bridge, engineering, galley, astrometrics, holodeck, Ten Forward, cargo bay, quarters, bathroom or toilet, each small, medium or large. For quarters, tick who sleeps there. Every deck has a turbolift at its centre, so it isn't added as a room.
 - **Crew:** each crew member's name, rank, bio and schedule.
 
-Save keeps them in the browser, over `config.json`, and they take effect when the page is reloaded. The defaults in `config.json` are a sample ship, the USS Kestrel. The **Ship** button on the sidebar shows the schematic: a schematic of the ship with its decks in the saucer, and the plan of the deck you pick. The schematic is labelled: each deck with its rooms, and the parts of the ship your rooms don't go in, such as the warp core and computer core in the engineering hull. It follows the ship's condition. A knocked-out warp drive, impulse engines or sensors flash red where they are drawn: the warp coils and core, the impulse engines, and the deflector dish. A breached deck flashes red too, and its label says so. Under the schematic, a status board gives the hull integrity, plating and shields, and whether each system is online, offline or being repaired. Click a deck, or its label, to see its plan. The plan is an oval deck with the turbolift at the stern and a straight corridor across to the bow. The rooms line both sides of the corridor, clockwise from the turbolift (along the top, then back along the bottom), each taking a share of the floor by its size. A small room only goes halfway out, and its larger neighbour on the same side takes the space behind it.
+Save keeps them in the browser, over `config.json`, and they take effect at once: the computer answers with the new ship and crew, and an open schematic redraws. The defaults in `config.json` are a sample ship, the USS Kestrel. The **Ship** button on the sidebar shows the schematic: a schematic of the ship with its decks in the saucer, and the plan of the deck you pick. The schematic is labelled: each deck with its rooms, and the parts of the ship your rooms don't go in, such as the warp core and computer core in the engineering hull. It follows the ship's condition. A knocked-out warp drive, impulse engines or sensors flash red where they are drawn: the warp coils and core, the impulse engines, and the deflector dish. A breached deck flashes red too, and its label says so. Under the schematic, a status board gives the hull integrity, plating and shields, and whether each system is online, offline or being repaired. Click a deck, or its label, to see its plan. The plan is an oval deck with the turbolift at the stern and a straight corridor across to the bow. The rooms line both sides of the corridor, clockwise from the turbolift (along the top, then back along the bottom), each taking a share of the floor by its size. A small room only goes halfway out, and its larger neighbour on the same side takes the space behind it.
 
 ### Self-destruct
 
@@ -200,7 +200,7 @@ The drawings are in `src/stations.ts`.
 
 A part knocked out stays out until it is repaired. Without the warp drive or impulse engines, the ship drops out of warp or stops, and the helm refuses to go at that speed. A wormhole's pull still draws the ship in. Without the shield generator the shields fall and can't be raised. Without sensors there are no scans, without communications a hail can't be answered, and without the structural integrity field its power is lost. Below `ship.weaponsMinimum` percent hull the weapons go offline too.
 
-**Repairs.** Each open hull breach vents `ship.ventDamage` percent of the hull every `ship.ventSeconds` seconds. "Seal deck 3" and "seal all breaches" put force fields over them. "Send repair crews" restores `ship.repairRate` percent of the hull and of the plating each second, once every breach is sealed, and brings each part knocked out back in turn, one every `ship.systemRepairSeconds` seconds. Docking at a starbase seals every breach, and repairs the ship at `ship.dockRepairRate` percent a second, bringing parts back twice as fast. Either way, the computer says as each part comes back, and when repairs are complete.
+**Repairs.** Each open hull breach vents `ship.ventDamage` percent of the hull every `ship.ventSeconds` seconds. "Seal deck 3" and "seal all breaches" put force fields over them. "Send repair crews" restores `ship.repairRate` percent of the hull and of the plating each second, and brings each part knocked out back in turn, one every `ship.systemRepairSeconds` seconds. Repairs only go on while every breach is sealed: a breach opened during repairs pauses them, and the damage report says they will resume once it is sealed. Docking at a starbase seals every breach, and repairs the ship at `ship.dockRepairRate` percent a second, bringing parts back twice as fast. Leaving the starbase before it has finished hands the repairs back to the ship's crews. Either way, the computer says as each part comes back, and when repairs are complete.
 
 If the hull fails, or the self-destruct countdown runs out, the ship is destroyed. Once anything being said has played, it explodes across the whole screen, leaving a blank screen and a note that the ship was destroyed. A ship that is boarded is captured, and goes straight to the note. Either way, the ship stays lost, even if the page is reloaded, and every order is refused until you press Restart or say "restart". Starfleet then commissions a new ship at `ship.start`.
 
@@ -271,7 +271,7 @@ The ship's weapons work the same way in reverse:
 
 "Hail them" puts a vessel's waiting hail on screen. Otherwise the vessel answers with its `hailed` line.
 
-A messenger closes in, hails, and holds near the ship until the mission sends it away with `dismiss`, when it goes to warp.
+A messenger closes in and hails. Once answered, it holds near the ship (`holding`) until the mission sends it away with `dismiss`, when it goes to warp.
 
 ### Phenomena
 
@@ -344,7 +344,7 @@ Text can include values in braces: "Hull integrity at {hull} percent." Tests com
 | `pulled` | The hidden wormhole drawing the ship in, if any |
 | `transit` | The wormhole the ship is passing through, if any |
 | `orbit` and `docked` | The planet or station, if any |
-| A vessel's name, such as `Borg cube` | What it is doing: `approaching`, `hailing`, `answered`, `holding`, `attacking`, `leaving` or `destroyed`. Once it is gone, it stays at how it ended until the mission ends |
+| A vessel's name, such as `Borg cube` | What it is doing: `approaching`, `hailing`, `answered` (a hostile vessel waiting to act on its answered hail), `holding`, `attacking`, `leaving` or `destroyed`. Once it is gone, it stays at how it ended until the mission ends |
 | A phenomenon's name, such as `ion storm` | What it is doing: `approaching`, `engulfing` the ship, or `passed`. It is `passed` once the ship is clear of it, and stays so once it is gone, even if it missed the ship |
 
 The mission's own `values` hold the rest of its state. A mission can read the ship's values but not change them. Damage comes from what it brings in, such as vessels and phenomena, and from places on the chart, such as a wormhole's conduit.
@@ -409,7 +409,7 @@ For example, `"beacon"`. When the ship is hit, the viewer shakes. Venting throug
 
 `missions/corvus.json` is a longer mission: orders from Admiral Picard to find a missing ship, an anomaly that opens into a wormhole as you move closer, which pulls the ship through to Grid 986 in the Delta Quadrant, with the Tamsin's warp trail found by scanning, an assimilated planet and a Borg attack, with hull breaches to seal, shield harmonics to rotate, the conduit straining the hull on the way back, repairs before reporting in, and a beacon to finish. The mission never moves the ship, and never takes over a navigation command. You fly it with the navigation system, and the mission moves on from where you go: into orbit of the planet, and into the conduit to escape. The conduit's own forces strike the ship both ways, as its `damage` in the star map says, so raise the shields before it draws you in. Full shields ride it out, but after the Borg attack the ship may need power diverted to the structural integrity field to survive the trip back.
 
-`missions/first-contact.json` is a negotiation. Admiral Picard's briefing tells you what the Thorlians are like and adds their uncharted system, Thorla, to the star chart. Once the ship is in orbit of Thorla III, First Speaker Anoth hails it, in the `thorlian` voice from `piper.voices`. Answer their hail, then say "send message", "reply" or "respond". Once the computer says "Recording. Go ahead.", say your message, always with a courtesy. You can also say it in one go, as "tell them …" or "send a message saying …". Their reply takes 10 to 16 seconds while they're calm, and 3 to 6 while they're offended. You can't send another message until you've heard it. They ask four things in turn:
+`missions/first-contact.json` is a negotiation. Admiral Picard's briefing tells you what the Thorlians are like and adds their uncharted system, Thorla, to the star chart. Once the ship is in orbit of Thorla III, First Speaker Anoth hails it, in the `thorlian` voice from `piper.voices`. Answer their hail, then say "send message", "reply" or "respond". Once the computer says "Recording. Go ahead.", say your message, always with a courtesy, such as "please", "thank you", "with respect", "we humbly", "we are honoured", "with your consent" or an apology. You can also say it in one go, as "tell them …" or "send a message saying …". Their reply takes 10 to 16 seconds while they're calm, and 3 to 6 while they're offended. You can't send another message until you've heard it. They ask four things in turn:
 - why you have come;
 - what you want from them, as traders once cheated them;
 - whether you will help their children, sick with the grey fever;

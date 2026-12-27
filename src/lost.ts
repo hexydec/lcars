@@ -18,52 +18,61 @@ const dom = {
 // how long the explosion lasts before the note shows, in milliseconds
 const blastFor = 4000;
 
-// the ship's name, as last sent, and whether it has been sent yet, as a ship already lost when the page opens goes straight to the note
-let name = "";
-let first = true;
-let blasting = 0;
+// the screen: waiting for the ship as the page opens, clear, the ship lost while what is being said about it is said, exploding until
+// the note shows, or the note saying what became of it
+type Lost =
+	| { state: "opening" }
+	| { state: "clear" }
+	| { state: "losing"; how: "destroyed" | "captured" }
+	| { state: "exploding"; timer: number }
+	| { state: "note"; how: "destroyed" | "captured" };
 
-// the note saying what became of the ship, on a blank screen
-function showNote(how: "destroyed" | "captured"): void {
-	dom.lost.hidden = false;
-	dom.blast.hidden = true;
-	dom.note.hidden = false;
-	dom.title.textContent = how === "destroyed" ? "Ship destroyed" : "Ship captured";
-	dom.text.textContent = how === "destroyed" ? `The ${name} has been destroyed.` : `The ${name} has been boarded and captured.`;
-	dom.restart.focus();
-}
+// the ship's name, as last sent, and the screen
+let name = "",
+		lost: Lost = { state: "opening" };
 
-// the ship explodes across the whole screen, with the sound of it, before the note shows
-function explode(): void {
-	dom.lost.hidden = false;
-	dom.note.hidden = true;
-	dom.blast.hidden = false;
-	chirp("hullHit");
-	setTimeout(() => chirp("hullHit"), 300);
-	clearTimeout(blasting);
-	blasting = window.setTimeout(() => showNote("destroyed"), blastFor);
+// the one place the screen changes: the explosion stopped as it ends, sounding as it starts, and the note saying what became of the ship
+function change(next: Lost): void {
+	if (lost.state === "exploding") {
+		clearTimeout(lost.timer);
+	}
+	lost = next;
+	dom.lost.hidden = next.state !== "exploding" && next.state !== "note";
+	dom.blast.hidden = next.state !== "exploding";
+	dom.note.hidden = next.state !== "note";
+	if (next.state === "exploding") {
+		chirp("hullHit");
+		setTimeout(() => chirp("hullHit"), 300);
+	} else if (next.state === "note") {
+		dom.title.textContent = next.how === "destroyed" ? "Ship destroyed" : "Ship captured";
+		dom.text.textContent = next.how === "destroyed" ? `The ${name} has been destroyed.` : `The ${name} has been boarded and captured.`;
+		dom.restart.focus();
+	}
 }
 
 // the ship as the computer core sends it: lost already as the page opens shows the note at once, and a new ship clears the screen
 on("ship", ({ ship }) => {
 	name = ship.name;
-	if (first && ship.lost) {
-		showNote(ship.lost);
-	} else if (!ship.lost) {
-		clearTimeout(blasting);
-		dom.lost.hidden = true;
+	if (lost.state === "opening" && ship.lost) {
+		change({ state: "note", how: ship.lost });
+	} else if (!ship.lost && lost.state !== "clear") {
+		change({ state: "clear" });
 	}
-	first = false;
 });
 
-// the ship is lost, once what is being said about it has been said: it explodes when destroyed, or the note shows when captured
-on("lost", ({ how }) => afterNarration(() => {
-	if (how === "destroyed") {
-		explode();
-	} else {
-		showNote(how);
-	}
-}));
+// the ship is lost, once what is being said about it has been said, unless a new ship came first: it explodes when destroyed, or the
+// note shows when captured
+on("lost", ({ how }) => {
+	const losing: Lost = { state: "losing", how };
+	change(losing);
+	afterNarration(() => {
+		if (lost === losing && how === "destroyed") {
+			change({ state: "exploding", timer: window.setTimeout(() => change({ state: "note", how: "destroyed" }), blastFor) });
+		} else if (lost === losing) {
+			change({ state: "note", how });
+		}
+	});
+});
 
 // the Restart button takes command of a new ship, as saying it does
 dom.restart.addEventListener("click", () => {

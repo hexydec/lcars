@@ -13,12 +13,12 @@ function codeFor(question: string, resume: Run): Command {
 		match: said => async function* () {
 			const outcome = cancels.test(said.text) ? "cancelled" : await check(`${said.text} ${said.code ?? ""}`);
 			if (outcome === "granted") {
-				release();
+				release(true);
 				yield { type: "log", question };
 				yield { type: "text", text: "Authorisation accepted. " };
 				yield* resume();
 			} else if (outcome === "rejected") {
-				ask(answer, holdFor);
+				ask({ state: "code", answer }, holdFor);
 				yield { type: "secret" };
 				yield { type: "text", text: "Authorisation code rejected." };
 			} else if (outcome === "locked") {
@@ -35,7 +35,7 @@ function codeFor(question: string, resume: Run): Command {
 
 // hold a request until the user gives their authorisation code
 function* withhold(question: string, resume: Run): Generator<Event> {
-	ask(codeFor(question, resume), holdFor);
+	ask({ state: "code", answer: codeFor(question, resume) }, holdFor);
 	yield { type: "secret" };
 	yield { type: "text", text: "Authorisation required." };
 }

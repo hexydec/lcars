@@ -1,7 +1,7 @@
 import type { InferenceSession } from "onnxruntime-web/webgpu";
 import config from "./config.ts";
 import { download, type Progress } from "./downloads.ts";
-import { runtime } from "./models.ts";
+import { load, runtime, type Model } from "./models.ts";
 import { forSpeech, sentenceBreak } from "./spoken.ts";
 
 // the computer's voice and the others in the config, such as a character in a mission: Piper voices run in the browser, each text
@@ -15,13 +15,20 @@ type VoiceConfig = {
 	inference: { noise_scale: number; length_scale: number; noise_w: number };
 };
 
-// a voice loaded: its model and settings, and the voicing under way, so each waits for the one before it
-type Engine = { session: InferenceSession; settings: VoiceConfig; busy: Promise<unknown>; pending: number };
+// a voice's model and its settings
+type Voice = { session: InferenceSession; settings: VoiceConfig };
+
+// a voice: not loaded, loading, failed, loaded and silent, or busy with texts to say, each voiced after the one before it, the last
+// of them finishing the chain
+type Engine = Model<Voice> | { state: "busy"; model: Voice; texts: number; last: Promise<unknown> };
 
 // every voice by name, the computer's from piper.model and the others from piper.voices
 export const voices: Record<string, string> = { computer: config.piper.model, ...config.piper.voices };
 
 const engines = new Map<string, Engine>();
+
+// letters or digits, without which a piece of text has nothing to say
+export const sayable = /[\p{L}\p{N}]/u;
 
 // the silence between sentences, in seconds, as Piper leaves
 const sentenceSilence = 0.2;
@@ -29,21 +36,36 @@ const sentenceSilence = 0.2;
 // punctuation the voice pauses at, which the phonemiser leaves out, so it is put back between the phonemes of the words around it
 const pauses = /([.,!?:;]+)/;
 
-// download a voice, or read it from the cache, and load it, reporting the download's progress; piper.inference changes how it speaks,
-// such as its speed, over the settings downloaded with it
+// a voice by name, not loaded until it is first loaded
+function engine(name: string): Engine {
+	return engines.get(name) ?? { state: "unloaded" };
+}
+
+// the one place a voice changes, the lines voiced ahead of time moving on, as a voice loading or falling silent may free them
+function become(name: string, next: Engine): void {
+	engines.set(name, next);
+	advance(ahead.lines, ahead.replies);
+}
+
+// download a voice, or read it from the cache, and load it, reporting the download's progress, unless it is loaded or loading already;
+// piper.inference changes how it speaks, such as its speed, over the settings downloaded with it
 export function loadVoice(name: string, progress: Progress = () => {}): Promise<void> {
-	return Promise.all([
+	const current = engine(name);
+	return current.state === "busy" ? Promise.resolve() : load(current, next => become(name, next), () => Promise.all([
 		runtime(),
 		download(voices[name], progress),
 		download(`${voices[name]}.json`).then(bytes => JSON.parse(new TextDecoder().decode(bytes)) as VoiceConfig)
-	]).then(([{ ort }, model, settings]) => ort.InferenceSession.create(new Uint8Array(model)).then(session => {
-		engines.set(name, { session, settings: { ...settings, inference: { ...settings.inference, ...config.piper.inference[name] } }, busy: Promise.resolve(), pending: 0 });
-	}));
+	]).then(([{ ort }, model, settings]) => ort.InferenceSession.create(new Uint8Array(model)).then(session => ({ session, settings: { ...settings, inference: { ...settings.inference, ...config.piper.inference[name] } } })))).then(() => undefined);
 }
 
 // whether a voice is loaded, as missions name the voices they use
 export function hasVoice(name: string): boolean {
-	return engines.has(name);
+	return ["loaded", "busy"].includes(engine(name).state);
+}
+
+// whether a voice is loaded, loading or failed, for the diagnostic
+export function voiceState(name: string): Engine["state"] {
+	return engine(name).state;
 }
 
 // a sentence's phoneme ids: the start, each phoneme followed by the pad, then the end, as Piper writes them
@@ -55,13 +77,13 @@ function phonemeIds(settings: VoiceConfig, text: string): Promise<number[]> {
 }
 
 // one sentence's audio samples
-function sentence(engine: Engine, text: string): Promise<Float32Array> {
-	const { noise_scale, length_scale, noise_w } = engine.settings.inference;
-	return Promise.all([runtime(), phonemeIds(engine.settings, text)]).then(([{ ort }, ids]) => engine.session.run({
+function sentence(voice: Voice, text: string): Promise<Float32Array> {
+	const { noise_scale, length_scale, noise_w } = voice.settings.inference;
+	return Promise.all([runtime(), phonemeIds(voice.settings, text)]).then(([{ ort }, ids]) => voice.session.run({
 		input: new ort.Tensor("int64", BigInt64Array.from(ids, BigInt), [1, ids.length]),
 		input_lengths: new ort.Tensor("int64", BigInt64Array.from([BigInt(ids.length)]), [1]),
 		scales: new ort.Tensor("float32", Float32Array.from([noise_scale, length_scale, noise_w]), [3])
-	})).then(output => output[engine.session.outputNames[0]].data as Float32Array);
+	})).then(output => output[voice.session.outputNames[0]].data as Float32Array);
 }
 
 // samples as a 16-bit mono WAV file
@@ -87,11 +109,12 @@ function wav(samples: Float32Array, rate: number): ArrayBuffer {
 // speak text as WAV, with units and symbols written out as words, a sentence at a time with a pause between, after anything the voice
 // is already saying
 export function synthesise(text: string, voiceName: string = "computer"): Promise<ArrayBuffer> {
-	const engine = engines.get(voiceName);
-	if (engine) {
-		const rate = engine.settings.audio.sample_rate,
+	const current = engine(voiceName);
+	if (current.state === "loaded" || current.state === "busy") {
+		const voice = current.model,
+				rate = voice.settings.audio.sample_rate,
 				gap = new Float32Array(Math.round(rate * sentenceSilence)),
-				done = engine.busy.then(() => forSpeech(text).split(sentenceBreak).filter(part => /[\p{L}\p{N}]/u.test(part)).reduce<Promise<Float32Array[]>>((chain, part) => chain.then(so => sentence(engine, part).then(samples => [...so, ...so.length ? [gap] : [], samples])), Promise.resolve([])))
+				done = (current.state === "busy" ? current.last : Promise.resolve()).then(() => forSpeech(text).split(sentenceBreak).filter(part => sayable.test(part)).reduce<Promise<Float32Array[]>>((chain, part) => chain.then(so => sentence(voice, part).then(samples => [...so, ...so.length ? [gap] : [], samples])), Promise.resolve([])))
 					.then(parts => {
 						const whole = new Float32Array(parts.reduce((total, part) => total + part.length, 0));
 						parts.reduce((at, part) => {
@@ -100,16 +123,18 @@ export function synthesise(text: string, voiceName: string = "computer"): Promis
 						}, 0);
 						return wav(whole, rate);
 					});
-		engine.pending++;
-		engine.busy = done.catch(() => null).finally(() => engine.pending--);
+		become(voiceName, { state: "busy", model: voice, texts: (current.state === "busy" ? current.texts : 0) + 1, last: done.catch(() => null).finally(() => said(voiceName)) });
 		return done;
 	}
 	return Promise.reject(new Error(`The ${voiceName} voice is not loaded`));
 }
 
-// whether the computer's voice is loaded
-export function piperRunning(): boolean {
-	return engines.has("computer");
+// a voice has said one of its texts, falling silent once it has said them all
+function said(voiceName: string): void {
+	const current = engine(voiceName);
+	if (current.state === "busy") {
+		become(voiceName, current.texts > 1 ? { ...current, texts: current.texts - 1 } : { state: "loaded", model: current.model });
+	}
 }
 
 // sentences the computer says often, voiced once and kept, so they play without waiting for the voice
@@ -132,13 +157,14 @@ const stock = [
 // names the interface asks for fixed phrases by
 const named: Record<string, string> = { processing: "Processing.", warning: "Warning: the request could not be completed." };
 
-// lines that will be said again, such as a mission's, kept like the stock sentences, by voice
-const fixed = new Set<string>();
+// lines that will be said again, such as a mission's, kept like the stock sentences, by voice, up to the most kept, the oldest let go
+const fixed = new Set<string>(),
+		keptAtMost = 500;
 
 // the cache the voiced lines are kept in, each under its voice's file and a hash of the words said, so another voice, or another way
 // of saying them, voices them afresh
-const voicedCache = "lcars-voiced";
-const kept = new Map<string, Promise<ArrayBuffer>>();
+const voicedCache = "lcars-voiced",
+		kept = new Map<string, Promise<ArrayBuffer>>();
 
 // where a line is kept in the cache, which takes only web addresses
 function cachedAt(text: string, voiceName: string): Promise<string> {
@@ -169,53 +195,74 @@ export function voice(text: string, voiceName: string = "computer"): Promise<Arr
 
 // keep a line to be said again, whole as it is pushed to the interface and by sentence as replies are voiced, returning them
 export function keep(text: string, voiceName: string = "computer"): string[] {
-	const lines = [...new Set([text.trim(), ...text.split(sentenceBreak).map(line => line.trim())])].filter(line => /[\p{L}\p{N}]/u.test(line));
-	lines.forEach(line => fixed.add(`${voiceName}\n${line}`));
+	const lines = [...new Set([text.trim(), ...text.split(sentenceBreak).map(line => line.trim())])].filter(line => sayable.test(line));
+	lines.forEach(line => {
+		fixed.delete(`${voiceName}\n${line}`);
+		fixed.add(`${voiceName}\n${line}`);
+	});
+
+	// let go of the lines kept longest ago, and their audio
+	[...fixed].slice(0, -keptAtMost).forEach(key => {
+		fixed.delete(key);
+		kept.delete(key);
+	});
 	return lines;
 }
 
-// lines to voice ahead of time, in order, each waiting until no reply is being given and its voice has nothing else to say, so they
-// never hold up what is said now
-const ahead: { text: string; voiceName: string }[] = [];
-let preparing = false;
-let replying = 0;
+// a line to voice ahead of time, in a voice
+type Line = { text: string; voiceName: string };
 
-// voice the next line ahead of time, once no reply is being given and its voice is free
-function prepareNext(): void {
-	const next = ahead[0];
-	if (!preparing && !replying && next && engines.has(next.voiceName) && !engines.get(next.voiceName)!.pending) {
-		ahead.shift();
-		preparing = true;
-		voice(next.text, next.voiceName)
+// voicing lines ahead of time, so they never hold up what is said now: nothing waiting; lines held back while a reply is given, while
+// a voice is speaking, or until a waiting line's voice is loaded; or a line being voiced; every state keeps the lines waiting, in order,
+// and how many replies are being given
+type Ahead =
+	| { state: "empty"; lines: Line[]; replies: number }
+	| { state: "replying"; lines: Line[]; replies: number }
+	| { state: "speaking"; lines: Line[]; replies: number }
+	| { state: "unloaded"; lines: Line[]; replies: number }
+	| { state: "preparing"; line: Line; lines: Line[]; replies: number };
+
+let ahead: Ahead = { state: "empty", lines: [], replies: 0 };
+
+// the one place lines voiced ahead of time move on, whenever the lines, the replies or a voice change: while a line is voiced the rest
+// wait for it, and otherwise the first line whose voice is loaded is voiced once no reply is being given and no voice is speaking, as
+// the voices share one runtime
+function advance(lines: Line[], replies: number, voicing: Line | null = ahead.state === "preparing" ? ahead.line : null): void {
+	const ready = lines.find(line => engine(line.voiceName).state === "loaded");
+	if (voicing) {
+		ahead = { state: "preparing", line: voicing, lines, replies };
+	} else if (!lines.length) {
+		ahead = { state: "empty", lines, replies };
+	} else if (replies) {
+		ahead = { state: "replying", lines, replies };
+	} else if ([...engines.values()].some(voice => voice.state === "busy")) {
+		ahead = { state: "speaking", lines, replies };
+	} else if (!ready) {
+		ahead = { state: "unloaded", lines, replies };
+	} else {
+		ahead = { state: "preparing", line: ready, lines: lines.filter(line => line !== ready), replies };
+		voice(ready.text, ready.voiceName)
 			.catch((error: Error) => console.error(`Unable to voice a line ahead of time: ${error.message}`))
-			.finally(() => {
-				preparing = false;
-				setTimeout(prepareNext);
-			});
+			.finally(() => advance(ahead.lines, ahead.replies, null));
 	}
 }
 
 // hold back lines voiced ahead of time while a reply is given, until the returned function is called once it has been voiced
 export function replyStarted(): () => void {
-	replying++;
-	return () => {
-		replying--;
-		setTimeout(prepareNext);
-	};
+	advance(ahead.lines, ahead.replies + 1);
+	return () => advance(ahead.lines, ahead.replies - 1);
 }
 
 // keep a line to be said later, such as on arriving somewhere, and voice it whole once the voice is free, behind anything said now, so
 // it plays at once when it is said
 export function prepareLater(text: string, voiceName: string = "computer"): void {
 	keep(text, voiceName);
-	ahead.push({ text, voiceName });
-	setTimeout(prepareNext);
+	advance([...ahead.lines, { text, voiceName }], ahead.replies);
 }
 
 // keep a line and voice it ahead of time, whole and one sentence after another, so live speech waits for one at most
 export function prepareLine(text: string, voiceName: string = "computer"): void {
-	keep(text, voiceName).forEach(line => ahead.push({ text: line, voiceName }));
-	setTimeout(prepareNext);
+	advance([...ahead.lines, ...keep(text, voiceName).map(line => ({ text: line, voiceName }))], ahead.replies);
 }
 
 // a fixed phrase by name, for the interface

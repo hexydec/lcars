@@ -4,10 +4,10 @@ import { broadcast, onConnect } from "../events.ts";
 import { bayHeading, beaconsIn, findSystem, spot, stationLook, stationSpot, wormholeLook, wormholeSpot } from "../starmap.ts";
 import type { Layout, ShipView } from "../../shared/view.ts";
 import { contactsIn } from "./contacts.ts";
-import { allParts, partName } from "./damage.ts";
+import { allParts, partName, shielded } from "./damage.ts";
 import { inSpace, warpSpeed } from "./measures.ts";
-import { destinationName, drawnIn, here, online, save, ship, weaponsReady } from "./model.ts";
-import { laidInCourse } from "./navigation.ts";
+import { currentCourse, currentTransit, destinationName, dockedStation, drawnIn, here, orbitedPlanet, repairing, save, ship, weaponsReady } from "./model.ts";
+import { laidInCourse, whereNow } from "./navigation.ts";
 
 // a mission's scene on the viewer, over the ship's own view, such as a warning beacon
 let missionScene: string | null = null;
@@ -28,15 +28,19 @@ function layout(name: string): Layout {
 	};
 }
 
-// the ship as the browser shows it, with the system it is in, has left, is bound for or will emerge in from a wormhole
+// the ship as the browser shows it, with the system it is in, has left, is bound for or will emerge in from a wormhole, in no system once
+// it has jumped to warp, and where it is in its system, from where its leg began while it is under way
 function view(): ShipView {
-	const course = ship.course;
-	const transit = ship.transit;
-	const far = transit ? findSystem(transit.to)! : null;
-	const now = Date.now();
+	const course = currentCourse(),
+			transit = currentTransit(),
+			far = transit ? findSystem(transit.to)! : null,
+			now = Date.now(),
+			jumped = course !== null && course.jumps !== null && course.jumps <= now,
+			system = jumped ? null : whereNow().system,
+			local = course ? course.start : whereNow().local;
 	return {
 		name: config.ship.name,
-		system: ship.system,
+		system,
 		transit: transit && far ? {
 			id: transit.enters,
 			wormhole: transit.wormhole,
@@ -54,12 +58,12 @@ function view(): ShipView {
 			berths: 0
 		} : null,
 		position: here(),
-		edge: ship.edge,
-		orbit: ship.orbit,
-		docked: ship.docked,
+		edge: ship.at.state === "edge",
+		orbit: orbitedPlanet(),
+		docked: dockedStation(),
 		heading: ship.heading,
-		at: ship.system && ship.local ? inSpace(findSystem(ship.system)!, ship.local) : inSpace(here()),
-		systems: [...new Set([ship.system, course?.origin, course?.system, transit?.to].flatMap(name => name ? [name] : []))].map(layout),
+		at: system && local ? inSpace(findSystem(system)!, local) : inSpace(here()),
+		systems: [...new Set([system, course?.origin, course?.system, transit?.to].flatMap(name => name ? [name] : []))].map(layout),
 		speeds: { light: warpSpeed(1), top: warpSpeed(config.ship.maxWarp) },
 		day: config.ship.secondsPerDay,
 		course: course ? {
@@ -91,15 +95,15 @@ function view(): ShipView {
 			berths: course.berths
 		} : null,
 		laidIn: laidInCourse(),
-		shields: ship.shields && online("shields"),
+		shields: shielded(ship),
 		charge: ship.charge / config.ship.shieldCapacity * 100,
 		hull: ship.hull,
 		plating: ship.plating,
 		breaches: ship.breaches,
-		parts: allParts.map(part => ({ part, name: partName(part), status: !ship.offline.includes(part) ? "online" : ship.repairing && !ship.breaches.length && ship.offline[0] === part ? "repairing" : "offline" })),
+		parts: allParts.map(part => ({ part, name: partName(part), status: !ship.offline.includes(part) ? "online" : repairing() && ship.offline[0] === part ? "repairing" : "offline" })),
 		integrity: ship.integrity,
 		struck: ship.struck,
-		repairing: ship.repairing,
+		repairing: repairing(),
 		weapons: weaponsReady(),
 		screen: { scene: missionScene, magnify: ship.magnify, on: ship.viewer },
 		lost: ship.lost

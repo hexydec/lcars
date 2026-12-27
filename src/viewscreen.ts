@@ -1,7 +1,7 @@
 import { shortest } from "../shared/motion.ts";
 import type { Ship } from "./api.ts";
 import { anomaly, beacon, conduit, looks, planet, star, stars, walls, wormhole, type View } from "./bodies.ts";
-import { element } from "./dom.ts";
+import { element, fitCanvas } from "./dom.ts";
 import { on } from "./events.ts";
 import { follow, frame as flight, paces, setPhenomena, setVessels, type Sight } from "./flight.ts";
 import { register } from "./panels.ts";
@@ -16,6 +16,13 @@ import { vessel } from "./vessels.ts";
 // a layer of a mission's scene: its name, what follows its colon, when it appeared, and when it began to fade out once the scene
 // no longer has it
 type Layer = { name: string; arg: string | undefined; born: number; gone: number | null };
+
+// the transmission on the viewer: none, one coming in over any message being recorded, a message being recorded, or one just ended
+type Transmission =
+	| { state: "hidden" }
+	| { state: "incoming"; from: string; recording: string | null }
+	| { state: "recording"; to: string }
+	| { state: "ended"; label: string; who: string };
 
 const dom = {
 	viewer: element(".lcars__viewer"),
@@ -58,6 +65,7 @@ let looked = 0;
 let frame = 0;
 let hitAt = -10;
 let hitShielded = false;
+let transmission: Transmission = { state: "hidden" };
 let ending = 0;
 
 // bring each of a field's items nearer at the ship's speed, as the stars stream past, putting each one the ship passes far off again
@@ -134,9 +142,7 @@ function sighted(view: View, sight: Sight): void {
 function render(now: number): void {
 	const time = now / 1000;
 	const dt = Math.min(0.1, time - last);
-	const ratio = window.devicePixelRatio || 1;
-	const width = Math.round(dom.screen.clientWidth * ratio);
-	const height = Math.round(dom.screen.clientHeight * ratio);
+	const { width, height } = fitCanvas(dom.screen);
 	const size = Math.min(width, height);
 	const ship = flight(time);
 	const turned = shortest(ship.yaw - looked);
@@ -146,10 +152,6 @@ function render(now: number): void {
 	const view: View = { ctx, size, time, since: 0, hit: hitAge };
 	last = time;
 	looked = ship.yaw;
-	if (dom.screen.width !== width || dom.screen.height !== height) {
-		dom.screen.width = width;
-		dom.screen.height = height;
-	}
 	speed = ship.conduit !== null && ship.pace > speed ? ship.pace : speed + (ship.pace - speed) * Math.min(1, dt * (ship.pace > 0.5 ? 6 : 1.5));
 	zoom += (magnify - zoom) * Math.min(1, dt * 4);
 	ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -282,36 +284,46 @@ export function hit(shielded: boolean): void {
 on("vessels", ({ vessels }) => setVessels(vessels, performance.now() / 1000));
 on("phenomena", ({ phenomena }) => setPhenomena(phenomena, performance.now() / 1000));
 
-// a transmission on the viewer while it plays: the Starfleet emblem, with who it is from, then that it has ended for a moment
-on("transmission", ({ from }) => {
+// the one place the transmission changes: the Starfleet emblem with its label and who it is from or to, an ended one dimmed for a moment
+function showTransmission(next: Transmission): void {
 	clearTimeout(ending);
-	if (from === null) {
-		dom.label.textContent = "Transmission ended";
-		dom.transmission.classList.add("lcars__transmission--ended");
-		ending = window.setTimeout(() => dom.transmission.hidden = true, endedFor * 1000);
-	} else {
+	transmission = next;
+	dom.transmission.hidden = next.state === "hidden";
+	dom.transmission.classList.toggle("lcars__transmission--ended", next.state === "ended");
+	if (next.state === "incoming") {
 		dom.label.textContent = "Incoming transmission";
-		dom.transmission.classList.remove("lcars__transmission--ended");
-		dom.from.textContent = from;
-		dom.transmission.hidden = false;
+		dom.from.textContent = next.from;
+	} else if (next.state === "recording") {
+		dom.label.textContent = "Recording transmission";
+		dom.from.textContent = `To ${next.to}`;
+	} else if (next.state === "ended") {
+		dom.label.textContent = next.label;
+		dom.from.textContent = next.who;
+		ending = window.setTimeout(() => showTransmission({ state: "hidden" }), endedFor * 1000);
+	}
+}
+
+// a transmission shows while it plays, over any message being recorded, which shows again after it, or else that it ended
+on("transmission", ({ from }) => {
+	if (from !== null) {
+		showTransmission({ state: "incoming", from, recording: transmission.state === "recording" ? transmission.to : transmission.state === "incoming" ? transmission.recording : null });
+	} else if (transmission.state === "incoming" && transmission.recording !== null) {
+		showTransmission({ state: "recording", to: transmission.recording });
+	} else if (transmission.state === "incoming") {
+		showTransmission({ state: "ended", label: "Transmission ended", who: transmission.from });
 	}
 });
 
-// a message being recorded on the viewer, the same as a transmission, with who it is to, then that it was sent for a moment, or gone at
-// once when it is dropped
+// a message being recorded shows with who it is to, under any transmission playing, then that it was sent, or goes when dropped
 on("recording", ({ to, sent }) => {
-	clearTimeout(ending);
-	if (to !== null) {
-		dom.label.textContent = "Recording transmission";
-		dom.transmission.classList.remove("lcars__transmission--ended");
-		dom.from.textContent = `To ${to}`;
-		dom.transmission.hidden = false;
-	} else if (sent) {
-		dom.label.textContent = "Transmission sent";
-		dom.transmission.classList.add("lcars__transmission--ended");
-		ending = window.setTimeout(() => dom.transmission.hidden = true, endedFor * 1000);
-	} else {
-		dom.transmission.hidden = true;
+	if (transmission.state === "incoming") {
+		showTransmission({ ...transmission, recording: to });
+	} else if (to !== null) {
+		showTransmission({ state: "recording", to });
+	} else if (transmission.state === "recording" && sent) {
+		showTransmission({ state: "ended", label: "Transmission sent", who: `To ${transmission.to}` });
+	} else if (transmission.state === "recording") {
+		showTransmission({ state: "hidden" });
 	}
 });
 

@@ -96,11 +96,6 @@ function under(nodes: Node[]): string[] {
 	return [...new Set(commands(nodes))].filter(name => name !== "{model}" && name !== "{ask}").map(name => name.replace(/^\{(\w+)\}$/, "$1"));
 }
 
-// the commands a mode's tree reaches, by name, without the language model
-export function reachable(mode: Mode): string[] {
-	return under(modes[mode]);
-}
-
 // some words without the fluff at either end, such as "computer, could you" and "thank you"
 export function stripped(words: string[]): string[] {
 	const start = fluff.before.map(phrase => matched(phrase, words, 0)?.end ?? 0).reduce((most, end) => Math.max(most, end), 0);

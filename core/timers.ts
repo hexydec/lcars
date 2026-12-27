@@ -1,7 +1,8 @@
+import { spokenDuration } from "../shared/spoken.ts";
 import { replies } from "./command.ts";
 import config from "./config.ts";
 import { broadcast, connected, onConnect } from "./events.ts";
-import { synthesise } from "./speech.ts";
+import { voice } from "./speech.ts";
 import { store, stored } from "./store.ts";
 import { digits, numberWords } from "./words.ts";
 
@@ -44,16 +45,6 @@ function parseTime(text: string): number {
 		return due.getTime();
 	}
 	throw new Error(`Cannot read the time "${text}". Give it as HH:MM, optionally after tomorrow or a YYYY-MM-DD date`);
-}
-
-function spokenDuration(seconds: number): string {
-	const hours = Math.floor(seconds / 3600);
-	const minutes = Math.floor(seconds % 3600 / 60);
-	const rest = Math.round(seconds % 60);
-	return [[hours, "hour"], [minutes, "minute"], [rest, "second"]]
-		.filter(([amount]) => amount)
-		.map(([amount, unit]) => `${amount} ${unit}${amount === 1 ? "" : "s"}`)
-		.join(" ") || "0 seconds";
 }
 
 function describe(timer: Timer): string {
@@ -162,10 +153,10 @@ export const timerHandlers = replies({
 	}
 });
 
-// announce a timer or reminder in every browser, spoken in the computer's voice
+// announce a timer or reminder in every browser, spoken in the computer's voice, from the cache when it is a stock sentence
 async function announce(timer: Timer): Promise<void> {
 	const text = timer.kind === "timer" ? `Timer complete${timer.label ? `: ${timer.label}` : ""}.` : `Reminder: ${timer.label || "the time you set has arrived"}.`;
-	const wav = await synthesise(text).catch((error: Error) => {
+	const wav = await voice(text).catch((error: Error) => {
 		console.error(`Alert speech failed: ${error.message}`);
 		return null;
 	});

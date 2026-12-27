@@ -35,15 +35,24 @@ export type Spec = {
 	lines: Lines;
 };
 
-// what a vessel is doing: closing in on the ship, waiting for its hail to be answered, answered, holding near the ship with nothing to
-// say, attacking, going to warp, or destroyed
-export type State = "approaching" | "hailing" | "answered" | "holding" | "attacking" | "leaving" | "destroyed";
+// what a vessel is doing: closing in on the ship, waiting for its hail to be answered since it hailed, with its message, answered at a
+// time, holding near the ship, attacking, or gone to warp or destroyed at a time, in milliseconds
+export type Doing =
+	| { state: "approaching" }
+	| { state: "hailing"; hailed: number; message: number }
+	| { state: "answered"; answered: number }
+	| { state: "holding" }
+	| { state: "attacking" }
+	| { state: "leaving"; ended: number }
+	| { state: "destroyed"; ended: number };
+
+// how a vessel no longer there ended
+export type Ended = Extract<Doing, { ended: number }>;
 
 // a vessel in space: its kind and its hail, the system it is in and where, in the system's units, the way it heads and how far it moves
-// this second, what it is doing, when it hailed and its message, when its hail was answered, whether it has warned of locking on while
-// the shields are down, how far it has adapted to the ship's shields and weapons and whether it has said so, when it last fired, the
-// weapon the ship last hit it with, and when it was destroyed or began to leave, in milliseconds; its shields, hull and parts are a
-// craft's, as any hit changes them
+// this second, what it is doing, whether it has warned of locking on while the shields are down, how far it has adapted to the ship's
+// shields and weapons and whether it has said so, when it last fired, in milliseconds, and the weapon the ship last hit it with; its
+// shields, hull and parts are a craft's, as any hit changes them
 export type Vessel = Craft & {
 	spec: Spec;
 	hail: Hail | null;
@@ -51,16 +60,12 @@ export type Vessel = Craft & {
 	at: Position;
 	heading: number;
 	step: number;
-	state: State;
-	hailed: number | null;
-	message: number | null;
-	answered: number | null;
+	doing: Doing;
 	warned: boolean;
 	adapted: { shields: number; weapons: number };
 	announced: boolean;
 	fired: number | null;
 	weapon: "phaser" | "torpedo" | null;
-	ended: number | null;
 };
 
 export const specs = data.vessels as Spec[];
@@ -68,7 +73,7 @@ export const specs = data.vessels as Spec[];
 export const vessels: Vessel[] = [];
 
 // how each vessel no longer in space ended, destroyed or gone to warp, by its name, until the vessels are cleared
-export const departed = new Map<string, State>();
+export const departed = new Map<string, Ended["state"]>();
 
 // a kind of vessel by its name
 export function findSpec(name: string): Spec | null {
@@ -81,9 +86,14 @@ export function findVessel(system: string, name: string): Vessel | null {
 	return vessels.find(vessel => vessel.system === system && present(vessel) && [vessel.spec.name, ...vessel.spec.aliases].some(other => bare(other) === wanted)) ?? null;
 }
 
+// how a vessel ended, destroyed or gone to warp, or null while it is still there
+export function ended(vessel: Vessel): Ended | null {
+	return vessel.doing.state === "destroyed" || vessel.doing.state === "leaving" ? vessel.doing : null;
+}
+
 // whether a vessel is still there, rather than destroyed or gone to warp
 export function present(vessel: Vessel): boolean {
-	return vessel.state !== "destroyed" && vessel.state !== "leaving";
+	return ended(vessel) === null;
 }
 
 // the vessels in a system that are still there
@@ -93,5 +103,5 @@ export function vesselsIn(system: string): Vessel[] {
 
 // each vessel's state as a mission tests it, by the vessel's name: what it is doing, or how it ended once it is gone
 export function vesselValues(): Record<string, string> {
-	return Object.fromEntries([...departed, ...vessels.map(vessel => [vessel.spec.name, vessel.state] as const)]);
+	return Object.fromEntries([...departed, ...vessels.map(vessel => [vessel.spec.name, vessel.doing.state] as const)]);
 }

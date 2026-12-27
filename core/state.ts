@@ -4,12 +4,19 @@ import { broadcast, onConnect } from "./events.ts";
 export type Condition = "normal" | "yellow" | "red" | "blue";
 export type Mode = "command" | "dictation";
 
-// a question the computer has asked, such as for the authorisation code: the command that takes the answer, until a time
-type Prompt = { command: Command; until: number };
+// a question the computer has asked, with the command that takes the answer: for the authorisation code, for a message being
+// recorded to someone, or for where to go in a system the ship waits at the edge of
+export type Question =
+	| { state: "none" }
+	| { state: "code"; answer: Command }
+	| { state: "recording"; to: string; answer: Command }
+	| { state: "destination"; system: string; answer: Command };
 
-// what the computer is doing: the alert condition, taking commands or a personal log, when the self-destruct sequence ends
-// while it runs, and the question waiting for an answer
-export const state: { condition: Condition; mode: Mode; destruct: number | null; prompt: Prompt | null } = { condition: "normal", mode: "command", destruct: null, prompt: null };
+// what the computer is doing: the alert condition, taking commands or a personal log, and the question waiting for an answer
+export const state: { condition: Condition; mode: Mode; question: Question } = { condition: "normal", mode: "command", question: { state: "none" } };
+
+// when the question waiting goes unanswered
+let expiry: ReturnType<typeof setTimeout> | undefined;
 
 // what the computer says when the condition changes
 export const conditionReplies: Record<Condition, string> = { normal: "Standing down.", red: "Red alert.", yellow: "Yellow alert.", blue: "Blue alert." };
@@ -26,30 +33,39 @@ export function setMode(mode: Mode): void {
 	broadcast({ type: "mode", mode });
 }
 
-// start the self-destruct countdown, ending at a time, or stop it
-export function setDestruct(ends: number | null): void {
-	state.destruct = ends;
-	broadcast({ type: "destruct", remaining: ends === null ? null : ends - Date.now() });
+// the one place the question changes: the one before it ends, a message being recorded telling the interface whether it was sent,
+// and the next one waits for its answer until its time runs out
+function change(next: Question, answered: boolean, milliseconds: number): void {
+	clearTimeout(expiry);
+	if (state.question.state === "recording") {
+		broadcast({ type: "recording", to: null, sent: answered });
+	}
+	state.question = next;
+	if (next.state === "recording") {
+		broadcast({ type: "recording", to: next.to, sent: false });
+	}
+	if (next.state !== "none") {
+		expiry = setTimeout(release, milliseconds);
+	}
 }
 
-// ask a question: the next thing said goes first to the command given, for a time
-export function ask(command: Command, milliseconds: number): void {
-	state.prompt = { command, until: Date.now() + milliseconds };
+// ask a question, for a time, any before it going unanswered: the next thing said goes first to its command
+export function ask(question: Exclude<Question, { state: "none" }>, milliseconds: number): void {
+	change(question, false, milliseconds);
 }
 
-// the command waiting for an answer, while there is time
+// the command waiting for an answer
 export function asking(): Command | null {
-	return state.prompt && Date.now() < state.prompt.until ? state.prompt.command : null;
+	return state.question.state === "none" ? null : state.question.answer;
 }
 
-// stop waiting for an answer
-export function release(): void {
-	state.prompt = null;
+// stop waiting for an answer, once it is given, or unanswered, as when it is cancelled or its time runs out
+export function release(answered: boolean = false): void {
+	change({ state: "none" }, answered, 0);
 }
 
-// a browser connecting is told the condition, the mode and any countdown
+// a browser connecting is told the condition and the mode
 onConnect(send => {
 	send({ type: "condition", condition: state.condition });
 	send({ type: "mode", mode: state.mode });
-	send({ type: "destruct", remaining: state.destruct === null ? null : state.destruct - Date.now() });
 });

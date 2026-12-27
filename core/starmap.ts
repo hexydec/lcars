@@ -3,7 +3,7 @@ import { inBay } from "../shared/dock.ts";
 import config from "./config.ts";
 import { broadcast } from "./events.ts";
 import { store, stored } from "./store.ts";
-import { bare } from "./words.ts";
+import { squash } from "./words.ts";
 
 // a planet or moon by its class, such as M for Earth-like worlds and J for gas giants, other names it is said or heard as, and whether
 // the Borg have assimilated it
@@ -133,11 +133,6 @@ export function wormholesOf(system: System): Wormhole[] {
 // a wormhole as said: by its name, or while the chart hides it by its signature, or as the anomaly
 export function wormholeName(wormhole: Wormhole): string {
 	return known(wormhole) ? `the ${wormhole.name}` : `the ${wormhole.signature?.name ?? "anomaly"}`;
-}
-
-// a name with its spaces and apostrophes taken out, as speech recognition writes names in many ways, such as "qonos" or "starbase11"
-function squash(text: string): string {
-	return bare(text).replace(/[\s']/g, "");
 }
 
 // every name a place goes by: stations first, then planets, then systems, so "Earth" is the planet and "Sol" the system

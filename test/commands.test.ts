@@ -3,8 +3,10 @@ import { afterEach, describe, it, mock } from "node:test";
 import { hear } from "../core/command.ts";
 import { receive } from "../core/comms.ts";
 import config from "../core/config.ts";
-import { ship } from "../core/ship/model.ts";
+import { counting } from "../core/destruct.ts";
+import { currentCourse, dockedStation, ship } from "../core/ship/model.ts";
 import { release, setMode, state } from "../core/state.ts";
+import { code } from "./setup.ts";
 import { route, run } from "./helpers.ts";
 
 // what each command recognises, and what it must leave for the language model
@@ -156,7 +158,6 @@ describe("routing", () => {
 describe("modes", () => {
 	afterEach(() => {
 		setMode("command");
-		state.destruct = null;
 		release();
 	});
 
@@ -168,12 +169,15 @@ describe("modes", () => {
 		assert.equal(route("initiate self-destruct"), "self_destruct");
 	});
 
-	it("refuses everything but the self-destruct command and codes while the countdown runs", () => {
-		state.destruct = Date.now() + 60000;
+	it("refuses everything but the self-destruct command and codes while the countdown runs", async () => {
+		await run(`initiate self-destruct, authorisation ${code}`);
+		assert.ok(counting());
 		assert.equal(route("red alert"), "lockdown");
 		assert.equal(route("What is the capital of France?"), "lockdown");
 		assert.equal(route("cancel self-destruct"), "self_destruct");
 		assert.equal(route("authorisation Picard four seven alpha"), "authorisation");
+		await run(`cancel self-destruct, authorisation ${code}`);
+		assert.ok(!counting());
 	});
 
 	it("closes the personal log", async () => {
@@ -208,9 +212,9 @@ describe("replies", () => {
 
 	it("says whether the ship can set off, without setting off", async () => {
 		assert.match((await run("can we go to warp")).reply, new RegExp(`^Affirmative\. We can go to warp ${config.ship.maxWarp}, once released from Earth Spacedock\.$`));
-		assert.equal(ship.docked, "Earth Spacedock");
+		assert.equal(dockedStation(), "Earth Spacedock");
 		assert.match((await run("can we go to Vulcan")).reply, /^Vulcan is [\d.]+ light years away/);
-		assert.equal(ship.course, null);
+		assert.equal(currentCourse(), null);
 	});
 
 	it("finds the crew", async () => {

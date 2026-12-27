@@ -50,8 +50,3 @@ export function download(url: string, progress: Progress = () => {}): Promise<Ar
 		}
 	}));
 }
-
-// whether a file is in the cache already, so it needn't be downloaded
-export function downloaded(url: string): Promise<boolean> {
-	return caches.open(cacheName).then(cache => cache.match(url)).then(Boolean);
-}

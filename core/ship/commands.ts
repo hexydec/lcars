@@ -5,13 +5,13 @@ import { shipTime } from "../../shared/spoken.ts";
 import { shipSaid } from "../plan.ts";
 import { distance, findPlace, findSystem, nearest, nearestStarbase, systemName } from "../starmap.ts";
 import { digits, numberWords } from "../words.ts";
-import { findContact, sensorScan } from "./contacts.ts";
+import { sensorScan } from "./contacts.ts";
 import { offlineList } from "./damage.ts";
 import { journeyHours, lightYears } from "./measures.ts";
-import { destinationName, here, online, ship, weaponsReady, type Speed } from "./model.ts";
-import { about, allStop, approachPlace, breakOrbit, dock, face, findable, goThrough, helm, helmReady, howFar, journey, location, lookUp, orbit, setCourse, show, speedOf, turnBy, undock, warpFactor, whereIs } from "./navigation.ts";
+import { currentCourse, destinationName, here, online, ship, weaponsReady, type Speed } from "./model.ts";
+import { about, allStop, approachPlace, breakOrbit, contactHere, dock, face, findable, goThrough, helm, helmReady, howFar, journey, location, lookUp, orbit, setCourse, show, speedOf, turnBy, undock, warpFactor, whereIs, whereNow } from "./navigation.ts";
 import { fireAt, hailVessel, remodulateWeapons, rotateHarmonics } from "./programs.ts";
-import { damaged, damageReport, decks, restartShip, shipStatus } from "./systems.ts";
+import { damaged, damageReport, decks, repairsTo, restartShip, shipStatus } from "./systems.ts";
 import { shipReplies } from "./view.ts";
 
 // the ship's commands as the phrase tree reaches them: each only works out what was asked for from the words after its keywords, and
@@ -205,9 +205,9 @@ export const shipHandlers = shipReplies({
 	},
 
 	arrival_time: () => reply => {
-		const course = ship.course,
+		const course = currentCourse(),
 				left = course ? distance(here(), findSystem(course.system)!) : 0;
-		reply.push(!course ? "We are not under way." : course.warp ? `Arrival at ${destinationName(course)} in ${shipTime(journeyHours(left, course.warp))}.` : `Arrival at ${destinationName(course)} in a few moments.`);
+		reply.push(!course ? "We are not under way." : course.warp && course.origin !== course.system ? `Arrival at ${destinationName(course)} in ${shipTime(journeyHours(left, course.warp))}.` : `Arrival at ${destinationName(course)} in a few moments.`);
 	},
 
 	// how far somewhere is, and how long it would take, "how far is Vulcan", "how long to get to Bajor at warp 9"
@@ -238,7 +238,8 @@ export const shipHandlers = shipReplies({
 
 	nearby_systems: () => reply => {
 		const position = here(),
-				found = nearest(position, 6).filter(system => system.name !== ship.system).slice(0, 5);
+				now = whereNow().system,
+				found = nearest(position, 6).filter(system => system.name !== now).slice(0, 5);
 		reply.push(`Nearest systems: ${found.map(system => `${system.name}, ${lightYears(distance(position, system))}`).join("; ")}.`);
 	},
 
@@ -246,19 +247,20 @@ export const shipHandlers = shipReplies({
 	// the system it is in
 	sensor_scan: {
 		parse: ({ rest }) => ({ target: rest.replace(/^(?:(?:in|of) )?/, "").replace(/^(?:system|this system|here|there|area|sector)$/, "") }),
-		ready: ({ target }) => !target || findPlace(target) !== null || (ship.system !== null && findContact(ship.system, target) !== null),
+		ready: ({ target }) => !target || findPlace(target) !== null || contactHere(target) !== null,
 		act: ({ target }) => reply => {
-			const place = target ? findPlace(target) : null,
-					contact = target && !place && ship.system ? findContact(ship.system, target) : null,
-					system = place ? place.system : ship.system ? findSystem(ship.system) : null;
+			const now = whereNow().system,
+					place = target ? findPlace(target) : null,
+					contact = target && !place ? contactHere(target) : null,
+					system = place ? place.system : now ? findSystem(now) : null;
 			if (!online("sensors")) {
 				reply.push(`Unable to comply. ${offlineList(["sensors"])}`);
 			} else if (target && !place && !contact) {
 				reply.push(`Unable to locate ${target}.`);
 			} else if (system) {
-				reply.push(sensorScan(system, system.name === ship.system));
+				reply.push(sensorScan(system, system.name === now));
 			} else {
-				reply.push(ship.course ? "We are at warp. There are no planets within sensor range." : "We are in deep space. There are no planets within sensor range.");
+				reply.push(ship.at.state === "underway" ? "We are at warp. There are no planets within sensor range." : "We are in deep space. There are no planets within sensor range.");
 			}
 		}
 	},
@@ -269,7 +271,7 @@ export const shipHandlers = shipReplies({
 		ready: ({ place }) => Boolean(place) && findable(place),
 		act: ({ place: target }) => reply => {
 			const place = target ? lookUp(target) : null,
-					contact = target && !place && ship.system ? findContact(ship.system, target) : null;
+					contact = target && !place ? contactHere(target) : null;
 			if (place) {
 				broadcast({ type: "panel", panel: "chart", focus: { system: place.system.name, place: place.wormhole?.name ?? place.station?.name ?? place.planet?.name ?? null } });
 				reply.push(whereIs(place));
@@ -289,7 +291,7 @@ export const shipHandlers = shipReplies({
 		ready: ({ place }) => Boolean(place) && findable(place),
 		act: ({ place: target }) => reply => {
 			const place = target ? lookUp(target) : null,
-					contact = target && !place && ship.system ? findContact(ship.system, target) : null;
+					contact = target && !place ? contactHere(target) : null;
 			if (place) {
 				reply.push(about(place));
 			} else if (contact) {
@@ -368,10 +370,10 @@ export const shipHandlers = shipReplies({
 			reply.push(`Repair crews cannot work while the hull is open. Seal ${decks(ship.breaches)} first.`);
 		} else if (!damaged()) {
 			reply.push("There is no damage to repair.");
-		} else if (ship.repairing) {
+		} else if (ship.repairs.state !== "none") {
 			reply.push(`Repair crews are already at work. Hull integrity at ${Math.round(ship.hull)} percent.`);
 		} else {
-			ship.repairing = true;
+			repairsTo({ state: "crews", restoring: 0 });
 			reply.push("Repair crews dispatched. I will tell you when repairs are complete.");
 		}
 	},

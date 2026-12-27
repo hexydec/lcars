@@ -17,7 +17,7 @@ import { hasVoice, keep, prepareLine } from "./speech.ts";
 import { discover, findSystem, forget, placeBeacon } from "./starmap.ts";
 import { setCondition, type Condition as AlertCondition } from "./state.ts";
 import { opening, respond, stockReplies, type Standing, type Talk } from "./talk.ts";
-import { bare, numberWords } from "./words.ts";
+import { numberWords, squash } from "./words.ts";
 
 // a test on the mission's values and the ship's: each value named in "is" must equal its value, and each in "below" or "above" be less or more;
 // names can include values in braces, such as "sealed{deck}"
@@ -105,23 +105,28 @@ type Mission = {
 	stages: Record<string, Stage>;
 };
 
+// what was said that set actions going, kept with them: the words as said, to judge courtesy by, and what was captured, for {1} and on
+type Words = { heard: string; captured: string[] };
+
+// a stage as entered: its name, what is due in it, the seconds since, and which of its watches pass; each entry is a new one
+type Entered = { name: string; timers: { at: number; do: Action[]; words: Words }[]; ticks: number; watched: boolean[] };
+
+// the mission under way: the stage entered, its values, the talks with each it talks with, each after the one before, and its clock
 type Running = {
 	mission: Mission;
-	stage: string;
+	stage: Entered;
 	values: Record<string, Value>;
-	standings: Record<string, Standing>;
-	heard: string;
-	captured: string[];
-	timers: { at: number; do: Action[] }[];
-	ticks: number;
+	standings: Record<string, Promise<Standing>>;
 	elapsed: number;
 	watched: boolean[];
-	watchedAlways: boolean[];
 	clock: ReturnType<typeof setInterval>;
 };
 
 // about how long a vessel or phenomenon brought in takes to reach the ship, in seconds, when the mission doesn't say
 const defaultArrival = 30;
+
+// actions set going by nothing said, such as a repeat or a watch
+const unsaid: Words = { heard: "", captured: [] };
 
 let running: Running | null = null;
 
@@ -129,13 +134,9 @@ let running: Running | null = null;
 // narrowly to compare with a mission's
 const all = [corvus, firstContact, ionStorm] as unknown as Mission[];
 
-function missions(): Promise<Mission[]> {
-	return Promise.resolve(all);
-}
-
 // the missions as the missions panel lists them
-export async function missionList(): Promise<{ title: string; description: string }[]> {
-	return (await missions()).map(mission => ({ title: mission.title, description: mission.description }));
+export function missionList(): Promise<{ title: string; description: string }[]> {
+	return Promise.resolve(all.map(mission => ({ title: mission.title, description: mission.description })));
 }
 
 // tell the browser which mission is under way, if any
@@ -150,15 +151,15 @@ function valueOf(sim: Running, name: string): Value | undefined {
 }
 
 // put values into text, whole numbers for numbers, and what a command captured for {1}, {2} and so on
-function fill(text: string, sim: Running): string {
+function fill(text: string, sim: Running, words: Words): string {
 	return text.replace(/\{(\w+)\}/g, (match, name: string) => {
-		const value = /^\d+$/.test(name) ? sim.captured[Number(name) - 1] : valueOf(sim, name);
+		const value = /^\d+$/.test(name) ? words.captured[Number(name) - 1] : valueOf(sim, name);
 		return typeof value === "number" ? String(Math.round(value)) : String(value ?? match);
 	});
 }
 
-function passes(test: Test | undefined, sim: Running): boolean {
-	const value = (name: string) => valueOf(sim, fill(name, sim));
+function passes(test: Test | undefined, sim: Running, words: Words): boolean {
+	const value = (name: string) => valueOf(sim, fill(name, sim, words));
 	return !test || (
 		Object.entries(test.is ?? {}).every(([name, wanted]) => value(name) === wanted)
 		&& Object.entries(test.below ?? {}).every(([name, limit]) => Number(value(name)) < limit)
@@ -172,45 +173,55 @@ function change(sim: Running, name: string, value: Value): void {
 	sim.values[name] = limit && typeof value === "number" ? Math.min(limit[1], Math.max(limit[0], value)) : value;
 }
 
-// carry out a mission's actions; what is said goes in the reply when there is one, and is pushed to the browser otherwise
-function run(actions: Action[], reply: string[] | null): void {
+// whether the stage entry is still the one under way, as anything waiting on it is dropped once the mission moves on or ends
+function current(stage: Entered): boolean {
+	return running?.stage === stage;
+}
+
+// carry out a mission's actions, with the words that set them going; what is said goes in the reply when there is one, and is pushed
+// to the browser otherwise
+function run(actions: Action[], reply: string[] | null, words: Words): void {
 	for (const action of actions) {
 		if (running) {
-			const sim = running;
+			const sim = running,
+					stage = sim.stage;
 			if ("say" in action) {
-				const text = fill(action.say, sim);
+				const text = fill(action.say, sim, words);
 				if (reply) {
 					reply.push(text);
 				} else {
 					push(text);
 				}
 			} else if ("message" in action) {
-				const stage = sim.stage;
-				receive(action.message.from, fill(action.message.text, sim), action.message.voice ?? null, action.message.clip ?? null, () => {
-					if (running === sim && sim.stage === stage) {
-						run(action.message.answered ?? [], null);
+				receive(action.message.from, fill(action.message.text, sim, words), action.message.voice ?? null, action.message.clip ?? null, () => {
+					if (current(stage)) {
+						run(action.message.answered ?? [], null, words);
 					}
 				});
 			} else if ("talk" in action) {
-				const stage = sim.stage,
-						talk = sim.mission.talks![action.talk.to];
-				respond(talk, fill(action.talk.said, sim), sim.heard, sim.standings[action.talk.to] ?? opening).then(found => {
-					if (running === sim && sim.stage === stage) {
+				const to = action.talk.to,
+						talk = sim.mission.talks![to],
+						said = fill(action.talk.said, sim, words);
+
+				// each thing said waits for the reply to the one before, so it is judged on how the talks stand after it
+				sim.standings[to] = (sim.standings[to] ?? Promise.resolve(opening)).then(standing => respond(talk, said, words.heard, standing).then(found => {
+					if (current(stage)) {
 						const answered = (found.ended === "agreed" ? action.talk.agreed : found.ended === "refused" ? action.talk.refused : action.talk.answered) ?? [];
-						sim.standings[action.talk.to] = found.standing;
-						run([{ after: found.delay, do: [{ message: { from: talk.from, text: found.reply, voice: talk.voice, answered } }] }], null);
+						run([{ after: found.delay, do: [{ message: { from: talk.from, text: found.reply, voice: talk.voice, answered } }] }], null, words);
+						return found.standing;
 					}
+					return standing;
 				}).catch((error: Error) => {
-					console.error(`Talking with ${action.talk.to} failed: ${error.message}`);
-					push("No reply was received.");
-				});
+					console.error(`Talking with ${to} failed: ${error.message}`);
+					if (current(stage)) {
+						push("No reply was received.");
+					}
+					return standing;
+				}));
 			} else if ("record" in action) {
-				const stage = sim.stage;
 				record(action.record.to, (said, reply) => {
-					if (running === sim && sim.stage === stage) {
-						sim.heard = said.text;
-						sim.captured = [said.words];
-						run(action.record.do, reply);
+					if (current(stage)) {
+						run(action.record.do, reply, { heard: said.text, captured: [said.words] });
 					}
 				});
 			} else if ("sound" in action) {
@@ -218,18 +229,18 @@ function run(actions: Action[], reply: string[] | null): void {
 			} else if ("play" in action) {
 				push("", null, null, action.play);
 			} else if ("set" in action) {
-				Object.entries(action.set).forEach(([name, value]) => change(sim, fill(name, sim), value));
+				Object.entries(action.set).forEach(([name, value]) => change(sim, fill(name, sim, words), value));
 			} else if ("add" in action) {
 				Object.entries(action.add).forEach(([name, amount]) => {
-					const key = fill(name, sim);
+					const key = fill(name, sim, words);
 					change(sim, key, Number(valueOf(sim, key) ?? 0) + amount);
 				});
 			} else if ("choose" in action) {
-				Object.entries(action.choose).forEach(([name, options]) => change(sim, fill(name, sim), options[Math.floor(Math.random() * options.length)]));
+				Object.entries(action.choose).forEach(([name, options]) => change(sim, fill(name, sim, words), options[Math.floor(Math.random() * options.length)]));
 			} else if ("routine" in action) {
-				run(sim.mission.routines?.[action.routine] ?? [], reply);
+				run(sim.mission.routines?.[action.routine] ?? [], reply, words);
 			} else if ("stage" in action) {
-				enter(action.stage, reply);
+				enter(action.stage, reply, words);
 			} else if ("screen" in action) {
 				setMissionScene(action.screen);
 			} else if ("beacon" in action) {
@@ -258,9 +269,9 @@ function run(actions: Action[], reply: string[] | null): void {
 			} else if ("phenomenon" in action) {
 				addPhenomenon(action.phenomenon.name, action.phenomenon.system ?? null, action.phenomenon.from ?? null, action.phenomenon.arrives ?? defaultArrival);
 			} else if ("after" in action) {
-				sim.timers.push({ at: Date.now() + action.after * 1000, do: action.do });
+				stage.timers.push({ at: Date.now() + action.after * 1000, do: action.do, words });
 			} else if ("if" in action) {
-				run(passes(action.if, sim) ? action.then : action.else ?? [], reply);
+				run(passes(action.if, sim, words) ? action.then : action.else ?? [], reply, words);
 			} else if ("end" in action) {
 				finish(action.end, reply);
 			}
@@ -268,15 +279,17 @@ function run(actions: Action[], reply: string[] | null): void {
 	}
 }
 
-// move to a stage, dropping anything still due from the one before
-function enter(name: string, reply: string[] | null): void {
+// a stage just entered, with nothing yet due in it
+function entry(name: string): Entered {
+	return { name, timers: [], ticks: 0, watched: [] };
+}
+
+// move to a stage, as a new entry even when it is the one under way, dropping anything still due from the one before
+function enter(name: string, reply: string[] | null, words: Words): void {
 	const sim = running!;
-	sim.stage = name;
-	sim.timers = [];
-	sim.ticks = 0;
-	sim.watched = [];
+	sim.stage = entry(name);
 	setReadings(sim.mission.stages[name].readings ?? {});
-	run(sim.mission.stages[name].enter ?? [], reply);
+	run(sim.mission.stages[name].enter ?? [], reply, words);
 }
 
 // end the mission: won, failed, lost with the ship destroyed or captured, or aborted; the ship keeps whatever damage it took, the
@@ -304,64 +317,70 @@ function finish(outcome: "won" | "failed" | "lost" | "captured" | "ended", reply
 }
 
 // run repeating actions that are due, while what they belong to is still current, as an action can move on or end the mission
-function repeat(items: Every[], count: number, current: () => boolean): void {
+function repeat(items: Every[], count: number, still: () => boolean): void {
 	items.forEach(item => {
-		if (current() && count % item.seconds === 0 && passes(item.when, running!)) {
-			run(item.do, null);
+		if (still() && count % item.seconds === 0 && passes(item.when, running!, unsaid)) {
+			run(item.do, null, unsaid);
 		}
 	});
 }
 
 // run each watch's actions once as its test starts to pass
-function watch(items: Watch[], watched: boolean[], current: () => boolean): void {
+function watch(items: Watch[], watched: boolean[], still: () => boolean): void {
 	items.forEach((item, i) => {
-		const passing = current() && passes(item.when, running!);
+		const passing = still() && passes(item.when, running!, unsaid);
 		if (passing && !watched[i]) {
-			run(item.do, null);
+			run(item.do, null, unsaid);
 		}
 		watched[i] = passing;
 	});
 }
 
-// once a second: run what is due, then the stage's repeats and watches, then the mission's own, which apply in every stage
+// once a second: run what is due until one moves the stage on, then the stage's repeats and watches, then the mission's own, which
+// apply in every stage
 function tick(): void {
-	const sim = running!;
-	const current = sim.stage;
-	const stage = sim.mission.stages[current];
-	const now = Date.now();
-	const due = sim.timers.filter(timer => timer.at <= now);
-	const sameStage = () => running === sim && sim.stage === current;
-	const stillRunning = () => running === sim;
-	sim.timers = sim.timers.filter(timer => timer.at > now);
-	sim.ticks++;
+	const sim = running!,
+			entered = sim.stage,
+			stage = sim.mission.stages[entered.name],
+			now = Date.now(),
+			due = entered.timers.filter(timer => timer.at <= now),
+			sameStage = () => current(entered),
+			stillRunning = () => running === sim;
+	entered.timers = entered.timers.filter(timer => timer.at > now);
+	entered.ticks++;
 	sim.elapsed++;
-	due.forEach(timer => run(timer.do, null));
-	repeat(stage.every ?? [], sim.ticks, sameStage);
+	due.forEach(timer => {
+		if (sameStage()) {
+			run(timer.do, null, timer.words);
+		}
+	});
+	repeat(stage.every ?? [], entered.ticks, sameStage);
 	repeat(sim.mission.every ?? [], sim.elapsed, stillRunning);
-	watch(stage.watch ?? [], sim.watched, sameStage);
-	watch(sim.mission.watch ?? [], sim.watchedAlways, stillRunning);
+	watch(stage.watch ?? [], entered.watched, sameStage);
+	watch(sim.mission.watch ?? [], sim.watched, stillRunning);
 }
 
 function start(mission: Mission, reply: string[]): void {
-	running = { mission, stage: mission.start, values: { ...mission.values }, standings: {}, heard: "", captured: [], timers: [], ticks: 0, elapsed: 0, watched: [], watchedAlways: [], clock: setInterval(tick, 1000) };
+	running = { mission, stage: entry(mission.start), values: { ...mission.values }, standings: {}, elapsed: 0, watched: [], clock: setInterval(tick, 1000) };
 	reply.push(`Mission accepted: ${mission.title}.`);
 	lines(mission).forEach(([text, voiceName]) => prepareLine(text, voiceName));
 	forget(mission.hidden ?? []);
 	setMissionScene(mission.screen ?? null);
-	enter(mission.start, reply);
+	enter(mission.start, reply, unsaid);
 	show();
 }
 
-// a command the mission under way understands, with what its patterns captured
-function understood(words: string): { command: MissionCommand; captured: string[] } | null {
-	const sim = running!;
-	const commands = [...sim.mission.stages[sim.stage].commands ?? [], ...sim.mission.commands ?? []];
-	const heard = aliased(words, sim.mission.aliases ?? {});
+// a command the mission under way understands, with the words that set it going: as they were said, and what its patterns captured
+function understood(said: Said): { command: MissionCommand; words: Words } | null {
+	const sim = running!,
+			commands = [...sim.mission.stages[sim.stage.name].commands ?? [], ...sim.mission.commands ?? []],
+			heard = aliased(said.words, sim.mission.aliases ?? {});
 	for (const command of commands) {
 		for (const pattern of command.heard) {
-			const match = new RegExp(`^(?:${pattern})$`, "i").exec(heard);
-			if (match && passes(command.when, sim)) {
-				return { command, captured: match.slice(1).map(part => numberWords[part] ?? part ?? "") };
+			const match = new RegExp(`^(?:${pattern})$`, "i").exec(heard),
+					words = { heard: said.text, captured: match?.slice(1).map(part => numberWords[part] ?? part ?? "") ?? [] };
+			if (match && passes(command.when, sim, words)) {
+				return { command, words };
 			}
 		}
 	}
@@ -428,11 +447,6 @@ function lines(mission: Mission): [string, string][] {
 }
 
 
-// a name without its spaces, as speech recognition may run words together, such as "ionstorm"
-function squash(text: string): string {
-	return bare(text).replace(/ /g, "");
-}
-
 
 // mission commands the phrase tree reaches, by name, each reply kept so it is voiced from the store when said again
 function missionReplies(acts: Record<string, ((heard: Heard) => Act) | Needs>): Record<string, Handler> {
@@ -448,9 +462,8 @@ export const missionHandlers = missionReplies({
 	begin_mission: {
 		parse: ({ rest }) => ({ mission: rest }),
 		ready: () => true,
-		act: ({ mission }) => async reply => {
-			const all = await missions(),
-					name = squash(mission),
+		act: ({ mission }) => reply => {
+			const name = squash(mission),
 					wanted = name ? all.find(item => squash(item.title).includes(name) || name.includes(squash(item.title))) : undefined;
 			if (running) {
 				reply.push(`Unable to comply. The ${running.mission.title} mission is under way. Say abort mission first.`);
@@ -461,8 +474,7 @@ export const missionHandlers = missionReplies({
 			}
 		}
 	},
-	list_missions: () => async reply => {
-		const all = await missions();
+	list_missions: () => reply => {
 		broadcast({ type: "panel", panel: "missions", focus: null });
 		reply.push(all.map(item => `${item.title}: ${item.description}`).join(" "));
 	},
@@ -474,7 +486,7 @@ export const missionHandlers = missionReplies({
 		}
 	},
 	mission_hints: () => reply => {
-		const given = running?.mission.stages[running.stage].hints ?? [];
+		const given = running?.mission.stages[running.stage.name].hints ?? [];
 		reply.push(!running ? "No mission is in progress." : given.length ? given.join(" ") : "No suggestions at this time.");
 	}
 });
@@ -482,12 +494,8 @@ export const missionHandlers = missionReplies({
 // the commands of the mission under way, which come before the phrase tree, keeping the words as they were said for someone it talks
 // with to judge their courtesy
 export const missionOwn = missionCommand("mission", said => {
-	const found = running ? understood(said.words) : null;
-	return found && (reply => {
-		running!.heard = said.text;
-		running!.captured = found.captured;
-		run(found.command.do, reply);
-	});
+	const found = running ? understood(said) : null;
+	return found && (reply => run(found.command.do, reply, found.words));
 });
 
 // the ship lost ends the mission under way, as it was destroyed or captured

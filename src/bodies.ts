@@ -146,22 +146,31 @@ type Disc = { row: Int32Array; column: Float32Array; light: Float32Array; glint:
 const discSizes = [96, 192, 384, 768],
 		sun = [-0.55, -0.45, 0.7].map((part, _, all) => part / Math.hypot(...all));
 
-// the maps of the worlds seen, null while one is being made, and the discs drawn, by size
-const worlds = new Map<Terrain, World | null>(),
+// a world's map: being made away from the page, made, or failed, when the planet keeps its plain colours
+type Mapping = { state: "making" } | { state: "made"; world: World } | { state: "failed" };
+
+// the maps of the worlds seen, and the discs drawn, by size
+const worlds = new Map<Terrain, Mapping>(),
 		discs = new Map<number, Disc>();
 
-// a world's map, made away from the page the first time it is asked for, so null until it is ready
+// a world's map, made away from the page the first time it is asked for, so null until it is ready, or when it couldn't be made
 function mapOf(terrain: Terrain): World | null {
 	if (!worlds.has(terrain)) {
 		const worker = new Worker(new URL("./cartography.ts", import.meta.url), { type: "module" });
-		worlds.set(terrain, null);
+		worlds.set(terrain, { state: "making" });
 		worker.addEventListener("message", (event: MessageEvent<World>) => {
-			worlds.set(terrain, event.data);
+			worlds.set(terrain, { state: "made", world: event.data });
+			worker.terminate();
+		});
+		worker.addEventListener("error", (event: ErrorEvent) => {
+			console.error(`Unable to map a world: ${event.message}`);
+			worlds.set(terrain, { state: "failed" });
 			worker.terminate();
 		});
 		worker.postMessage(terrain);
 	}
-	return worlds.get(terrain) ?? null;
+	const found = worlds.get(terrain)!;
+	return found.state === "made" ? found.world : null;
 }
 
 // a disc of a size: where each pixel falls on the map, and its light and glint from the sun

@@ -75,6 +75,11 @@ export function working(craft: Craft, part: Part): boolean {
 	return !craft.offline.includes(part);
 }
 
+// whether a craft's shields are up: raised, with the shield generator working
+export function shielded(craft: Craft): boolean {
+	return craft.shields && working(craft, "shields");
+}
+
 // what a hit that gets through breaks: a deck that is still sealed, as breaches are twice as likely, or a part that is still working,
 // or nothing when there is nothing left to break
 function breakdown(craft: Craft, build: Build): { part: Part | null; deck: number | null } {
@@ -86,8 +91,7 @@ function breakdown(craft: Craft, build: Build): { part: Part | null; deck: numbe
 // hit a craft with so much energy at a moment, changing its state, and say what the hit did; a share of it can pass through the
 // shields, as a weapon adapted to their frequency does, though they spend their energy on it all the same
 export function hit(craft: Craft, build: Build, power: number, now: number, bypass = 0): Outcome {
-	const guarded = craft.shields && working(craft, "shields"),
-			drained = guarded ? Math.min(craft.charge, power) : 0,
+	const drained = shielded(craft) ? Math.min(craft.charge, power) : 0,
 			absorbed = drained * (1 - bypass),
 			through = power - absorbed,
 			plated = through * (1 - build.plating * craft.plating / 100),
@@ -108,7 +112,7 @@ export function hit(craft: Craft, build: Build, power: number, now: number, bypa
 
 // the shields recharge a second's worth, while they are raised and working and the craft hasn't been hit for a while
 export function recharge(craft: Craft, build: Build, now: number): void {
-	if (craft.shields && working(craft, "shields") && now - craft.struck >= build.delay * 1000) {
+	if (shielded(craft) && now - craft.struck >= build.delay * 1000) {
 		craft.charge = Math.min(build.capacity, craft.charge + build.recharge);
 	}
 }

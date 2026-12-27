@@ -6,7 +6,7 @@ import { offlineList } from "./ship/damage.ts";
 import { online } from "./ship/model.ts";
 import { setViewer } from "./ship/view.ts";
 import { keep } from "./speech.ts";
-import { ask, asking, release } from "./state.ts";
+import { ask, release } from "./state.ts";
 import { store, stored } from "./store.ts";
 import { cancels } from "./words.ts";
 
@@ -55,26 +55,18 @@ export function receive(from: string, text: string, voice: string | null, clip: 
 // recording a message to someone: the main viewer shows the transmission being recorded, and whatever is said next is the message,
 // sent on with the reply for what the computer says of it; or it is dropped, when it is cancelled or nothing is said in time
 export function record(to: string, sent: (said: Said, reply: string[]) => void): void {
-	const taking = command("transmission", said => reply => {
-		release();
+	const answer = command("transmission", said => reply => {
 		if (cancels.test(said.text)) {
-			broadcast({ type: "recording", to: null, sent: false });
+			release();
 			reply.push("Transmission cancelled.");
 		} else {
-			broadcast({ type: "recording", to: null, sent: true });
+			release(true);
 			sent(said, reply);
 		}
 	});
 	setViewer(true);
 	broadcast({ type: "panel", panel: "viewscreen", focus: null });
-	broadcast({ type: "recording", to, sent: false });
-	ask(taking, recordFor);
-	setTimeout(() => {
-		if (asking() === taking) {
-			release();
-			broadcast({ type: "recording", to: null, sent: false });
-		}
-	}, recordFor);
+	ask({ state: "recording", to, answer }, recordFor);
 }
 
 // play a message on the main viewer and mark it read, running what was to be done once it was answered, the first time

@@ -3,7 +3,7 @@ import { authorisation } from "./authorise.ts";
 import { say, type Handler, type Run, type Said } from "./command.ts";
 import { commsHandlers, hailWaiting } from "./comms.ts";
 import { crewHandlers } from "./crew.ts";
-import { destruct, destructHandlers } from "./destruct.ts";
+import { counting, destruct, destructHandlers } from "./destruct.ts";
 import { dictationHandlers } from "./dictation.ts";
 import { calculateHandlers } from "./calculate.ts";
 import { infoHandlers, weatherHandlers } from "./info.ts";
@@ -13,10 +13,11 @@ import { missionHandlers, missionOwn } from "./mission.ts";
 
 import config from "./config.ts";
 import { nearest } from "./examples.ts";
-import { phraseCommands, reach, reachable, stripped, type Mode } from "./phrases.ts";
+import { phraseCommands, reach, stripped, type Mode } from "./phrases.ts";
 import { shipHandlers } from "./ship/commands.ts";
 import { ship } from "./ship/model.ts";
-import { asking, state } from "./state.ts";
+import { onLost } from "./ship/systems.ts";
+import { asking, release, setMode, state } from "./state.ts";
 import { statusHandlers } from "./status.ts";
 import { timerHandlers } from "./timers.ts";
 
@@ -48,8 +49,14 @@ const conditions: Record<string, () => boolean> = {
 
 // the tree for what the computer is doing: a lost ship, the self-destruct countdown, a personal log, or taking commands
 function mode(): Mode {
-	return ship.lost ? "lost" : state.destruct !== null ? "countdown" : state.mode;
+	return ship.lost ? "lost" : counting() ? "countdown" : state.mode;
 }
+
+// once the ship is lost, nothing asked of it is waiting, and the computer of the next ship takes commands
+onLost(() => {
+	release();
+	setMode("command");
+});
 
 // whether a command's condition holds, such as a hail waiting to be answered, or it has none
 function holds(name: string): boolean {

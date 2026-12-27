@@ -1,5 +1,5 @@
 import { embed, embedKept } from "./models.ts";
-import { cosine } from "./search.ts";
+import { nearestOf } from "./search.ts";
 
 // talking with someone a mission brings in, such as a people met for the first time, who reply only with stock lines: what is said
 // without a courtesy offends them, and otherwise it is sorted by the nearest of the mission's example phrases, by embedding, as an
@@ -54,10 +54,7 @@ function triage(talk: Talk, said: string): Promise<Taken> {
 				...Object.entries(talk.offences).flatMap(([offence, given]) => given.phrases.map(text => ({ taken: { kind: "offence", offence } as const, text }))),
 				...talk.requests.flatMap((request, i) => request.met.map(text => ({ taken: { kind: "request", request: i } as const, text })))
 			];
-	return Promise.all([embed([said]), embedKept(phrases.map(item => item.text))]).then(([[target], vectors]) => {
-		const scores = vectors.map(vector => cosine(target, vector));
-		return phrases[scores.indexOf(Math.max(...scores))].taken;
-	});
+	return Promise.all([embed([said]), embedKept(phrases.map(item => item.text))]).then(([[target], vectors]) => phrases[nearestOf(target, vectors)].taken);
 }
 
 // lines said one after the other

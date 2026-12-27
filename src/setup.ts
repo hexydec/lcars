@@ -7,6 +7,12 @@ import { register } from "./panels.ts";
 
 type Page = "general" | "decks" | "crew";
 
+// where the panel is: in the main area, or on the startup screen on a first visit, in a place given, until it is saved, then put back
+// where it came from, letting what waits for it go on
+type Mode =
+	| { state: "panel" }
+	| { state: "first"; place: HTMLElement; parent: HTMLElement; next: ChildNode | null; saved: Promise<void>; resolve: () => void };
+
 const panel = element(".lcars__panel--setup"),
 		dom = {
 			form: panel.querySelector<HTMLFormElement>(".lcars__setup")!,
@@ -17,10 +23,10 @@ const panel = element(".lcars__panel--setup"),
 			pages: panel.querySelectorAll<HTMLElement>("[data-page]")
 		};
 
-// the settings being edited, once loaded, the page of them shown, and what to do once they are saved on the startup screen
+// the settings being edited, once loaded, the page of them shown, and where the panel is
 let settings: Settings | null = null,
 		page: Page = "general",
-		setUp: (() => void) | null = null;
+		mode: Mode = { state: "panel" };
 
 function field(name: string): HTMLInputElement {
 	return dom.form.elements.namedItem(name) as HTMLInputElement;
@@ -77,6 +83,23 @@ function entered(edited: Settings): Settings {
 	};
 }
 
+// the one place the panel moves: put back from the startup screen once saved, letting what waits for it go on, or shown there instead
+function become(next: Mode): void {
+	if (mode.state === "first") {
+		mode.place.hidden = true;
+		panel.hidden = true;
+		mode.parent.insertBefore(panel, mode.next);
+		mode.resolve();
+	}
+	mode = next;
+	dom.save.textContent = next.state === "first" ? "Done" : "Save";
+	if (next.state === "first") {
+		next.place.append(panel);
+		next.place.hidden = false;
+		panel.hidden = false;
+	}
+}
+
 // load the saved settings each time the panel is shown
 function load(): void {
 	report("", false);
@@ -102,35 +125,32 @@ panel.querySelector("[data-add=person]")!.addEventListener("click", () => {
 	}
 });
 
-// save the settings, which take effect when the page is reloaded, or at once when set up on the startup screen
+// save the settings, which take effect at once
 dom.form.addEventListener("submit", event => {
 	event.preventDefault();
 	if (settings) {
 		saveSettings(entered(settings))
-			.then(() => setUp ? setUp() : report("Saved. Reload to apply.", false))
+			.then(() => mode.state === "first" ? become({ state: "panel" }) : report("Saved.", false))
 			.catch((error: Error) => report(error.message, true));
 	}
 });
 
-// on a first visit, the panel shown on the startup screen in a place given, filled with the defaults, until it is saved, then put back
+// on a first visit, the panel shown on the startup screen in a place given, filled with the defaults, until it is saved; asked again
+// while it is shown, the same wait
 export function setUpFirst(place: HTMLElement): Promise<void> {
-	const parent = panel.parentElement!,
-			next = panel.nextSibling;
-	place.append(panel);
-	place.hidden = false;
-	panel.hidden = false;
-	dom.save.textContent = "Done";
-	load();
-	return new Promise(resolve => {
-		setUp = () => {
-			setUp = null;
-			place.hidden = true;
-			panel.hidden = true;
-			dom.save.textContent = "Save";
-			parent.insertBefore(panel, next);
-			resolve();
-		};
-	});
+	if (mode.state === "panel") {
+		let resolve = () => {};
+		const saved = new Promise<void>(done => resolve = done);
+		become({ state: "first", place, parent: panel.parentElement!, next: panel.nextSibling, saved, resolve });
+		load();
+		return saved;
+	}
+	return mode.saved;
+}
+
+// whether the panel is shown on the startup screen, waiting to be saved
+export function settingUp(): boolean {
+	return mode.state === "first";
 }
 
 register("setup", panel, element<HTMLButtonElement>("[data-action=setup]"), visible => {

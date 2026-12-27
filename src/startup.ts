@@ -1,4 +1,4 @@
-import config, { applySettings } from "../core/config.ts";
+import config from "../core/config.ts";
 import type { Progress } from "../core/downloads.ts";
 import { loadLanguageModel } from "../core/llm.ts";
 import { languageModelSupported, loadEmbedder } from "../core/models.ts";
@@ -8,7 +8,7 @@ import { store, stored } from "../core/store.ts";
 import { context } from "./audio.ts";
 import { element } from "./dom.ts";
 import { loadListening, supported } from "./listener.ts";
-import { setUpFirst } from "./setup.ts";
+import { settingUp, setUpFirst } from "./setup.ts";
 
 // the startup screen: what the computer downloads from Hugging Face, or reads from the browser's cache on a later visit, each shown as
 // it arrives, then the computer's stock sentences voiced, loaded once Engage is pressed, as the page may only start sound after a press;
@@ -43,6 +43,18 @@ const downloads: Download[] = [
 
 // the computer's stock sentences, voiced once its voice is loaded, so the voice isn't busy with them once the interface is up
 const phrases: Download = { name: "phrases", load: voiceStock, size: null, shown: (done, total) => `${done} / ${total} phrases` };
+
+// the startup screen: finding whether conversation can be offered, waiting for Engage, loading, loaded while the ship and crew are set
+// up, failed with why, to try again, or done
+type Startup =
+	| { state: "checking" }
+	| { state: "waiting"; offered: boolean }
+	| { state: "loading"; offered: boolean }
+	| { state: "loaded"; offered: boolean }
+	| { state: "failed"; offered: boolean; error: string }
+	| { state: "done" };
+
+let startup: Startup = { state: "checking" };
 
 // the downloads loaded already, so trying again after a failure loads only the rest
 const loaded = new Set<string>();
@@ -79,11 +91,6 @@ function finished(name: string): void {
 	item.querySelector(".lcars__download-size")!.textContent = "Online";
 }
 
-// whether conversation is offered and chosen
-function wanted(): boolean {
-	return !choice.hidden && conversation.checked;
-}
-
 // load a download, failing with its name
 function loadOne(download: Download): Promise<void> {
 	return download.load(progress(download)).then(
@@ -92,10 +99,10 @@ function loadOne(download: Download): Promise<void> {
 	);
 }
 
-// load the chosen downloads not loaded yet, all at once, voicing the stock sentences once the computer's voice is loaded, failing with
-// the first that can't be loaded
-function loadAll(): Promise<void> {
-	const chosen = downloads.filter(download => (download.name !== "language" || wanted()) && !loaded.has(download.name)),
+// load the chosen downloads not loaded yet, all at once, conversation only when wanted, voicing the stock sentences once the computer's
+// voice is loaded, failing with the first that can't be loaded
+function loadAll(wanted: boolean): Promise<void> {
+	const chosen = downloads.filter(download => (download.name !== "language" || wanted) && !loaded.has(download.name)),
 			loading = new Map(chosen.map(download => [download.name, loadOne(download)]));
 	return Promise.all([
 		...loading.values(),
@@ -103,42 +110,52 @@ function loadAll(): Promise<void> {
 	]).then(() => undefined);
 }
 
+// the one place the startup screen changes: Engage and the choice of conversation only while waiting to start, what is happening
+// said beneath them, and the screen gone once done
+function go(next: Startup): void {
+	const idle = next.state === "waiting" || next.state === "failed";
+	startup = next;
+	engage.disabled = !idle;
+	conversation.disabled = !idle;
+	choice.hidden = !("offered" in next && next.offered);
+	message.textContent = next.state === "loading" ? "Loading…"
+		: next.state === "loaded" ? "Loaded. Press Done once the ship and crew are ready."
+		: next.state === "failed" ? `${next.error}. Press Engage to try again.`
+		: "";
+	screen.hidden = next.state === "done";
+}
+
 // show the startup screen until Engage is pressed, every chosen download is loaded and, on a first visit, the settings are saved,
 // offering conversation where the graphics can run it
 export function startUp(): Promise<void> {
-	let settled: Promise<void> | null = null;
 	showSizes();
 	conversation.checked = stored("conversation", false);
-	languageModelSupported().then(able => {
-		choice.hidden = !able;
-	});
+	go({ state: "checking" });
+	languageModelSupported().then(offered => go({ state: "waiting", offered }));
 	return new Promise(resolve => {
 		engage.addEventListener("click", () => {
-			context.resume();
-			navigator.storage?.persist();
-			store("conversation", conversation.checked);
-			row("language").hidden = !wanted();
-			engage.disabled = true;
-			conversation.disabled = true;
-			message.textContent = "Loading…";
+			if (startup.state === "waiting" || startup.state === "failed") {
+				const offered = startup.offered,
+						wanted = offered && conversation.checked;
+				context.resume();
+				navigator.storage?.persist();
+				store("conversation", conversation.checked);
+				row("language").hidden = !wanted;
+				go({ state: "loading", offered });
 
-			// the settings set up once, while the downloads load, and those loaded again on trying again after a failure
-			settled ??= settingsSaved() ? Promise.resolve() : setUpFirst(place).then(applySettings);
-			Promise.all([
-				loadAll().then(() => {
-					if (!place.hidden) {
-						message.textContent = "Loaded. Press Done once the ship and crew are ready.";
-					}
-				}),
-				settled
-			]).then(() => {
-				screen.hidden = true;
-				resolve();
-			}, (error: Error) => {
-				message.textContent = `${error.message}. Press Engage to try again.`;
-				engage.disabled = false;
-				conversation.disabled = false;
-			});
+				// the settings set up while the downloads load, on a first visit, the same wait when trying again after a failure
+				Promise.all([
+					loadAll(wanted).then(() => {
+						if (startup.state === "loading" && settingUp()) {
+							go({ state: "loaded", offered });
+						}
+					}),
+					settingsSaved() ? Promise.resolve() : setUpFirst(place)
+				]).then(() => {
+					go({ state: "done" });
+					resolve();
+				}, (error: Error) => go({ state: "failed", offered, error: error.message }));
+			}
 		});
 	});
 }

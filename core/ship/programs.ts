@@ -4,13 +4,13 @@ import { broadcast, onConnect } from "../events.ts";
 import { push } from "../narrate.ts";
 import { distance, edgeOf, findSystem, placeSpot, type Position, type System } from "../starmap.ts";
 import type { PhenomenonView, VesselView } from "../../shared/view.ts";
-import { hit, offlineList, recharge, working } from "./damage.ts";
+import { hit, offlineList, recharge, shielded, working } from "./damage.ts";
 import { impulseSpeed, inSpace } from "./measures.ts";
 import { online, ship, weaponsReady } from "./model.ts";
 import { whereNow } from "./navigation.ts";
 import { hitShip, loseShip, onLost } from "./systems.ts";
 import { findPhenomenonSpec, passed, phenomena, type Phenomenon } from "./phenomena.ts";
-import { departed, findSpec, findVessel, present, vessels, vesselsIn, type Hail, type Vessel } from "./vessels.ts";
+import { departed, ended, findSpec, findVessel, present, vessels, vesselsIn, type Doing, type Ended, type Hail, type Vessel } from "./vessels.ts";
 
 // each vessel's program, run once a second: a hostile vessel closes in on the ship, hails it, waits for an answer, then beams aboard
 // while the shields are down or fires on the ship, adapting to its shields; a messenger closes in and hails, then holds near the ship;
@@ -21,7 +21,7 @@ import { departed, findSpec, findVessel, present, vessels, vesselsIn, type Hail,
 const holds = 16;
 
 // how far to the left of the ship's heading a vessel comes in from, in radians, so it stays clear of a planet the ship orbits
-const approach = 0.6;
+const approachAngle = 0.6;
 
 // the share of the way to its holding point a vessel covers each second as it brakes, and how near it, as a share of its holding
 // distance, it comes before stopping
@@ -43,13 +43,13 @@ const warnsBefore = 10000;
 const shown = { vessels: false, phenomena: false };
 
 // how far a vessel holds from the ship, in a system's units
-function holding(vessel: Vessel): number {
+function holdsAt(vessel: Vessel): number {
 	return vessel.spec.size * holds;
 }
 
 // whether the ship's shields would fail to stop anyone: lowered, knocked out or empty
 function shieldsDown(): boolean {
-	return !ship.shields || !online("shields") || ship.charge <= 0;
+	return !shielded(ship) || ship.charge <= 0;
 }
 
 // a vessel's name as said at the start of a sentence, as in "The Borg cube"
@@ -78,7 +78,7 @@ function view(vessel: Vessel, now: number): VesselView {
 		fired: vessel.fired === null ? null : vessel.fired - now,
 		struck: vessel.struck ? vessel.struck - now : null,
 		weapon: vessel.weapon,
-		destroyed: vessel.state === "destroyed" ? vessel.ended! - now : null
+		destroyed: vessel.doing.state === "destroyed" ? vessel.doing.ended - now : null
 	};
 }
 
@@ -117,7 +117,7 @@ export function addVessel(name: string, systemName: string | null, from: string 
 			system = findSystem(systemName ?? where.system ?? "");
 	if (spec && system) {
 		const near = where.system === system.name ? where.local : null,
-				at = entry(system, from, spec.speed * impulseSpeed(1) * arrives, near, approach);
+				at = entry(system, from, spec.speed * impulseSpeed(1) * arrives, near, approachAngle);
 		removeVessel(name);
 		departed.delete(name);
 		vessels.push({
@@ -127,16 +127,12 @@ export function addVessel(name: string, systemName: string | null, from: string 
 			at,
 			heading: near ? Math.atan2(near.y - at.y, near.x - at.x) : 0,
 			step: 0,
-			state: "approaching",
-			hailed: null,
-			message: null,
-			answered: null,
+			doing: { state: "approaching" },
 			warned: false,
 			adapted: { shields: 0, weapons: 0 },
 			announced: false,
 			fired: null,
 			weapon: null,
-			ended: null,
 			shields: spec.program === "hostile",
 			charge: spec.build.capacity,
 			hull: 100,
@@ -159,9 +155,7 @@ function removeVessel(name: string): void {
 export function dismissVessel(name: string): void {
 	const vessel = vessels.find(item => item.spec.name === name && present(item));
 	if (vessel) {
-		vessel.state = "leaving";
-		vessel.ended = Date.now();
-		vessel.heading += Math.PI;
+		become(vessel, { state: "leaving", ended: Date.now() });
 		broadcast({ type: "effect", sound: "warp" });
 		show();
 	}
@@ -205,28 +199,39 @@ export function clearSpace(): void {
 	show();
 }
 
+// how a vessel ended, once it has stayed on the main viewer long enough to be gone, or null
+function gone(vessel: Vessel, now: number): Ended | null {
+	const end = ended(vessel);
+	return end && now - end.ended >= lingers ? end : null;
+}
+
 // a vessel moves a second's worth: towards its holding point near the ship, braking as it nears it, while the ship is in its system and
 // its impulse engines work, or on away from the ship faster and faster as it goes to warp
 function move(vessel: Vessel, near: Position | null): void {
 	const span = near ? distance(vessel.at, near) : 0,
-			gap = Math.max(0, span - holding(vessel)),
+			gap = Math.max(0, span - holdsAt(vessel)),
 			speed = vessel.spec.speed * impulseSpeed(1);
-	if (vessel.state === "leaving") {
+	if (vessel.doing.state === "leaving") {
 		vessel.step = Math.min(warping, Math.max(speed, vessel.step * 3));
 	} else if (near && working(vessel, "impulse") && span > 1e-9) {
 		vessel.heading = Math.atan2(near.y - vessel.at.y, near.x - vessel.at.x);
-		vessel.step = Math.min(speed, gap <= holding(vessel) * settles ? gap : gap * brakes);
+		vessel.step = Math.min(speed, gap <= holdsAt(vessel) * settles ? gap : gap * brakes);
 	} else {
 		vessel.step = 0;
 	}
 	vessel.at = { x: vessel.at.x + Math.cos(vessel.heading) * vessel.step, y: vessel.at.y + Math.sin(vessel.heading) * vessel.step };
 }
 
-// a vessel's hail is answered, while it is still waiting
+// a vessel starts doing something else, turning away from the ship as it goes to warp
+function become(vessel: Vessel, next: Doing): void {
+	vessel.heading += next.state === "leaving" ? Math.PI : 0;
+	vessel.doing = next;
+}
+
+// a vessel's hail is answered, while it is still waiting: a hostile one waits on, and a messenger holds near the ship
 function answered(vessel: Vessel): void {
-	if (vessels.includes(vessel) && vessel.state === "hailing") {
-		vessel.state = "answered";
-		vessel.answered = Date.now();
+	if (vessels.includes(vessel) && vessel.doing.state === "hailing") {
+		become(vessel, vessel.spec.program === "hostile" ? { state: "answered", answered: Date.now() } : { state: "holding" });
 	}
 }
 
@@ -234,25 +239,23 @@ function answered(vessel: Vessel): void {
 function arrive(vessel: Vessel, now: number): void {
 	const hail = vessel.hail;
 	if (hail) {
-		vessel.state = "hailing";
-		vessel.hailed = now;
-		vessel.message = receive(hail.from, hail.text, hail.voice ?? null, hail.clip ?? null, () => answered(vessel));
+		become(vessel, { state: "hailing", hailed: now, message: receive(hail.from, hail.text, hail.voice ?? null, hail.clip ?? null, () => answered(vessel)) });
 	} else {
-		vessel.state = vessel.spec.program === "hostile" ? "attacking" : "holding";
+		become(vessel, { state: vessel.spec.program === "hostile" ? "attacking" : "holding" });
 	}
 }
 
 // a hostile vessel waits on its hail: it attacks so long after it is answered, warning first if the shields are down, or gives up
 // waiting half as long again after hailing when no one answers
-function wait(vessel: Vessel, now: number): void {
+function wait(vessel: Vessel, doing: Extract<Doing, { state: "hailing" | "answered" }>, now: number): void {
 	const patience = (vessel.spec.patience ?? 30) * 1000,
 			lines = vessel.spec.lines;
-	if (vessel.answered === null && now - vessel.hailed! >= patience * 1.5) {
-		vessel.state = "attacking";
+	if (doing.state === "hailing" && now - doing.hailed >= patience * 1.5) {
+		become(vessel, { state: "attacking" });
 		push(lines.impatient ?? `${called(vessel)} is not waiting for an answer.`);
-	} else if (vessel.answered !== null && now - vessel.answered >= patience) {
-		vessel.state = "attacking";
-	} else if (vessel.answered !== null && !vessel.warned && shieldsDown() && now - vessel.answered >= patience - warnsBefore) {
+	} else if (doing.state === "answered" && now - doing.answered >= patience) {
+		become(vessel, { state: "attacking" });
+	} else if (doing.state === "answered" && !vessel.warned && shieldsDown() && now - doing.answered >= patience - warnsBefore) {
 		vessel.warned = true;
 		push(lines.locking ?? `${called(vessel)} is locking on to the crew. Recommend raising shields.`);
 	}
@@ -311,13 +314,14 @@ function run(vessel: Vessel, where: { system: string | null; local: Position | n
 	recharge(vessel, vessel.spec.build, now);
 	move(vessel, near);
 	const span = near ? distance(vessel.at, near) : Infinity,
-			hostile = vessel.spec.program === "hostile";
+			hostile = vessel.spec.program === "hostile",
+			doing = vessel.doing;
 	vessel.warned = vessel.warned && shieldsDown();
-	if (vessel.state === "approaching" && span <= holding(vessel) * (1 + settles)) {
+	if (doing.state === "approaching" && span <= holdsAt(vessel) * (1 + settles)) {
 		arrive(vessel, now);
-	} else if (hostile && (vessel.state === "hailing" || vessel.state === "answered")) {
-		wait(vessel, now);
-	} else if (hostile && vessel.state === "attacking") {
+	} else if (hostile && (doing.state === "hailing" || doing.state === "answered")) {
+		wait(vessel, doing, now);
+	} else if (hostile && doing.state === "attacking") {
 		attack(vessel, span, now);
 	}
 }
@@ -356,8 +360,13 @@ function tick(): void {
 			move(vessel, null);
 		}
 	});
-	vessels.filter(vessel => !present(vessel) && now - vessel.ended! >= lingers).forEach(vessel => departed.set(vessel.spec.name, vessel.state));
-	vessels.splice(0, vessels.length, ...vessels.filter(vessel => present(vessel) || now - vessel.ended! < lingers));
+	vessels.forEach(vessel => {
+		const end = gone(vessel, now);
+		if (end) {
+			departed.set(vessel.spec.name, end.state);
+		}
+	});
+	vessels.splice(0, vessels.length, ...vessels.filter(vessel => !gone(vessel, now)));
 	[...phenomena].forEach(phenomenon => {
 		if (phenomena.includes(phenomenon)) {
 			drift(phenomenon, where, now);
@@ -394,10 +403,8 @@ function strike(vessel: Vessel, weapon: "phaser" | "torpedo", reply: string[]): 
 	broadcast({ type: "effect", sound: weapon === "torpedo" ? "torpedo" : "phaser" });
 	vessel.weapon = weapon;
 	vessel.adapted.weapons = Math.min(1, vessel.adapted.weapons + (vessel.spec.adapts?.weapons ?? 0));
-	vessel.state = vessel.spec.program === "hostile" ? "attacking" : vessel.state;
+	become(vessel, vessel.hull <= 0 ? { state: "destroyed", ended: now } : vessel.spec.program === "hostile" ? { state: "attacking" } : vessel.doing);
 	if (vessel.hull <= 0) {
-		vessel.state = "destroyed";
-		vessel.ended = now;
 		reply.push(`Direct hit. ${called(vessel)} has been destroyed.`);
 	} else if (immune) {
 		reply.push(vessel.spec.lines.immune ?? `Direct hit. No effect. ${called(vessel)} has adapted to our weapons.`);
@@ -417,9 +424,9 @@ export function hailVessel(name: string | null, reply: string[]): void {
 		reply.push(`Unable to comply. ${offlineList(["communications"])}`);
 	} else if (!target) {
 		reply.push("There is no one to hail.");
-	} else if (target.state === "hailing" && target.message !== null) {
+	} else if (target.doing.state === "hailing") {
 		reply.push("On screen.");
-		playMessage(target.message);
+		playMessage(target.doing.message);
 	} else {
 		reply.push(target.spec.lines.hailed ?? "There is no response.");
 	}

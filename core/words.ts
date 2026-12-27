@@ -14,6 +14,11 @@ export function bare(text: string): string {
 		.trim();
 }
 
+// a name's bare words run together, as speech recognition writes names in many ways, such as "ionstorm", "qonos" or "starbase11"
+export function squash(text: string): string {
+	return bare(text).replace(/ /g, "");
+}
+
 // number words as digits, joining decimals, so "nine point two" and "9 2" are both "9.2"
 export function digits(text: string): string {
 	return text.split(/\s+/).map(word => numberWords[word] ?? word).join(" ").replace(/(\d+)\s*(?:point\s*|\s)(\d+)/g, "$1.$2");

@@ -1,9 +1,10 @@
 import { authorised } from "./authorise.ts";
+import { channel } from "./channel.ts";
 import { hear, type Confirm, type Event, type Turn } from "./command.ts";
 import { recognised } from "./commands.ts";
 import config from "./config.ts";
 import { appendMemory } from "./memory.ts";
-import { replyStarted, voice } from "./speech.ts";
+import { replyStarted, sayable, voice } from "./speech.ts";
 import { sentenceBreak } from "./spoken.ts";
 
 // what the interface is given as the reply comes: the actions taken, notice that the code is wanted or that the model is working,
@@ -17,6 +18,19 @@ export type Reply =
 	| { type: "audio"; wav: ArrayBuffer }
 	| { type: "error"; text: string }
 	| { type: "done"; reply: string };
+
+// a reply as it is given: carrying out the command, its sentences shown and voiced as they come; waiting for the last of them to be
+// voiced; then given whole, failed with the reason, or cancelled by the interface
+type Answer =
+	| { state: "producing" }
+	| { state: "voicing" }
+	| { state: "done"; reply: string }
+	| { state: "failed"; error: Error }
+	| { state: "aborted" };
+
+// the reply's voice: each sentence voiced after the one before it, the last of them given; silent, as when it isn't wanted; or failed,
+// with the reason, the sentences after it shown unvoiced
+type Voicing = { state: "speaking"; last: Promise<unknown> } | { state: "silent" } | { state: "failed"; error: Error };
 
 // replies that refuse or reject a request
 const refusal = /^(?:Unable to comply|Authorisation (?:code rejected|failed)|Unable to locate|No place called|There is no|That information is not available)/;
@@ -50,107 +64,111 @@ export async function* handler(history: Turn[], question: string): AsyncGenerato
 	yield* config.auth.commands.includes(name) ? authorised(said.code, said.text, run) : run();
 }
 
-// an answer as it comes: sentences as they complete, then their audio, in order, until the interface stops asking for it, as when the
-// command is cancelled
+// an answer as it comes: sentences as they complete, then their audio, in order, until the interface cancels the command, when it
+// stops at once, the voicing under way left to finish alone
 export async function* respond(history: Turn[], question: string, speak: boolean, signal: AbortSignal): AsyncGenerator<Reply> {
-	const replied = replyStarted();
-	const waiting: Reply[] = [];
-	let wake: (() => void) | null = null;
-	const send = (event: Reply) => {
-		waiting.push(event);
-		wake?.();
+	const replied = replyStarted(),
+			replies = channel<Reply>(),
+			spoken: string[] = [];
+	let answer: Answer = { state: "producing" },
+			voicing: Voicing = speak ? { state: "speaking", last: Promise.resolve() } : { state: "silent" },
+			buffer = "",
+			logAs = "",
+			tone: Confirm = null;
+
+	// the voicing under way, finished
+	const voiced = () => voicing.state === "speaking" ? voicing.last : Promise.resolve();
+
+	// the one place the reply's voice changes: a sentence voiced once the one before it is, as Piper works one at a time, unless the
+	// reply is cancelled, falling silent when the voice fails
+	const speakNext = (text: string) => {
+		if (voicing.state === "speaking") {
+			voicing = {
+				state: "speaking",
+				last: voicing.last
+					.then(() => answer.state === "aborted" || voicing.state === "failed" ? null : voice(text).then(wav => replies.push({ type: "audio", wav })))
+					.catch((error: Error) => {
+						voicing = { state: "failed", error };
+					})
+			};
+		}
 	};
-	const spoken: string[] = [];
-	let audio = Promise.resolve();
-	let failure: Error | null = null;
-	let buffer = "";
-	let logAs = "";
 
-	// how the first action taken is confirmed, once the reply shows the request was not refused
-	let tone: Confirm = null;
-
-	// queue a sentence: show it now, and voice it once the sentence before it is voiced, as Piper works one at a time;
-	// the first is preceded by the tone refusing the request, or confirming the action taken
-	const say = (raw: string) => {
-		const text = plain(raw);
-		const sound = refusal.test(text) ? "denied" : tone;
-		if (/[\p{L}\p{N}]/u.test(text)) {
+	// show a sentence now and voice it, the first preceded by the tone refusing the request, or confirming the action taken
+	const deliver = (raw: string) => {
+		const text = plain(raw),
+				sound = refusal.test(text) ? "denied" : tone;
+		if (sayable.test(text)) {
 			if (!spoken.length && sound) {
-				send({ type: "confirm", sound });
+				replies.push({ type: "confirm", sound });
 			}
 			spoken.push(text);
-			send({ type: "sentence", text });
-			if (speak) {
-				audio = audio
-					.then(async () => {
-						if (!failure && !signal.aborted) {
-							send({ type: "audio", wav: await voice(text) });
-						}
-					})
-					.catch((error: Error) => {
-						failure = error;
-					});
-			}
+			replies.push({ type: "sentence", text });
+			speakNext(text);
 		}
 	};
 
-	// carry out the command, its events waiting to be given while the reply is voiced
-	let finished = false;
-	const carryOut = async () => {
-		try {
-			for await (const event of handler(history, question)) {
-
-				// the interface cancelled the command: stop working on it
-				if (signal.aborted) {
-					break;
-				} else if (event.type === "action") {
-					tone ??= event.confirm;
-					send({ type: "action", text: event.text });
-				} else if (event.type === "secret" || event.type === "model") {
-					send(event);
-				} else if (event.type === "log") {
-					logAs = event.question;
-				} else {
-					const split = sentences(buffer + event.text);
-					split.complete.forEach(say);
-					buffer = split.rest;
-				}
-			}
-			say(buffer);
-			await audio;
-			if (failure) {
-				throw failure;
-			} else {
-				const reply = spoken.join(" ") || (logAs ? "Acknowledged." : "");
-				send({ type: "done", reply });
-				if (logAs) {
-					await log(logAs, reply);
-				}
-			}
-		} catch (error) {
-			console.error(error);
-			send({ type: "error", text: (error as Error).message });
-		}
-
-		// let any voicing already under way finish before ending, then voice what is waiting to be said later
-		await audio;
+	// end once the voicing under way finishes, letting the lines held back for the reply be voiced
+	const end = () => voiced().then(() => {
 		replied();
-		finished = true;
-		wake?.();
-	};
-	const work = carryOut();
+		replies.close();
+	});
 
-	// give each event as it comes, until the work is done and nothing is left waiting, or at once on cancelling, the work left to end alone
-	signal.addEventListener("abort", () => wake?.(), { once: true });
-	while (!signal.aborted && (!finished || waiting.length)) {
-		if (waiting.length) {
-			yield waiting.shift()!;
-		} else {
-			await new Promise<void>(resolve => wake = resolve);
-			wake = null;
+	// the one place the reply moves on, until it is done, failed or cancelled: once the command is carried out the rest of the reply
+	// is said, and once it is voiced it is given whole and logged, telling the interface of a voice that failed; a failure gives its
+	// reason, and cancelling stops giving anything at once
+	const change = (next: Answer): void => {
+		if (answer.state === "producing" || answer.state === "voicing") {
+			answer = next;
+			if (next.state === "voicing") {
+				deliver(buffer);
+				voiced().then(() => change({ state: "done", reply: spoken.join(" ") || (logAs ? "Acknowledged." : "") }));
+			} else if (next.state === "done") {
+				replies.push({ type: "done", reply: next.reply });
+				if (voicing.state === "failed") {
+					replies.push({ type: "error", text: voicing.error.message });
+				}
+				(logAs ? log(logAs, next.reply) : Promise.resolve("")).catch((error: Error) => {
+					console.error(error);
+					replies.push({ type: "error", text: error.message });
+				}).then(end);
+			} else if (next.state === "failed") {
+				console.error(next.error);
+				replies.push({ type: "error", text: next.error.message });
+				end();
+			} else if (next.state === "aborted") {
+				replies.close();
+				end();
+			}
 		}
-	}
-	if (!signal.aborted) {
-		await work;
+	};
+
+	// carry out the command, its events given as they come, until the interface cancels it
+	const carryOut = async () => {
+		for await (const event of handler(history, question)) {
+			if (answer.state === "aborted") {
+				break;
+			} else if (event.type === "action") {
+				tone ??= event.confirm;
+				replies.push({ type: "action", text: event.text });
+			} else if (event.type === "secret" || event.type === "model") {
+				replies.push(event);
+			} else if (event.type === "log") {
+				logAs = event.question;
+			} else {
+				const split = sentences(buffer + event.text);
+				split.complete.forEach(deliver);
+				buffer = split.rest;
+			}
+		}
+	};
+	signal.addEventListener("abort", () => change({ state: "aborted" }), { once: true });
+	carryOut().then(() => change({ state: "voicing" }), (error: Error) => change({ state: "failed", error }));
+
+	// give each event as it comes, until the reply ends, or nothing more once it is cancelled
+	for await (const reply of replies.items) {
+		if (!signal.aborted) {
+			yield reply;
+		}
 	}
 }

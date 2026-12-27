@@ -5,7 +5,7 @@ import { respond } from "../core/pipeline.ts";
 import { plan } from "../core/plan.ts";
 import { readSettings, saveSettings as save } from "../core/settings.ts";
 import { chart } from "../core/starmap.ts";
-import { release } from "../core/state.ts";
+import { release, state, type Question } from "../core/state.ts";
 import type { Deck, Person, Settings } from "../shared/settings.ts";
 import type { Focus, PhenomenonView, ShipView, VesselView } from "../shared/view.ts";
 import type { Part, Readings } from "../shared/weather.ts";
@@ -50,6 +50,7 @@ export type PushEvent =
 	| { type: "vessels"; vessels: VesselView[] }
 	| { type: "phenomena"; phenomena: PhenomenonView[] }
 	| { type: "chart" }
+	| { type: "settings" }
 	| { type: "panel"; panel: Panel; focus: Focus | null }
 	| { type: "mission"; title: string | null }
 	| { type: "comms"; messages: Message[] }
@@ -85,6 +86,11 @@ export function ask(question: string, history: Turn[], speak: boolean, signal: A
 // tell the computer core the user cancelled, dropping any request waiting for authorisation
 export function cancelRequest(): void {
 	release();
+}
+
+// what the computer core waits for an answer to: the authorisation code, a message being recorded, or where to go
+export function asked(): Question["state"] {
+	return state.question.state;
 }
 
 export function starChart(): Promise<StarChart> {

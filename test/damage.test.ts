@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import config from "../core/config.ts";
 import { hit, offlineList, recharge, type Build, type Craft } from "../core/ship/damage.ts";
-import { launch, ship } from "../core/ship/model.ts";
+import { currentCourse, currentTransit, dockedStation, launch, ship } from "../core/ship/model.ts";
 import { enterWormhole } from "../core/ship/navigation.ts";
 import { damageReport, hitShip } from "../core/ship/systems.ts";
 import { findSystem } from "../core/starmap.ts";
@@ -96,13 +96,13 @@ describe("damage", () => {
 		assert.equal((await run("orbit Earth")).reply, "Unable to comply. Impulse engines are offline.");
 		ship.offline = [];
 		await run("set course for Vulcan, warp 8, engage");
-		mock.timers.tick(ship.course!.jumps! - Date.now() + 1000);
+		mock.timers.tick(currentCourse()!.jumps! - Date.now() + 1000);
 		ship.shields = false;
 		mock.method(Math, "random", () => 0);
 		ship.breaches = [1, 2, 3, 4].slice(0, config.ship.decks.length);
 		hitShip(400);
 		assert.equal(ship.offline.includes("warp"), true);
-		assert.equal(ship.course, null);
+		assert.equal(currentCourse(), null);
 		assert.match(damageReport(), /Warp drive is offline\./);
 	});
 
@@ -135,7 +135,7 @@ describe("damage", () => {
 		mock.timers.tick(config.ship.systemRepairSeconds * 1000);
 		assert.deepEqual(ship.offline, []);
 		assert.equal(ship.hull, 100);
-		assert.equal(ship.repairing, false);
+		assert.equal(ship.repairs.state, "none");
 	});
 
 	it("stays lost once destroyed, refusing orders, until a new ship is commissioned", async () => {
@@ -150,7 +150,7 @@ describe("damage", () => {
 		assert.equal((await run("restart")).reply, `Starfleet has commissioned a new ship. The ${config.ship.name} is waiting for you at ${config.ship.start}.`);
 		assert.equal(ship.lost, null);
 		assert.equal(ship.hull, 100);
-		assert.equal(ship.docked, config.ship.start);
+		assert.equal(dockedStation(), config.ship.start);
 	});
 
 	it("is struck by a wormhole's forces as often as they strike while it passes through, but not by a stable wormhole's", () => {
@@ -159,7 +159,7 @@ describe("damage", () => {
 		lucky();
 		ship.shields = false;
 		enterWormhole(bajor, bajor.wormholes![0]);
-		mock.timers.tick(ship.transit!.emerges - Date.now() + 1);
+		mock.timers.tick(currentTransit()!.emerges - Date.now() + 1);
 		assert.equal(ship.hull, 100);
 		enterWormhole(corvus, corvus.wormholes![0]);
 		mock.timers.tick(3000);

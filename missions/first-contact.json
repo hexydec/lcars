@@ -15,11 +15,11 @@
 			"voice": "thorlian",
 			"patience": 3,
 			"delays": { "calm": [10, 16], "angry": [3, 6] },
-			"courtesies": ["please", "thank you", "thanks", "honoured", "honored", "honour", "honor", "respectfully", "with respect", "forgive", "pardon", "sorry", "apologise", "apologize", "apologies", "grateful", "kindly", "humbly", "may we", "might we", "would you"],
+			"courtesies": ["please", "thank you", "thanks", "honoured", "honored", "honour", "honor", "honourable", "honorable", "respect", "respected", "respectful", "respectfully", "humble", "humbled", "humbly", "consent", "permission", "forgive", "pardon", "sorry", "apologise", "apologize", "apologies", "grateful", "gratitude", "kindly", "gracious", "graciously", "esteemed", "privilege", "privileged", "may we", "might we", "would you", "if you would"],
 			"discourteous": [
-				"You forget your manners, Captain. Among the Thorlians, no one speaks so plainly to the First Speaker.",
-				"You speak to us without courtesy, Captain, and our patience is not endless.",
-				"Enough. You have neither manners nor respect. Leave our space, and do not return."
+				"Forgive us, honoured Captain, but among the Thorlians no one addresses the First Speaker without courtesy. We are certain it was an oversight, and we humbly ask that you speak to us with the respect we offer you.",
+				"With the greatest regret, Captain, you have again spoken to us without courtesy. We beg you to remember our ways, for our patience, though deep, is not without end.",
+				"It grieves us deeply, Captain, but you have shown us neither courtesy nor respect. With the utmost sorrow, we must ask you to leave our space, and not to return. We wish you a safe journey."
 			],
 			"apologies": [
 				"we apologise",
@@ -48,9 +48,9 @@
 						"do as we say"
 					],
 					"replies": [
-						"You come to our world and speak of weapons? We will not be threatened, Captain.",
-						"A threat? We will not forget this, Captain.",
-						"We will hear no more threats. Leave our space at once, and do not return."
+						"Honoured Captain, we are troubled to hear you speak of weapons at our world. With the deepest respect, we must tell you that the Thorlians will not be threatened.",
+						"We are sorry to hear a threat from you a second time, Captain. Please understand that our people do not forget such words.",
+						"With profound regret, Captain, we can hear no more threats. We must respectfully ask you to leave our space at once, and not to return."
 					]
 				},
 				"trade": {
@@ -62,9 +62,9 @@
 						"we can sell you our technology"
 					],
 					"replies": [
-						"Trade. The last strangers who spoke of trade robbed us, Captain.",
-						"Profit? Are you no different from the ones who cheated us?",
-						"You are traders, like the ones before you. Leave our space, and do not return."
+						"Forgive us, Captain, but you speak of trade. The last strangers who spoke so graciously of trade robbed us, and we beg your understanding if the word troubles us.",
+						"With respect, Captain, you speak again of profit. We humbly ask: are you truly different from the ones who cheated us?",
+						"It saddens us greatly, Captain, but you are traders, like those before you. With all courtesy, we must ask you to leave our space, and not to return."
 					]
 				},
 				"haste": {
@@ -76,9 +76,9 @@
 						"we are running out of time"
 					],
 					"replies": [
-						"The Concord will not be hurried, Captain. We speak when we are ready.",
-						"You would hurry us? Among our people, impatience is an insult.",
-						"You have no patience, and so we have none for you. Leave our space, and do not return."
+						"We beg your patience, honoured Captain. The Concord speaks only when it is ready, and we humbly ask that you allow us that time.",
+						"Forgive us, Captain, but you would hurry us again. Among our people, impatience is a grave discourtesy, and we ask, most respectfully, that you set it aside.",
+						"We regret, with all our hearts, that you have no patience for us, Captain. With the deepest courtesy, we must ask you to leave our space, and not to return."
 					]
 				},
 				"refusal": {
@@ -89,15 +89,15 @@
 						"your children are not our problem"
 					],
 					"replies": [
-						"That is not the answer we hoped for from a people who claim to come in peace.",
-						"You refuse us? We begin to doubt your words, Captain.",
-						"We have heard enough. Leave our space, and do not return."
+						"Forgive us, honoured Captain, but that is not the answer we had hoped for from a people who come in peace.",
+						"With the greatest respect, Captain, you refuse us again, and we humbly confess that we begin to doubt your words.",
+						"We thank you for your time, Captain, but we have heard enough. With the utmost courtesy, we must ask you to leave our space, and not to return."
 					]
 				}
 			},
 			"requests": [
 				{
-					"ask": "Tell us truly why you have come.",
+					"ask": "With the greatest respect, Captain, may we ask you to tell us truly why you have come?",
 					"met": [
 						"we came to explore and to meet new peoples",
 						"we have come in peace to meet your people",
@@ -105,10 +105,10 @@
 						"we came to learn about your people",
 						"we hope our peoples can be friends"
 					],
-					"thanks": "Then you are welcome to speak with us, Captain."
+					"thanks": "We are honoured by your answer, Captain. You are most welcome to speak with us."
 				},
 				{
-					"ask": "Strangers came here once to trade, and cheated us. What do you want from us?",
+					"ask": "Forgive us for asking, Captain, but strangers came here once to trade, and cheated us. May we humbly ask what you want from us?",
 					"met": [
 						"we want nothing from you",
 						"we ask nothing in return",
@@ -116,10 +116,10 @@
 						"we seek only friendship not profit",
 						"we will take nothing from your world"
 					],
-					"thanks": "That is well. We have no wish to be cheated again."
+					"thanks": "We thank you sincerely, Captain. We have no wish to be cheated again, and your words bring us comfort."
 				},
 				{
-					"ask": "Our children are falling sick with the grey fever, and our healers cannot cure it. Can your Federation help them?",
+					"ask": "Honoured Captain, it pains us to ask, but our children are falling sick with the grey fever, and our healers cannot cure it. Would your Federation be so gracious as to help them?",
 					"met": [
 						"our doctors will help your children",
 						"we will share our medical knowledge freely",
@@ -127,10 +127,10 @@
 						"our physicians will help cure the grey fever",
 						"we will help your sick children asking nothing in return"
 					],
-					"thanks": "Then you have our gratitude, Captain. Our healers will be ready to receive yours."
+					"thanks": "You have our deepest gratitude, Captain. Our healers will be honoured to receive yours."
 				},
 				{
-					"ask": "And will your Federation keep out of our space unless we invite you?",
+					"ask": "And may we respectfully ask whether your Federation will keep out of our space unless we invite you?",
 					"met": [
 						"we will come only when invited",
 						"we will respect your borders",
@@ -138,14 +138,14 @@
 						"your space is your own",
 						"we will leave whenever you ask"
 					],
-					"thanks": "Then we understand one another, Captain. You have answered all we asked, and with courtesy. The Concord will receive a delegation from your Federation, and your healers will be welcome. Until then, go in peace."
+					"thanks": "Then we understand one another, honoured Captain. You have answered all we asked, and with the courtesy we hold dear. The Concord would be honoured to receive a delegation from your Federation, and your healers will be most welcome. Until then, we wish you peace on your journey."
 				}
 			],
-			"unanswered": "That does not answer what we asked, Captain.",
-			"forgiven": "Very well, Captain. We accept your apology.",
+			"unanswered": "Forgive us, Captain, but we do not believe that answers what we asked.",
+			"forgiven": "We thank you, honoured Captain, and we gladly accept your apology.",
 			"waiting": [
-				"We are waiting for your apology, Captain.",
-				"We will hear nothing more from you until you apologise, Captain."
+				"With respect, Captain, we are still waiting for your apology.",
+				"Forgive us, Captain, but we must humbly ask for your apology before we can hear anything more."
 			]
 		}
 	},
@@ -228,7 +228,7 @@
 				{
 					"after": 3,
 					"do": [
-						{ "message": { "from": "First Speaker Anoth", "voice": "thorlian", "text": "Starship, I am First Speaker Anoth of the Thorlian Concord. You have come to our world without invitation. Tell us truly why you have come." } }
+						{ "message": { "from": "First Speaker Anoth", "voice": "thorlian", "text": "Honoured travellers, I am First Speaker Anoth of the Thorlian Concord, and I welcome you with all the courtesy our people can offer. You have come to our world without invitation, and so, with the greatest respect, may we ask you to tell us truly why you have come?" } }
 					]
 				}
 			],
@@ -253,7 +253,7 @@
 			"watch": [
 				{ "when": { "is": { "orbit": "" } }, "do": [{ "stage": "departed" }] }
 			],
-			"hints": ["Answer their hail, then say send message, and once the computer is recording, say your message. Be courteous in every message, with a please, a thank you or an apology, and answer what the First Speaker asks. If they are offended, apologise before anything else. Do not speak of trade, threats, haste or refusal, and stay in orbit while we talk."]
+			"hints": ["Answer their hail, then say send message, and once the computer is recording, say your message. Be courteous in every message, with a please, a thank you, with respect, we humbly, we are honoured, with your consent, or an apology, and answer what the First Speaker asks. If they are offended, apologise before anything else. Do not speak of trade, threats, haste or refusal, and stay in orbit while we talk."]
 		},
 		"agreed": {
 			"enter": [
@@ -299,7 +299,7 @@
 							"message": {
 								"from": "First Speaker Anoth",
 								"voice": "thorlian",
-								"text": "Captain, we have talked long, and the Concord is not of one mind. We must deliberate alone. Leave us, and we will send word when we are ready.",
+								"text": "Honoured Captain, we have talked long, and we thank you for your patience, but the Concord is not of one mind. We humbly ask your leave to deliberate alone. Please leave us for now, and we will send word when we are ready.",
 								"answered": [
 									{
 										"after": 10,
@@ -331,7 +331,7 @@
 							"message": {
 								"from": "First Speaker Anoth",
 								"voice": "thorlian",
-								"text": "You leave while we are still speaking, Captain? Then we have nothing more to say to you.",
+								"text": "Forgive us, Captain, but you leave while we are still speaking. We will respect your choice, though it saddens us, and we have nothing more to say to you.",
 								"answered": [{ "after": 1, "do": [{ "end": "failed" }] }]
 							}
 						}

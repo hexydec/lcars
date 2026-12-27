@@ -51,6 +51,12 @@ export function cosine(a: number[], b: number[]): number {
 	return dot / Math.sqrt(normA * normB);
 }
 
+// which of some vectors is nearest a target, by its index
+export function nearestOf(target: number[], vectors: number[][]): number {
+	const scores = vectors.map(vector => cosine(target, vector));
+	return scores.indexOf(Math.max(...scores));
+}
+
 // every memory line scored against the query, best first, with exact text matches ranked above the rest
 async function rank(query: string): Promise<Hit[]> {
 	const found = await lines();

@@ -38,12 +38,15 @@ const svg = "http://www.w3.org/2000/svg",
 // of its parts and whether its structural integrity field is on
 type Condition = Pick<Ship, "hull" | "plating" | "shields" | "charge" | "breaches" | "parts" | "integrity">;
 
+// the plan: not loaded, being loaded, or loaded, as it only changes when the computer core restarts
+type Planned = { state: "none" } | { state: "loading" } | { state: "loaded"; shown: Plan };
+
 // a line of the status board: what it is, how it stands, and how well, as a level the board colours it by
 type Status = { name: string; value: string; level: "good" | "fair" | "bad" | "off" };
 
-// the plan, once loaded, as it only changes when the computer core restarts, the deck shown, the ship's condition as last sent, and
-// the rooms the computer pointed out, as in "where is Remy", with who is in each, until the panel is left
-let plan: Plan | null = null,
+// the plan, the deck shown, the ship's condition as last sent, and the rooms the computer pointed out, as in "where is Remy", with who
+// is in each, until the panel is left
+let plan: Planned = { state: "none" },
 		selected = 0,
 		condition: Condition | null = null,
 		pointed: PlanFocus["rooms"] = [];
@@ -69,6 +72,11 @@ function partCallout(callout: Callout): Callout {
 	return status ? { ...callout, detail: status === "repairing" ? "Repairing" : "Offline", colour: "red" } : callout;
 }
 
+// how the shields are shown: off when down, and by how much energy they hold when up, as a percentage
+export function shieldLevel(shields: boolean, charge: number): Status["level"] {
+	return !shields ? "off" : charge >= 50 ? "good" : charge > 0 ? "fair" : "bad";
+}
+
 // the status board: the hull and its plating, the shields, then each part, working, offline or being repaired
 function statuses(shown: Condition): Status[] {
 	const hull = Math.round(shown.hull),
@@ -77,7 +85,7 @@ function statuses(shown: Condition): Status[] {
 	return [
 		{ name: "Hull integrity", value: `${hull}%`, level: hull === 100 ? "good" : hull >= 50 ? "fair" : "bad" },
 		{ name: "Hull plating", value: `${plating}%`, level: plating === 100 ? "good" : plating >= 50 ? "fair" : "bad" },
-		{ name: "Shields", value: shown.shields ? `${charge}%` : "Down", level: !shown.shields ? "off" : charge >= 50 ? "good" : charge > 0 ? "fair" : "bad" },
+		{ name: "Shields", value: shown.shields ? `${charge}%` : "Down", level: shieldLevel(shown.shields, charge) },
 		...shown.parts.map((part): Status => ({
 			name: part.name,
 			value: part.status === "online" && part.part === "integrity" && shown.integrity ? "Maximum" : part.status,
@@ -398,9 +406,17 @@ function drawPlan(shown: Plan): void {
 // show one deck's plan
 function select(index: number): void {
 	selected = index;
-	if (plan) {
-		drawSide(plan);
-		drawPlan(plan);
+	if (plan.state === "loaded") {
+		drawSide(plan.shown);
+		drawPlan(plan.shown);
+	}
+}
+
+// the one place the plan changes, shown once loaded on the deck the computer pointed out, if any
+function change(next: Planned): void {
+	plan = next;
+	if (next.state === "loaded") {
+		select(pointedDeck(next.shown));
 	}
 }
 
@@ -409,8 +425,8 @@ on("ship", ({ ship }) => {
 	const next: Condition = { hull: ship.hull, plating: ship.plating, shields: ship.shields, charge: ship.charge, breaches: ship.breaches, parts: ship.parts, integrity: ship.integrity },
 			changed = !condition || JSON.stringify(statuses(next)) !== JSON.stringify(statuses(condition)) || next.breaches.join() !== condition.breaches.join();
 	condition = next;
-	if (changed && plan) {
-		drawSide(plan);
+	if (changed && plan.state === "loaded") {
+		drawSide(plan.shown);
 	}
 });
 
@@ -424,25 +440,36 @@ function pointedDeck(shown: Plan): number {
 on("panel", ({ focus }) => {
 	if (focus && "rooms" in focus) {
 		pointed = focus.rooms;
-		if (plan) {
-			select(pointedDeck(plan));
+		if (plan.state === "loaded") {
+			select(pointedDeck(plan.shown));
 		}
 	}
 });
 
-// load the plan the first time the panel is shown, on the deck the computer pointed out, if any; leaving the panel forgets the rooms
+// load the plan from the computer core, forgetting it after a failure so it is tried again
+function loadPlan(): void {
+	change({ state: "loading" });
+	shipPlan()
+		.then(shown => change({ state: "loaded", shown }))
+		.catch((error: Error) => {
+			change({ state: "none" });
+			addEntry("error", error.message);
+		});
+}
+
+// load the plan again when the ship or crew are saved in setup, once it has been loaded
+on("settings", () => {
+	if (plan.state === "loaded") {
+		loadPlan();
+	}
+});
+
+// load the plan as the panel is shown, until it has loaded once, trying again after a failure; leaving the panel forgets the rooms
 register("ship", panel, element<HTMLButtonElement>("[data-action=ship]"), visible => {
-	if (visible && !plan) {
-		shipPlan()
-			.then(loaded => {
-				plan = loaded;
-				select(pointedDeck(loaded));
-			})
-			.catch((error: Error) => addEntry("error", error.message));
-	} else if (!visible && pointed.length) {
+	if (visible && plan.state === "none") {
+		loadPlan();
+	} else if (!visible) {
 		pointed = [];
-		if (plan) {
-			select(selected);
-		}
+		select(selected);
 	}
 });

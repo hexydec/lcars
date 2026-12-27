@@ -3,7 +3,7 @@ import config from "./config.ts";
 import { handOver } from "./entities.ts";
 import { trekArticles, wikipediaArticles, type Article } from "./info.ts";
 import { appendMemory } from "./memory.ts";
-import { cosine, embed, recallLines } from "./search.ts";
+import { cosine, embed, nearestOf, recallLines } from "./search.ts";
 import { bare } from "./words.ts";
 
 // finding out about something asked: what the memory banks recall of it, then Memory Alpha, the Star Trek wiki, then Wikipedia, each
@@ -46,10 +46,7 @@ function choose(question: string, subject: string, articles: Article[]): Promise
 	const titled = articles.find(article => named(article.title, subject)) ?? articles.find(article => named(article.title, subject, true));
 	return titled || articles.length < 2
 		? Promise.resolve(titled ?? articles[0] ? { article: titled ?? articles[0], titled: Boolean(titled) } : null)
-		: embed([question, ...articles.map(article => article.sentences[0])]).then(([target, ...vectors]) => {
-			const scores = vectors.map(vector => cosine(target, vector));
-			return { article: articles[scores.indexOf(Math.max(...scores))], titled: false };
-		});
+		: embed([question, ...articles.map(article => article.sentences[0])]).then(([target, ...vectors]) => ({ article: articles[nearestOf(target, vectors)], titled: false }));
 }
 
 // the sentences nearest the question, in the order they were written, from the article that answers it best, when it is named what was

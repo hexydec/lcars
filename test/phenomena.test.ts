@@ -16,7 +16,7 @@ function until(test: () => boolean, seconds: number): void {
 // the ship put at rest in deep space in a system, away from its planets
 function placeIn(name: string): void {
 	const system = findSystem(name)!;
-	Object.assign(ship, launch(), { docked: null, orbit: null, system: name, local: { x: 0.5, y: 2.5 }, position: { x: system.x, y: system.y }, heading: 0 });
+	Object.assign(ship, launch(), { at: { state: "holding", system: name, local: { x: 0.5, y: 2.5 } }, position: { x: system.x, y: system.y }, heading: 0 });
 }
 
 describe("phenomena", () => {

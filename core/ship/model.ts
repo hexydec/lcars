@@ -1,5 +1,5 @@
 import config from "../config.ts";
-import { bayHeading, baySpot, edgeOf, findPlace, findSystem, placeSpot, systemName, wormholeName, type Position, type Station, type System } from "../starmap.ts";
+import { bayHeading, baySpot, findPlace, findSystem, placeSpot, systemName, wormholeName, type Position, type Station, type System } from "../starmap.ts";
 import { berthAt } from "../../shared/dock.ts";
 import { working, type Craft, type Part } from "./damage.ts";
 import { store, stored } from "../store.ts";
@@ -43,26 +43,36 @@ export type Course = Destination & {
 	berths: number;
 };
 
-// the ship: where it is, or where it is going, and its systems; it is in no system at warp or in deep space,
-// and at the edge of a system when it has dropped out of warp there with nowhere in it to go; its heading is the direction of its
-// last course, in radians anticlockwise from east on the chart, or within a system, and in a system it is at a place within it,
-// in the system's own units from its star; passing through a wormhole, it is in no system, bound for the system the wormhole's other
-// mouth is in, at warp from a point behind that mouth, through it, to where it drops out just past it, in that system's units, from
-// when it enters to when it emerges, in milliseconds; the helm holds the course and speed laid in, and whether a station laid in is to
-// be docked at, rather than held near; its shields, hull, plating, breaches, parts knocked out and structural integrity field are a
-// craft's, as any hit changes them; once it is lost, destroyed or captured, it stays lost until a new ship is commissioned
+// a passage through a wormhole: bound for the system its other mouth is in, at warp from a point behind that mouth, through it, to where
+// the ship drops out just past it, in that system's units, from when it enters to when it emerges, in milliseconds
+export type Transit = { wormhole: string; to: string; start: Position; mouth: Position; end: Position; warp: number; enters: number; emerges: number };
+
+// where the ship is: docked at a station, in orbit of a planet, holding position, or at the edge of a system it dropped out of warp at,
+// each at a place in the system, in its own units from its star; under way on a course, passing through a wormhole, or at rest in deep
+// space
+export type At =
+	| { state: "docked"; system: string; station: string; local: Position }
+	| { state: "orbit"; system: string; planet: string; local: Position }
+	| { state: "holding"; system: string; local: Position }
+	| { state: "edge"; system: string; local: Position }
+	| { state: "underway"; course: Course }
+	| { state: "transit"; transit: Transit }
+	| { state: "space" };
+
+// repairs to the ship: none, its own crews at work, or a starbase's while it is docked there, with how many seconds they have spent on
+// the part knocked out they are bringing back
+export type Repairs = { state: "none" } | { state: "crews"; restoring: number } | { state: "starbase"; restoring: number };
+
+// the ship: where it is, its place on the chart, and its systems; its heading is the direction of its last course, in radians
+// anticlockwise from east on the chart, or within a system; the helm holds the course and speed laid in, and whether a station laid in
+// is to be docked at, rather than held near; its shields, hull, plating, breaches, parts knocked out and structural integrity field are
+// a craft's, as any hit changes them; once it is lost, destroyed or captured, it stays lost until a new ship is commissioned
 export type Ship = Craft & {
-	system: string | null;
-	transit: { wormhole: string; to: string; start: Position; mouth: Position; end: Position; warp: number; enters: number; emerges: number } | null;
+	at: At;
 	position: Position;
-	local: Position | null;
-	edge: boolean;
 	heading: number;
-	orbit: string | null;
-	docked: string | null;
 	helm: { destination: Destination | null; speed: Speed | null; dock: boolean };
-	course: Course | null;
-	repairing: boolean;
+	repairs: Repairs;
 	viewer: boolean;
 	magnify: number;
 	lost: Loss | null;
@@ -76,21 +86,18 @@ export function berth(system: System, station: Station): { local: Position; head
 	return { local: baySpot(system, station, berthAt), heading: bayHeading(station) };
 }
 
-// a new ship, docked where the config says, or in orbit there
+// a new ship, docked where the config says, or in orbit there, or holding position in its system
 export function launch(): Ship {
-	const place = findPlace(config.ship.start)!;
+	const place = findPlace(config.ship.start)!,
+			system = place.system.name,
+			docking = place.station ? berth(place.system, place.station) : null;
 	return {
-		system: place.system.name,
-		transit: null,
+		at: place.station ? { state: "docked", system, station: place.station.name, local: docking!.local }
+			: place.planet ? { state: "orbit", system, planet: place.planet.name, local: placeSpot(place) }
+			: { state: "holding", system, local: placeSpot(place) },
 		position: { x: place.system.x, y: place.system.y },
-		local: placeSpot(place),
-		edge: false,
-		heading: 0,
-		...place.station ? berth(place.system, place.station) : {},
-		orbit: place.station?.orbit ?? place.planet?.name ?? null,
-		docked: place.station?.name ?? null,
+		heading: docking?.heading ?? 0,
 		helm: { destination: null, speed: null, dock: false },
-		course: null,
 		shields: false,
 		charge: config.ship.shieldCapacity,
 		hull: 100,
@@ -99,37 +106,26 @@ export function launch(): Ship {
 		offline: [],
 		integrity: false,
 		struck: 0,
-		repairing: false,
+		repairs: { state: "none" },
 		viewer: true,
 		magnify: 1,
 		lost: null
 	};
 }
 
-// where a ship saved before ships had a place within their system is: at the edge it came in at, behind the star on its heading,
-// or at the station it is docked at or the planet it orbits
-function placed(saved: Partial<Ship>): Position | null {
-	const system = saved.system ? findSystem(saved.system) : null;
-	const heading = saved.heading ?? 0;
-	if (system && saved.edge) {
-		return { x: -Math.cos(heading) * edgeOf(system), y: -Math.sin(heading) * edgeOf(system) };
-	} else if (system) {
-		return placeSpot({ system, planet: system.planets.find(planet => planet.name === saved.orbit) ?? null, station: system.stations?.find(station => station.name === saved.docked) ?? null, wormhole: null });
-	}
-	return null;
-}
-
-// the saved ship, over a new one so anything the file lacks takes its starting value, with the main viewer on as the computer
-// starts, its place in its system worked out when the file is from before ships had one, and in the berth of the station it is
-// docked at, facing along the bay
+// the saved ship over a new one, so anything the file lacks takes its starting value, or a new ship when the file is from before ships
+// kept where they are as one state; with the main viewer on as the computer starts, and in the berth of the station it is docked at,
+// facing along the bay
 const saved: Partial<Ship> = stored("ship", {}),
-		dockedAt = saved.system && saved.docked ? findSystem(saved.system)?.stations?.find(station => station.name === saved.docked) : undefined;
+		kept: Partial<Ship> = saved.at ? saved : {},
+		dockedAt = kept.at?.state === "docked" ? { system: findSystem(kept.at.system)!, station: kept.at.station } : null,
+		station = dockedAt?.system.stations?.find(item => item.name === dockedAt.station),
+		docking = dockedAt && station ? berth(dockedAt.system, station) : null;
 export const ship: Ship = {
 	...launch(),
-	...saved,
+	...kept,
 	viewer: true,
-	..."system" in saved && !("local" in saved) ? { local: placed(saved) } : {},
-	...dockedAt ? berth(findSystem(saved.system!)!, dockedAt) : {}
+	...dockedAt && docking ? { at: { state: "docked", system: dockedAt.system.name, station: dockedAt.station, local: docking.local }, heading: docking.heading } : {}
 };
 export function save(): void {
 	store("ship", ship);
@@ -150,15 +146,49 @@ export function progress(course: Course): number {
 	return along(legOf(course), Date.now() / 1000);
 }
 
+// the course the ship is on, or null when it is not under way
+export function currentCourse(): Course | null {
+	return ship.at.state === "underway" ? ship.at.course : null;
+}
+
+// the wormhole the ship is passing through, or null
+export function currentTransit(): Transit | null {
+	return ship.at.state === "transit" ? ship.at.transit : null;
+}
+
+// the station the ship is docked at, or null
+export function dockedStation(): string | null {
+	return ship.at.state === "docked" ? ship.at.station : null;
+}
+
+// the planet the ship orbits: the one it is in orbit of, or the one the station it is docked at orbits, or null
+export function orbitedPlanet(): string | null {
+	const at = ship.at;
+	return at.state === "orbit" ? at.planet
+		: at.state === "docked" ? findSystem(at.system)?.stations?.find(item => item.name === at.station)?.orbit ?? null
+		: null;
+}
+
+// the system the ship is at rest in and its place there, docked, in orbit, holding position or at the edge, or null
+export function settled(): { system: string; local: Position } | null {
+	const at = ship.at;
+	return at.state === "docked" || at.state === "orbit" || at.state === "holding" || at.state === "edge" ? { system: at.system, local: at.local } : null;
+}
+
 // where the ship is now, part way along its course at warp
 export function here(): Position {
-	const course = ship.course;
+	const course = currentCourse();
 	if (course && course.warp) {
 		const target = findSystem(course.system)!;
 		const done = progress(course);
 		return { x: course.from.x + (target.x - course.from.x) * done, y: course.from.y + (target.y - course.from.y) * done };
 	}
 	return ship.position;
+}
+
+// whether repairs are going on now, rather than waiting for the breaches to be sealed
+export function repairing(): boolean {
+	return ship.repairs.state !== "none" && !ship.breaches.length;
 }
 
 // whether a part of the ship is working

@@ -19,6 +19,14 @@ export function shipTime(hours: number): string {
 	return units.format(parts.filter(([count]) => count > 0).map(([count, unit]) => amount(count, unit)));
 }
 
+// a length of time as said, to the nearest second, in hours, minutes and seconds, leaving out parts that are none, as in "4 minutes 55
+// seconds"
+export function spokenDuration(seconds: number): string {
+	const whole = Math.round(seconds),
+			parts: [number, "hour" | "minute" | "second"][] = [[Math.floor(whole / 3600), "hour"], [Math.floor(whole % 3600 / 60), "minute"], [whole % 60, "second"]];
+	return parts.filter(([count]) => count > 0).map(([count, unit]) => amount(count, unit)).join(" ") || amount(0, "second");
+}
+
 // a fraction of full impulse as said
 export function impulseName(fraction: number): string {
 	return fraction === 1 ? "full impulse" : fraction === 0.5 ? "half impulse" : "one quarter impulse";
