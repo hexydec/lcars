@@ -1,7 +1,2 @@
 node_modules/
 dist/
-cache/
-piper/
-models/
-config.local.json
-memory/
