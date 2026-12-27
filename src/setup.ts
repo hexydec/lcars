@@ -10,16 +10,17 @@ type Page = "general" | "decks" | "crew";
 const panel = element(".lcars__panel--setup"),
 		dom = {
 			form: panel.querySelector<HTMLFormElement>(".lcars__setup")!,
-			model: panel.querySelector<HTMLSelectElement>("[name=model]")!,
+			save: panel.querySelector<HTMLButtonElement>(".lcars__setup-actions [type=submit]")!,
 			message: panel.querySelector<HTMLElement>(".lcars__setup-message")!,
 			stardate: panel.querySelector<HTMLElement>(".lcars__stardate")!,
 			tabs: panel.querySelectorAll<HTMLButtonElement>("[data-tab]"),
 			pages: panel.querySelectorAll<HTMLElement>("[data-page]")
 		};
 
-// the settings being edited, once loaded, and the page of them shown
+// the settings being edited, once loaded, the page of them shown, and what to do once they are saved on the startup screen
 let settings: Settings | null = null,
-		page: Page = "general";
+		page: Page = "general",
+		setUp: (() => void) | null = null;
 
 function field(name: string): HTMLInputElement {
 	return dom.form.elements.namedItem(name) as HTMLInputElement;
@@ -49,15 +50,15 @@ function showStardate(): void {
 	dom.stardate.textContent = built ? `Stardate ${stardate(built)}` : "";
 }
 
-// fill the form with the saved settings, listing the saved model even when the LLM server does not have it
-function fill(saved: Settings, models: string[]): void {
+// fill the form with the saved settings, the code left empty, as only its hash is kept, saying whether one is set
+function fill(saved: Settings): void {
 	settings = saved;
-	dom.model.replaceChildren(...[...new Set([saved.model, ...models])].map(name => new Option(name, name)));
-	dom.model.value = saved.model;
 	field("name").value = saved.ship.name;
 	field("built").value = saved.ship.built;
 	showStardate();
-	field("root").value = saved.music.root;
+	field("home").value = saved.home;
+	field("code").value = "";
+	field("code").placeholder = saved.coded ? "Set: enter a new one to change it" : "Not set";
 	showPage(page);
 }
 
@@ -65,27 +66,22 @@ function fill(saved: Settings, models: string[]): void {
 function entered(edited: Settings): Settings {
 	return {
 		...edited,
-		model: dom.model.value,
 		ship: {
 			...edited.ship,
 			name: field("name").value.trim(),
 			built: field("built").value
 		},
 		crew: edited.crew.map(person => ({ ...person, name: person.name.trim(), rank: person.rank.trim(), bio: person.bio.trim() })),
-		music: { root: field("root").value.trim() }
+		home: field("home").value.trim(),
+		code: field("code").value.trim()
 	};
 }
 
-// load the saved settings each time the panel is shown, so a save made earlier shows before the restart
+// load the saved settings each time the panel is shown
 function load(): void {
 	report("", false);
 	loadSettings()
-		.then(({ settings: saved, models }) => {
-			fill(saved, models);
-			if (!models.length) {
-				report("The LLM server could not be reached, so only the saved model is listed.", true);
-			}
-		})
+		.then(fill)
 		.catch((error: Error) => report(error.message, true));
 }
 
@@ -106,15 +102,36 @@ panel.querySelector("[data-add=person]")!.addEventListener("click", () => {
 	}
 });
 
-// save the settings, which take effect when the computer core restarts
+// save the settings, which take effect when the page is reloaded, or at once when set up on the startup screen
 dom.form.addEventListener("submit", event => {
 	event.preventDefault();
 	if (settings) {
 		saveSettings(entered(settings))
-			.then(() => report("Saved to config.local.json. Restart the computer core to apply.", false))
+			.then(() => setUp ? setUp() : report("Saved. Reload to apply.", false))
 			.catch((error: Error) => report(error.message, true));
 	}
 });
+
+// on a first visit, the panel shown on the startup screen in a place given, filled with the defaults, until it is saved, then put back
+export function setUpFirst(place: HTMLElement): Promise<void> {
+	const parent = panel.parentElement!,
+			next = panel.nextSibling;
+	place.append(panel);
+	place.hidden = false;
+	panel.hidden = false;
+	dom.save.textContent = "Done";
+	load();
+	return new Promise(resolve => {
+		setUp = () => {
+			setUp = null;
+			place.hidden = true;
+			panel.hidden = true;
+			dom.save.textContent = "Save";
+			parent.insertBefore(panel, next);
+			resolve();
+		};
+	});
+}
 
 register("setup", panel, element<HTMLButtonElement>("[data-action=setup]"), visible => {
 	if (visible) {

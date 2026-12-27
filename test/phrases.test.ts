@@ -1,27 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import tree from "../commands.json" with { type: "json" };
-import { handlers } from "../server/commands.ts";
-import { subscribe } from "../server/events.ts";
+import { handlers } from "../core/commands.ts";
+import { subscribe } from "../core/events.ts";
 import { route, run } from "./helpers.ts";
 
 // a node of the phrase tree, as commands.json writes it
 type Node = { keywords: string[]; command?: string | string[]; next?: Node[] };
 
-// the panels the browser is told to show while something is said, with what each points out, by listening while it is carried out
+// the panels the interface is told to show while something is said, with what each points out, by listening while it is carried out
 function panels(text: string): Promise<unknown[]> {
-	const shown: unknown[] = [];
-	let closing = () => {};
-	subscribe({
-		writeHead() {},
-		write(data: string) {
-			const event = JSON.parse(/^data: (.*)/.exec(data)?.[1] ?? "null");
-			shown.push(...event?.type === "panel" ? [event] : []);
-		},
-		on(name: string, done: () => void) {
-			closing = done;
-		}
-	} as never);
+	const shown: unknown[] = [],
+			closing = subscribe(event => {
+				shown.push(...event.type === "panel" ? [event] : []);
+			});
 	return run(text).then(() => {
 		closing();
 		return shown;
@@ -85,11 +77,10 @@ describe("the phrase tree", () => {
 		assert.equal((await run("where is Narnia")).reply, "Unable to locate narnia.");
 		assert.equal((await run("set the table")).reply, "Set what?");
 		assert.equal((await run("scan the gamma quadrant")).reply, "Unable to locate gamma quadrant.");
-		assert.equal((await run("pause")).reply, "No music is queued.");
 	});
 });
 
-describe("timers and the music library", () => {
+describe("timers", () => {
 	it("sets, lists and cancels timers and reminders from how they are said", async () => {
 		assert.equal((await run("cancel the timer")).reply, "No timers or reminders are set.");
 		assert.equal((await run("set a timer")).reply, "Please specify a duration.");
@@ -112,9 +103,4 @@ describe("timers and the music library", () => {
 		assert.equal((await run("cancel all timers")).reply, "6 timers and reminders cancelled.");
 	});
 
-	it("searches the music library for what follows", async () => {
-		assert.equal(route("do we have any music by the prodigy"), "search_music");
-		assert.equal(route("search for music by the prodigy"), "search_music");
-		assert.equal((await run("search music")).reply, "Please specify what to search for.");
-	});
 });

@@ -1,21 +1,20 @@
 {
-	"port": 3001,
 	"historyLength": 10,
 	"llm": {
-		"url": "http://127.0.0.1:11434/v1",
-		"model": "granite4:350m",
-		"extractModel": "granite4:350m",
+		"model": "onnx-community/granite-4.0-350m-ONNX-web",
+		"dtype": "fp16",
+		"size": 709,
 		"replyTokens": 200,
-		"options": {
-			"keep_alive": "30m",
-			"reasoning_effort": "none",
-			"temperature": 0.2
-		}
+		"temperature": 0.2
+	},
+	"listen": {
+		"model": "onnx-community/moonshine-tiny-ONNX",
+		"vad": "onnx-community/silero-vad",
+		"dtype": "q8",
+		"size": 28
 	},
 	"piper": {
-		"bin": "piper/piper.exe",
-		"model": "models/en_US-fedcomp-medium.onnx",
-		"args": [],
+		"model": "https://huggingface.co/fox3000foxy/piper-voices-collection/resolve/main/sparky-vision--fedcomp/en_US-fedcomp-medium.onnx.onnx",
 		"pronounce": {
 			"Qo'noS": "Kronos",
 			"Ty'Gokor": "Tie Go core",
@@ -94,24 +93,28 @@
 			"XIX": "19",
 			"XX": "20"
 		},
+		"inference": {
+			"computer": {
+				"length_scale": 1.1
+			}
+		},
 		"voices": {
-			"admiral": "models/en_US-picard_7399-medium.onnx"
+			"admiral": "https://huggingface.co/fox3000foxy/piper-voices-collection/resolve/main/dividebysandwich--piper-voice-models/Picard_en_US-picard_7399-medium.onnx.onnx",
+			"thorlian": "https://huggingface.co/vishalrao8/piper-jarvis-high/resolve/main/en_GB-jarvis-high.onnx"
 		}
 	},
 	"search": {
-		"url": "http://127.0.0.1:11434",
-		"model": "mxbai-embed-large",
-		"index": "cache/memory-index.json",
+		"model": "mixedbread-ai/mxbai-embed-xsmall-v1",
+		"dtype": "q8",
+		"size": 24,
 		"recall": 3,
-		"recallScore": 0.55,
+		"recallScore": 0.4,
 		"articleSentences": 3,
-		"articleScore": 0.7,
+		"articleScore": 0.5,
 		"wholeFile": 1000
 	},
 	"commands": {
-		"model": "mxbai-embed-large",
-		"index": "cache/command-index.json",
-		"minScore": 0.78
+		"minScore": 0.55
 	},
 	"weather": {
 		"place": "London",
@@ -121,19 +124,19 @@
 	"news": {
 		"count": 5,
 		"feeds": {
-			"top": "https://feeds.bbci.co.uk/news/rss.xml",
-			"technology": "https://feeds.bbci.co.uk/news/technology/rss.xml"
+			"top": "https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml",
+			"world": "https://rss.nytimes.com/services/xml/rss/nyt/World.xml",
+			"technology": "https://rss.nytimes.com/services/xml/rss/nyt/Technology.xml",
+			"science": "https://rss.nytimes.com/services/xml/rss/nyt/Science.xml"
 		}
 	},
 	"memory": {
-		"root": "memory",
 		"protected": [
 			"core"
 		],
 		"classified": "data/classified",
 		"notes": "data/notes.md"
 	},
-	"userAgent": "LCARS-Computer/0.1 (https://github.com/hexydec/lcars/)",
 	"memoryAlpha": {
 		"url": "https://memory-alpha.fandom.com"
 	},
@@ -141,21 +144,9 @@
 		"url": "https://en.wikipedia.org",
 		"sentences": 3
 	},
-	"calendar": {
-		"url": "",
-		"days": 7
-	},
-	"timers": {
-		"file": "cache/timers.json"
-	},
-	"music": {
-		"root": "",
-		"queue": 200
-	},
 	"ship": {
 		"name": "USS Kestrel",
 		"built": "2365-04-22",
-		"file": "cache/ship.json",
 		"start": "Earth Spacedock",
 		"decks": [
 			{ "rooms": [
@@ -256,15 +247,7 @@
 		}
 	],
 	"comms": {
-		"file": "cache/comms.json",
 		"keep": 50
-	},
-	"missions": {
-		"folder": "missions"
-	},
-	"starmap": {
-		"discovered": "cache/discovered.json",
-		"beacons": "cache/beacons.json"
 	},
 	"selfDestruct": {
 		"minutes": 5,

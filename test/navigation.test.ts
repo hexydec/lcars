@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
-import { subscribe } from "../server/events.ts";
-import { addContact, findContact, loseContact, setReadings } from "../server/ship/contacts.ts";
-import { legOf, ship } from "../server/ship/model.ts";
-import { laidInCourse, location, navigationState } from "../server/ship/navigation.ts";
-import { shipValues } from "../server/ship/systems.ts";
-import { bayHeading, baySpot, beaconsIn, chart, discover, distance, edgeOf, findPlace, forget, findSystem, known, placeBeacon, spot, stationSpot, systems, wormholeSpot, type Position } from "../server/starmap.ts";
+import { subscribe } from "../core/events.ts";
+import { addContact, findContact, loseContact, setReadings } from "../core/ship/contacts.ts";
+import { legOf, ship } from "../core/ship/model.ts";
+import { laidInCourse, location, navigationState } from "../core/ship/navigation.ts";
+import { shipValues } from "../core/ship/systems.ts";
+import { bayHeading, baySpot, beaconsIn, chart, discover, distance, edgeOf, findPlace, forget, findSystem, known, placeBeacon, spot, stationSpot, systems, wormholeSpot, type Position } from "../core/starmap.ts";
 import { berthAt, clearing, lineUp } from "../shared/dock.ts";
-import { asking, setCondition, state } from "../server/state.ts";
+import { asking, setCondition, state } from "../core/state.ts";
 import { along, berthing, drawnFrom, ends, shortest, turnFor, unberthing, way } from "../shared/motion.ts";
 import type { ShipView } from "../shared/view.ts";
 import { route, run } from "./helpers.ts";
@@ -27,21 +27,12 @@ function towards(from: Position, to: Position): number {
 	return Math.atan2(to.y - from.y, to.x - from.x);
 }
 
-// the ship as the browser is sent it, by connecting just long enough to be sent it
+// the ship as the interface is sent it, by listening just long enough to be sent it
 function seen(): ShipView {
-	let found: ShipView | null = null,
-			closing = () => {};
-	subscribe({
-		writeHead() {},
-		write(text: string) {
-			const event = JSON.parse(/^data: (.*)/.exec(text)?.[1] ?? "null");
-			found = event?.type === "ship" ? event.ship : found;
-		},
-		on(name: string, done: () => void) {
-			closing = done;
-		}
-	} as never);
-	closing();
+	let found: ShipView | null = null;
+	subscribe(event => {
+		found = event.type === "ship" ? event.ship : found;
+	})();
 	return found!;
 }
 

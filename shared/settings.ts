@@ -34,11 +34,14 @@ export type Rule = { days: Day[]; from: string; to: string; place: string };
 // a crew member, the id of the quarters they sleep in, if any, and their schedule
 export type Person = { name: string; rank: string; bio: string; quarters: string | null; schedule: Rule[] };
 
+// the settings the setup panel edits: the ship and its crew, the home town the weather is for, a new authorisation code, empty to keep
+// the one set, and whether one is set
 export type Settings = {
-	model: string;
 	ship: { name: string; built: string; decks: Deck[] };
 	crew: Person[];
-	music: { root: string };
+	home: string;
+	code: string;
+	coded: boolean;
 };
 
 // a crew member's name with their rank, as they are called

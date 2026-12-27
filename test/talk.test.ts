@@ -1,19 +1,7 @@
 import assert from "node:assert/strict";
-import { describe, it, mock } from "node:test";
+import { describe, it } from "node:test";
 import "./setup.ts";
-import { opening, respond, stockReplies, type Talk } from "../server/talk.ts";
-
-// a stand-in for the embedding model: each word counted in one of a fixed number of places, so sentences sharing words lie close
-function vector(text: string): number[] {
-	return text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).reduce((counts, word) => {
-		const place = [...word].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 512, 7);
-		counts[place]++;
-		return counts;
-	}, Array<number>(512).fill(0));
-}
-
-// the embedding model answered by its stand-in
-mock.method(globalThis, "fetch", (url: string, init: { body: string }) => Promise.resolve(new Response(JSON.stringify({ embeddings: (JSON.parse(init.body).input as string[]).map(vector) }))));
+import { opening, respond, stockReplies, type Talk } from "../core/talk.ts";
 
 const talk: Talk = {
 	from: "First Speaker Anoth",

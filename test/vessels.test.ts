@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import { clearMessages } from "../server/comms.ts";
-import config from "../server/config.ts";
-import { launch, ship } from "../server/ship/model.ts";
-import { addVessel, clearSpace } from "../server/ship/programs.ts";
-import { vessels, vesselValues, type Vessel } from "../server/ship/vessels.ts";
+import { clearMessages } from "../core/comms.ts";
+import config from "../core/config.ts";
+import { launch, ship } from "../core/ship/model.ts";
+import { addVessel, clearSpace } from "../core/ship/programs.ts";
+import { vessels, vesselValues, type Vessel } from "../core/ship/vessels.ts";
 import { run } from "./helpers.ts";
 
 // the clock moved on a second at a time, as the vessels' programs run each second, until a test passes or so many seconds have gone

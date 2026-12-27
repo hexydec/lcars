@@ -1,9 +1,9 @@
 import { context, load, master, play } from "./audio.ts";
 import { on } from "./events.ts";
 
-const folder = "/sounds/trekcore/";
+const folder = "sounds/";
 
-// sound effects, each a list of files of which one is picked at random; replace these with your own recordings
+// sound effects from TrekCore, credited in the credits panel, each a list of files of which one is picked at random
 const files = {
 	received: ["computerbeep_20.mp3", "computerbeep_75.mp3"],
 	processing: [

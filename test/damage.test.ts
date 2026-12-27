@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import config from "../server/config.ts";
-import { hit, offlineList, recharge, type Build, type Craft } from "../server/ship/damage.ts";
-import { launch, ship } from "../server/ship/model.ts";
-import { enterWormhole } from "../server/ship/navigation.ts";
-import { damageReport, hitShip } from "../server/ship/systems.ts";
-import { findSystem } from "../server/starmap.ts";
+import config from "../core/config.ts";
+import { hit, offlineList, recharge, type Build, type Craft } from "../core/ship/damage.ts";
+import { launch, ship } from "../core/ship/model.ts";
+import { enterWormhole } from "../core/ship/navigation.ts";
+import { damageReport, hitShip } from "../core/ship/systems.ts";
+import { findSystem } from "../core/starmap.ts";
 import { run } from "./helpers.ts";
 
 // a craft built simply: shields holding 100, a hull that 400 takes from whole to failing, plating taking half off, and the

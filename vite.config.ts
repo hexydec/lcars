@@ -1,20 +1,13 @@
 import { defineConfig } from "vite";
-import config from "./config.json" with { type: "json" };
+
+// the page is served from any folder, and isolated from other origins so the models can run on several threads, as the hosting's own
+// headers do in public/.htaccess
+const isolated = { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "credentialless" };
 
 export default defineConfig({
-	server: {
-		proxy: {
-			"/api": {
-				target: `http://127.0.0.1:${config.port}`,
-
-				// a stream already under way from the computer core, such as its events, ends when the computer core drops it, as when it
-				// restarts, so the browser connects again rather than waiting on a stream with nothing more to come
-				configure: proxy => proxy.on("error", (_error, _request, response) => {
-					if ("headersSent" in response && response.headersSent) {
-						response.end();
-					}
-				})
-			}
-		}
-	}
+	base: "./",
+	server: { headers: isolated },
+	preview: { headers: isolated },
+	worker: { format: "es" },
+	build: { target: "es2023" }
 });

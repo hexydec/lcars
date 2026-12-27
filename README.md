@@ -1,51 +1,23 @@
 # Computer
 
-An LCARS ship's computer that runs entirely on your machine. It listens for the wake word "computer", answers with a local LLM, speaks with a local voice, and keeps long-term memory as Markdown files.
+An LCARS ship's computer that runs entirely in the browser. It listens for the wake word "computer", carries out commands, speaks with a Piper voice, and keeps long-term memory of what you tell it. There is no server of its own: the voices and models are downloaded once from Hugging Face and run on the visitor's own machine.
 
-- **Listening:** Firefox 160+ on-device speech recognition.
-- **Thinking:** a phrase tree that carries out most commands without a language model, with small local models to recognise other ways of saying them, pick out what they need, look things up and talk.
-- **Speaking:** Piper, shaped in the browser with a filter and short echo.
+- **Listening:** the microphone goes through Silero's voice activity model, which cuts it into phrases, and Moonshine writes each one down.
+- **Thinking:** a phrase tree carries out most commands. An embedding model, mxbai-embed-xsmall, recognises other ways of saying them, sorts questions and searches memory. Where the graphics card can run it, IBM's Granite 4.0 350M can be loaded to talk freely.
+- **Speaking:** Piper voices, run with ONNX Runtime, shaped with a filter and short echo.
 
-Replies are streamed. Each sentence is voiced as soon as the model finishes writing it, and plays while the next is still being generated.
+Each sentence of a reply is voiced as soon as it is ready, and plays while the next is still being voiced.
 
-## Requirements
-
-1. **Node 22.18+**. The server runs its TypeScript directly with Node.
-2. **An LLM server** with an OpenAI-compatible API that can answer in the shape of a JSON schema (`response_format`), such as Ollama. Set `llm.url` in `config.json`. `llm.model` summarises what is looked up and talks; `llm.extractModel` picks out the parts of commands and sorts questions. Both are `granite4:350m`, so it runs on almost anything; a larger `llm.model` talks better. `llm.replyTokens` cuts a reply off at that length, as a small model can repeat itself. Anything in `llm.options` is added to every request.
-   - **openset-llm** in WSL2: fast CPU inference for the Bonsai models. Install it with the 4b model, then start it:
-     ```
-     curl -fsSL https://raw.githubusercontent.com/opensetlabs/openset-llm/main/get.sh | OPENSET_LLM_MODEL=4b bash
-     openset-llm serve
-     ```
-     Set `llm.url` to `http://127.0.0.1:8080/v1`.
-   - **Ollama**: set `llm.url` to `http://127.0.0.1:11434/v1` and pull `granite4:350m` for `llm.model` and `llm.extractModel`. `"keep_alive": "30m"` in `llm.options` keeps the model loaded, with its cache, for 30 idle minutes instead of Ollama's default 5. Use `-1` to keep it loaded indefinitely.
-
-   When it starts, and whenever the chat prompt changes, the server sends the chat prompt to `llm.model` and loads `llm.extractModel`, so the first question doesn't have to wait for either.
-3. **Ollama** for memory search and recognising commands, whichever LLM server you use. Setup pulls the embedding model, `mxbai-embed-large`, if Ollama is installed. Both use the same model: with two, Ollama swaps them in and out of a small GPU, which adds seconds to every question.
-4. **Firefox 160 or later.** The first time you switch voice commands on, Firefox downloads its English speech model.
-
-Setup installs [Piper](https://github.com/rhasspy/piper/releases) into `piper/`, choosing the release for your OS and processor. It also downloads the voice model into `models/`, next to its `.onnx.json` settings, which are in git, and the admiral's voice for missions from [piper-voice-models](https://github.com/dividebysandwich/piper-voice-models/tree/main/Picard). Paths in the `piper` section of `config.json` are relative to the project folder. On macOS and Linux the program is `piper/piper`, so set `piper.bin` to that in `config.local.json`.
-
-### Private settings
-
-Settings you don't want in git go in `config.local.json`, which is gitignored. Setup copies `config.local.sample.json` to start it. Fill in your home location for the weather, your calendar link, your authorisation code and your music folder. Its values are merged over `config.json` when the server starts, so it only needs the keys you're changing.
-
-The **Setup** button at the bottom right of the screen opens a panel for the most common settings: the model, chosen from those the LLM server has, the ship's name, the music folder, the ship's decks and rooms, and the crew (see [Ship designer and crew manager](#ship-designer-and-crew-manager)). It saves them to `config.local.json`, and they take effect when the server restarts. `npm run dev` restarts it by itself.
-
-### Memory banks
-
-Your memory lives in `memory/`, which is gitignored, as it holds your ship, crew and everything the computer records. Setup copies `memory-sample/` to `memory/` to start. Then edit the ship and crew files in `memory/core/` to make it yours.
-
-## Running
+## Running it
 
 ```
-npm run setup
+npm install
 npm run dev
 ```
 
-`npm run setup` installs the packages, copies `config.local.sample.json` to `config.local.json` and `memory-sample/` to `memory/`, downloads the sounds, Piper and the voices, pulls the embedding models for memory search and for recognising commands, and builds `dist/`. It skips anything already done, so run it again after an update.
+Open the Vite URL. The startup screen lists what will be downloaded: speech recognition, the embedding model for commands and memory, and three voices, the computer's, the admiral's and the Thorlian commander's, about 300 MB in all. Where the browser has WebGPU with 16-bit floats in its shaders, it also offers conversation, a further 709 MB. Press **Engage** to load them. Once the computer's voice is loaded, it voices its stock sentences, the last row, so it is free to listen and reply once the interface is up. Each row shows its progress. On a first visit, the setup panel opens beside them, filled with the defaults from `config.json`, so the ship and crew can be set up while they load, or kept as they are with **Done**. The interface comes up once all are loaded and the setup is done. They are kept in the browser's cache, so later visits load from there, though they still need Engage, as the page may only start sound after a press. Speech recognition is left out where the browser can't use the microphone.
 
-Open the Vite URL in Firefox. Click **Voice off**, beside the command box, to switch on the microphone. It turns green and reads Voice on. Then:
+Click **Voice off**, beside the command box, to switch on the microphone. It turns green and reads Voice on. Then:
 
 - Say "Computer, what is the length of the ship?" as a single phrase, or
 - Say "Computer", wait for the chirp, then give the command within 8 seconds.
@@ -56,74 +28,84 @@ The **Help** button, beside Setup at the bottom, shows what the computer can do,
 
 To cancel, press Escape, or **Cancel**, which takes the place of Execute while the computer carries out a command or speaks. This stops the command being carried out and anything being said. It also drops a request waiting for the authorisation code. While the computer is listening, you can say "cancel", "never mind", "belay that", "disregard" or "forget it" instead. The microphone is off while the computer works and speaks, so use the button or Escape then. Anything the command already did, such as writing to memory, stays done. **Sound on**, beside the status lamp in the top bar, mutes all of the computer's sound, and reads Muted while it does.
 
-For production, run `npm run build` then `npm start`. The server then serves `dist/` on the port set in `config.json`.
+## Hosting
 
-### How commands are recognised
+`npm run build` writes the site to `dist/`, which can be served from any folder of any web server. Serve it with these two headers, which isolate the page from other origins so the models can run on several threads:
 
-Most commands are carried out without the language model. `commands.json` holds them in three parts:
+```
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Embedder-Policy: credentialless
+```
+
+`public/.htaccess` sets them on Apache, and is copied into `dist/`. `npm run dev` and `npm run preview` set them too. Without them it still works, on one thread. Serve it over HTTPS, or from localhost, as browsers only give the microphone, the cache and WebGPU to secure pages.
+
+The site serves the ONNX Runtime itself, one copy that the voices, the voice activity model and Transformers.js all share. Each visitor's browser fetches the rest itself: the voices and models from Hugging Face, the weather from Open-Meteo, headlines from The New York Times, and look-ups from Memory Alpha and Wikipedia.
+
+### Settings
+
+`config.json` holds the defaults, built into the site. The **Setup** button at the bottom right opens a panel for the settings each visitor makes their own: the ship's name and when it was built, the home town the weather is for, the authorisation code, the ship's decks and rooms, and the crew (see [Ship designer and crew manager](#ship-designer-and-crew-manager)). They are kept in the browser's local storage, over `config.json`. Those set up on the startup screen take effect at once; changes made later with the Setup button take effect when the page is reloaded.
+
+### What the browser keeps
+
+The ship, its discoveries and beacons, messages, timers, settings and everything written to memory are kept in the browser's local storage, under names starting `lcars.`. The downloads, voiced lines and embedding vectors are in its cache. Clearing the site's data in the browser starts everything again.
+
+## How commands are recognised
+
+Commands are carried out without the language model. `commands.json` holds them in four parts:
 
 - **`fluff`:** words passed over at the start and end, such as "computer, could you" and "thank you".
 - **`modes`:** a tree for each mode the computer can be in. Each level is a list of keywords, and the one matching furthest wins. It then leads to a command, or to the next level. Once a keyword has matched there is no going back.
-- **`commands`:** each command's group. Where a command needs something from what was said, such as a destination, its `entities` name and describe each part. Its `examples` are other ways of saying it. `otherwise` names where it hands over when what it needs can't be found.
+- **`commands`:** each command's group. Where a command needs something from what was said, such as a destination, its `entities` name each part and its kind: `place`, `crew`, or `said` for anything else. Its `examples` are other ways of saying it. `otherwise` names where it hands over when what it needs can't be found.
+- **`triage`:** examples of questions of fact and of anything else, to sort what no command takes.
 
 What is said goes through these steps, each a small job:
 
 1. **The tree.** Most commands are recognised here, with the words after their keywords.
-2. **The examples.** A sentence the tree doesn't know is compared with every command's examples. So is one that stops partway down a branch, such as "activate deflectors", but only with the branch's own commands. Each example is embedded with `commands.model` (`mxbai-embed-large`), and stored in `commands.index` so only new examples are embedded. The command with the nearest example is carried out when it scores at least `commands.minScore`. Otherwise the branch gives its reply, such as "Set what?", and anything else goes on to step 5. The server logs the nearest command and its score for each sentence, so a phrase that falls short can be added as an example. The self-destruct commands have no examples, so they are never carried out from a near match.
-3. **The details.** A command reached by the tree reads what it needs from the words after its keywords. When those aren't enough, or it was recognised by its examples, `llm.extractModel` picks its `entities` out of the whole sentence. A part is only kept if at least half its words were said, as the small model sometimes makes things up.
-4. **Hand-over.** A command that still can't find what it needs hands over to its `otherwise`. "Where is", "tell me about" and crew locations hand over to `look_up` when the name isn't on the star chart or aboard: it searches memory, then [Memory Alpha](https://memory-alpha.fandom.com/) (`memoryAlpha.url`), the Star Trek wiki, so the Star Trek universe comes first, then Wikipedia for the real world. Memory is used when a line scores at least `search.recallScore` against the question. Memory Alpha is asked once per question: its search gives the openings of the eight best matches, leaving out disambiguation pages and articles about the shows themselves. The article chosen is the one named what was asked about, as "Worf" is for "who is worf" (before "Worf (Colonel)"), or else the one whose first sentence is nearest the question. Wikipedia gives the opening of its best match. The `search.articleSentences` sentences nearest the question are kept, when the article is named what was asked about or the nearest scores at least `search.articleScore`; otherwise the next source is tried. A Wikipedia article that mentions Star Trek loses its sentences about it being fictional or acted, so the computer speaks of it as real. So Memory Alpha answers Star Trek questions, and a real-world question it has only a thin article on, such as the capital of France, goes on to Wikipedia. `llm.model` summarises what was kept, speaking of Star Trek as real. When none answers it, the command says what it couldn't find, such as "Unable to locate Remy."
+2. **The examples.** A sentence the tree doesn't know is compared with every command's examples. So is one that stops partway down a branch, such as "activate deflectors", but only with the branch's own commands. Each example is embedded with `search.model` (`mxbai-embed-xsmall`), and the vectors kept in the browser's cache so only new examples are embedded. The command with the nearest example is carried out when it scores at least `commands.minScore`. Otherwise the branch gives its reply, such as "Set what?", and anything else goes on to step 5. The browser's console logs the nearest command and its score for each sentence, so a phrase that falls short can be added as an example. The self-destruct commands have no examples, so they are never carried out from a near match.
+3. **The details.** A command reached by the tree reads what it needs from the words after its keywords. When those aren't enough, or it was recognised by its examples, its `entities` are found in the whole sentence. A `place` or `crew` part is the longest run of words that is a place on the star chart or a member of the crew, wherever it was said, unless the tree read that part already, so "the transwarp conduit" isn't cut down to "conduit". The rest are read as the command reads the words after its keywords.
+4. **Hand-over.** A command that still can't find what it needs hands over to its `otherwise`. "Where is", "tell me about" and crew locations hand over to `look_up` when the name isn't on the star chart or aboard: it searches memory, then [Memory Alpha](https://memory-alpha.fandom.com/) (`memoryAlpha.url`), the Star Trek wiki, so the Star Trek universe comes first, then Wikipedia for the real world. Memory is used when a line scores at least `search.recallScore` against the question. Memory Alpha is asked once per question: its search gives the openings of the eight best matches, leaving out disambiguation pages and articles about the shows themselves. The article chosen is the one named what was asked about, as "Worf" is for "who is worf" (before "Worf (Colonel)"), or else the one whose first sentence is nearest the question. Wikipedia gives the opening of its best match. The `search.articleSentences` sentences nearest the question are kept, when the article is named what was asked about or the nearest scores at least `search.articleScore`; otherwise the next source is tried. A Wikipedia article that mentions Star Trek loses its sentences about it being fictional or acted, so the computer speaks of it as real. So Memory Alpha answers Star Trek questions, and a real-world question it has only a thin article on, such as the capital of France, goes on to Wikipedia. The sentences kept are read out as they were written. When none answers it, the command says what it couldn't find, such as "Unable to locate Remy."
 5. **Questions.** A question the tree knows by how it starts, such as "what is", "who was", "explain", "how do you" or "what does … mean", is looked up the same way, about the words after it, so "how do you make wine" looks up "make wine". "Is …" and "are …" questions are only compared with commands that report, such as `ship_status` for "are the shields up". "Can we …" asks whether the ship is able to: "can we fire" gives `weapons_status`, "can we go to warp" gives `helm_status`, and "can we get to Vulcan" gives `distance`. So a question is never carried out as an order. When nothing answers a question of fact, the computer says "That information is not available." rather than guessing, as when a word was misheard.
-6. **Anything else.** `llm.extractModel` sorts it into a question of fact, which is looked up the same way, or anything else, such as conversation, "why" questions and questions about the computer itself. Those are talked through by `llm.model`, which can't carry out commands itself. It is given the time, the ship's state and what memory recalls for it, and told the Star Trek universe is its reality, to state as fact only what it is sure of, and to ask for a misheard question to be restated.
+6. **Anything else.** It is sorted by the nearest of the examples under `triage` in `commands.json` into a question of fact, which is looked up the same way, or anything else, such as conversation, "why" questions and questions about the computer itself. When conversation is loaded, those are talked through by Granite (`llm.model`), which can't carry out commands itself. It is given the time, the ship's state and what memory recalls for it, and told the Star Trek universe is its reality, to state as fact only what it is sure of, and to ask for a misheard question to be restated. Otherwise the computer says "Unable to comply."
 
 ## Memory
 
-```
-memory/
-  core/   protected: you write these, the computer can only read them
-  data/   maintained by the computer
-```
+The memory banks are files of Markdown lines:
 
-- `core/index.md` is included in the chat prompt. Keep it short: it is re-read whenever it changes.
-- Every exchange is recorded in `data/logs/YYYY-MM-DD.md` by the server, without involving the model.
-- Put the computer's directives in `core/index.md`. Other reference files are found by memory search, so they needn't be listed.
+- `core/index.md` and `core/ship/specifications.md` are in `memory.json`, built into the site. They are protected: the computer can only read them. `core/index.md` holds the computer's directives and is included in the chat prompt, so keep it short. The protected folders are set by `memory.protected` in `config.json`.
+- Every exchange is recorded in `data/logs/YYYY-MM-DD.md`.
 - "Remember my favourite drink is tea" appends the note, with the date, to `memory.notes` (`data/notes.md`). The computer writes nothing else to memory but the logs.
-- The protected folders are set by `memory.protected` in `config.json`. The server refuses to write inside them, or anywhere outside `memory/`.
 - `data/logs/personal/YYYY-MM-DD.md` holds personal log entries (see below).
-- `data/classified/` (`memory.classified`) is left out of memory search, so nothing in it is recalled or sent to a model.
-- To correct a note, say it again, such as "remember my favourite drink is now coffee". The notes are dated, so the latest is the one to go by. To remove one, edit the file.
+- `data/classified/` (`memory.classified`) is left out of memory search, so nothing in it is recalled or given to a model.
+- To correct a note, say it again, such as "remember my favourite drink is now coffee". The notes are dated, so the latest is the one to go by.
+
+All but the protected files are kept in the browser's local storage, each under `lcars.memory:` and its path.
 
 ### Search
 
 Memory is searched by meaning, so "favourite drink" finds "Favorite drink: Earl Grey" and "scared of beaming" finds "Afraid of transporters".
 
-- Each line of every memory file is embedded with an Ollama embedding model. Pull it once:
-  ```
-  ollama pull mxbai-embed-large
-  ```
-- The vectors are kept in `cache/memory-index.json`. A file is re-embedded when its contents change, including when you edit it by hand. Delete the file to rebuild the index from scratch. It also rebuilds when you change `search.model`.
-- Every question is searched automatically, and up to `search.recall` lines scoring at least `search.recallScore` are added to it. Lines from `core/index.md` are left out, as it is already in the chat prompt, and so are the logs.
-- "What do you remember about the captain", and questions no command takes, search memory the same way, and `llm.model` summarises the answer from what is found.
+- Each line of every memory file is embedded with `search.model`. The vectors are kept in the browser's cache with the model that made them, so a line is embedded only once.
+- A question of fact no command takes, and "What do you remember about the captain", are answered from up to `search.recall` lines scoring at least `search.recallScore`, read out as they were written. Lines from `core/index.md` are left out, as it is in the chat prompt, and so are the logs.
+- When conversation is loaded, each thing it talks through is searched the same way, and what is recalled is given to it.
 
 ## Weather and news
 
-- **`weather`** reads current conditions and the forecast for today and tomorrow from [Open-Meteo](https://open-meteo.com/), which is free and needs no key. It also puts the readings up on the main viewer, over the ship's view, as a card each for now, today and tomorrow with an icon for the conditions. Each card comes up as its sentence is read, and any not read come up once the reply finishes. They stay until closed with the Close button or Escape, or until a transmission comes on screen. Set `weather.place`, `weather.latitude` and `weather.longitude` for your home in `config.local.json`. Only the coordinates are sent.
-- **`headlines`** reads the latest `news.count` headlines from one of the RSS feeds in `news.feeds`. Say the feed's name, such as "the technology news"; the first is the default. Add any RSS feed under a short name, such as `"sport": "https://feeds.bbci.co.uk/sport/rss.xml"`.
+- **`weather`** reads current conditions and the forecast for today and tomorrow from [Open-Meteo](https://open-meteo.com/), which is free and needs no key. It also puts the readings up on the main viewer, over the ship's view, as a card each for now, today and tomorrow with an icon for the conditions. Each card comes up as its sentence is read, and any not read come up once the reply finishes. They stay until closed with the Close button or Escape, or until a transmission comes on screen. Set the home town in the Setup panel. Its name is looked up with Open-Meteo's geocoding once, as it is saved, and only its coordinates are sent after that.
+- **`headlines`** reads the latest `news.count` headlines from one of the RSS feeds in `news.feeds`. Say the feed's name, such as "the technology news"; the first is the default. Add any RSS feed that lets other sites read it (CORS) under a short name, such as `"sport": "https://rss.nytimes.com/services/xml/rss/nyt/Sports.xml"`.
 
 ## Other commands
 
-Each is carried out on the server, without the language model. The names are those in `commands.json`, shown beside each reply.
+Each is carried out in the browser, without the language model. The names are those in `commands.json`, shown beside each reply.
 
 | Ask about | Command | Source |
 | --- | --- | --- |
 | Sunrise, sunset, daylight, UV, the moon | `daylight` | Open-Meteo forecast; moon phase is calculated |
 | Sea temperature, waves, tides | `sea` | Open-Meteo marine. Tide times are estimated from hourly sea level, so treat them as approximate |
-| Your appointments | `calendar` | Your published Outlook calendar (below) |
 | Sums and unit conversions | `calculate` | Built-in parser, no `eval`. Sums can be said in words, "twelve times seven", and converted with `<value> <unit> to <unit>` |
 | People, places, things | `wikipedia` | Wikipedia search, then the opening sentences of the article (`wikipedia.sentences`) |
-| The time, date and stardate | `time` | The server's clock |
-| Timers and reminders | `set_timer`, `list_timers`, `cancel_timer` | Kept in `cache/timers.json` |
-| A diagnostic of the computer itself | `status_report` | Processor, memory, storage, uptime, loaded models, voice, timers. Needs authorisation |
-| Music | `play_music`, `search_music`, `music_status`, `pause_music`, `resume_music`, `next_track`, `previous_track`, `stop_music` | Your music folder (below) |
+| The time, date and stardate | `time` | Your clock |
+| Timers and reminders | `set_timer`, `list_timers`, `cancel_timer` | Kept in the browser |
+| A diagnostic of the computer itself | `status_report` | Processor cores, memory, storage, uptime, the language model, voices, memory files and timers. Needs authorisation |
 | Alerts | `set_alert`, `stand_down` | |
 | A personal log | `start_personal_log`, `end_log` | |
 | Notes | `write_memory`, `search_memory` | `memory.notes`, and memory search |
@@ -135,31 +117,15 @@ Each is carried out on the server, without the language model. The names are tho
 
 "What time is it", "what is the date" and "what is the stardate" give all three. They are also sent with everything the chat model talks through, with the ship's navigation state: where it is and what it is doing, any course laid in, what is ahead and on the main viewer, the nearest planet, sensor contacts, what is in the system, the shields and the damage report. Stardates use the Kelvin timeline format: the year, then the day of the year, such as 2026.356.
 
-Requests to outside services send the `userAgent` from `config.json`. Wikipedia asks for a descriptive one with a contact URL.
-
-### Calendar
-
-In Outlook on the web, go to **Settings → Calendar → Shared calendars → Publish a calendar**. Choose the calendar and **Can view all details**, then copy the **ICS** link into `calendar.url` in `config.local.json`. Anyone with the link can read the calendar, so keep it out of git. Recurring meetings and Outlook's Windows time zone names are handled. `calendar.days` sets how far ahead the computer looks by default.
-
 ### Timers, reminders and alerts
 
-The browser keeps a connection open to `/api/events`, and the server pushes timers, reminders, alert conditions and the personal log state through it. When a timer or reminder goes off, every open browser plays an alert tone and speaks it. If no browser is open, it is held and announced when one connects.
+Timers and reminders are kept in the browser, so they go off only while the page is open. When one goes off, the computer plays an alert tone and speaks it. One that fell due while the page was closed is announced when it is next opened.
 
 Red alert turns the interface red, flashes it and sounds the klaxon four times. Yellow alert turns it amber with a single tone. Both raise the shields if they are down, and the computer says only the condition, such as "Red alert." Standing down leaves them as they are. Say "stand down" or "cancel red alert" to return to normal. The pill at the top left of the screen sets the alert too: its green, yellow and red buttons each give the spoken order, standing down for green, and the current condition is lit, with the others dimmed. A mission's alerts and the warning entering a wormhole raise the shields the same way.
 
 ### Personal log
 
 Say "Computer, begin personal log". After "Recording", everything you say is written word for word to `data/logs/personal/YYYY-MM-DD.md`, with the stardate and time. No wake word is needed and the model isn't involved. Say "Computer, end log" to finish.
-
-### Music
-
-Set `music.root` in `config.local.json` to your music folder. The server lists every `.mp3`, `.ogg`, `.opus`, `.flac`, `.m4a` and `.wav` file below it in the background when it starts, and again after 10 minutes. Titles, albums and artists are taken from the folder layout, `artist/album/01 - title.mp3`, not from tags.
-
-- **"Play The Prodigy"** or **"play The Day Is My Enemy"**: words that name a folder queue every track in it, in order. Ask for it shuffled to shuffle.
-- **"Play Destination Unknown"**: words that only match song titles queue just those songs.
-- **"Pause the music"**, **"resume"**, **"next track"**, **"previous"**, **"stop"**, **"what's playing?"**: these go to `music_control`.
-
-The **Audio** panel shows what's playing. It has a position bar, transport buttons, volume, a search box (**Play** or **Shuffle**) and the queue. Click a track to jump to it. Music plays in the browser, streamed from `/api/music/file`. It is turned down while the computer waits for a command or speaks. Every open browser follows the same player.
 
 ### Crew locations
 
@@ -171,19 +137,19 @@ A person can be named by their full name, first or last name, rank, or rank and 
 
 The **Setup** panel has three pages:
 
-- **General:** the model, the ship's name and the music folder.
+- **General:** the ship's name and when it was built, the home town the weather is for, and the authorisation code.
 - **Decks:** the ship designer. Add decks, numbered from deck 1 at the top. On each deck, add rooms: bridge, engineering, galley, astrometrics, holodeck, Ten Forward, cargo bay, quarters, bathroom or toilet, each small, medium or large. For quarters, tick who sleeps there. Every deck has a turbolift at its centre, so it isn't added as a room.
 - **Crew:** each crew member's name, rank, bio and schedule.
 
-Save writes them all to `config.local.json`, under `ship.decks` and `crew`. The defaults in `config.json` are a sample ship, the USS Kestrel. The **Ship** button on the sidebar shows the schematic: a schematic of the ship with its decks in the saucer, and the plan of the deck you pick. The schematic is labelled: each deck with its rooms, and the parts of the ship your rooms don't go in, such as the warp core and computer core in the engineering hull. It follows the ship's condition. A knocked-out warp drive, impulse engines or sensors flash red where they are drawn: the warp coils and core, the impulse engines, and the deflector dish. A breached deck flashes red too, and its label says so. Under the schematic, a status board gives the hull integrity, plating and shields, and whether each system is online, offline or being repaired. Click a deck, or its label, to see its plan. The plan is an oval deck with the turbolift at the stern and a straight corridor across to the bow. The rooms line both sides of the corridor, clockwise from the turbolift (along the top, then back along the bottom), each taking a share of the floor by its size. A small room only goes halfway out, and its larger neighbour on the same side takes the space behind it.
+Save keeps them in the browser, over `config.json`, and they take effect when the page is reloaded. The defaults in `config.json` are a sample ship, the USS Kestrel. The **Ship** button on the sidebar shows the schematic: a schematic of the ship with its decks in the saucer, and the plan of the deck you pick. The schematic is labelled: each deck with its rooms, and the parts of the ship your rooms don't go in, such as the warp core and computer core in the engineering hull. It follows the ship's condition. A knocked-out warp drive, impulse engines or sensors flash red where they are drawn: the warp coils and core, the impulse engines, and the deflector dish. A breached deck flashes red too, and its label says so. Under the schematic, a status board gives the hull integrity, plating and shields, and whether each system is online, offline or being repaired. Click a deck, or its label, to see its plan. The plan is an oval deck with the turbolift at the stern and a straight corridor across to the bow. The rooms line both sides of the corridor, clockwise from the turbolift (along the top, then back along the bottom), each taking a share of the floor by its size. A small room only goes halfway out, and its larger neighbour on the same side takes the space behind it.
 
 ### Self-destruct
 
-"Computer, initiate self-destruct sequence, command authorisation <code>" starts it. It always needs the authorisation code. Give the code in the same command ("..., command authorisation Picard four seven alpha"), or wait for "Authorisation required." and give it then. The music stops, the red alert klaxon sounds, and the computer warns once that the sequence has begun. The interface then locks to a countdown of `selfDestruct.minutes` (5 by default). Every other command is refused until "Computer, cancel self-destruct", which needs the code again. If the countdown runs out, the ship is destroyed, as described under [The ship](#the-ship).
+"Computer, initiate self-destruct sequence, command authorisation <code>" starts it. It always needs the authorisation code. Give the code in the same command ("..., command authorisation Picard four seven alpha"), or wait for "Authorisation required." and give it then. The red alert klaxon sounds, and the computer warns once that the sequence has begun. The interface then locks to a countdown of `selfDestruct.minutes` (5 by default). Every other command is refused until "Computer, cancel self-destruct", which needs the code again. If the countdown runs out, the ship is destroyed, as described under [The ship](#the-ship).
 
 ### The ship
 
-The ship has a position on the star chart, a course, shields, a hull, and a main viewer. All of it is handled without the model, and saved in `cache/ship.json`, so it is where you left it when the computer restarts. A new ship starts docked at `ship.start` (Earth Spacedock). Delete the file to start again.
+The ship has a position on the star chart, a course, shields, a hull, and a main viewer. All of it is handled without the model, and kept in the browser, so it is where you left it when the page is next opened. A new ship starts docked at `ship.start` (Earth Spacedock).
 
 **Navigation.** The helm needs a destination, a speed, and "engage". Give them together, "set a course for Vulcan, warp 8, engage", or one at a time: "set a course for Vulcan", then "warp 8", then "engage" (or "make it so"). The helm keeps what it has been given, so "engage" alone asks "Please specify a destination" or "Please specify a warp speed" for whatever is missing. A course can name a system, a planet, a station or a wormhole, and "take us home" heads for Earth Spacedock. Other names a place goes by, and the ways it is misheard or mistyped, such as "vlucan", are its `aliases` in the star map. "Engage" with no speed given goes at `ship.cruisingWarp` (6) between systems, and on a hop at `ship.systemWarp` (1) within a system, or at full impulse to somewhere within half a unit, such as a station in orbit of the planet the ship is at. Orbiting, docking and choosing a planet at the edge of a system go the same way.
 
@@ -224,7 +190,7 @@ The drawings are in `src/stations.ts`.
 
 **Ship's systems.** "Status report", "ship status" or "systems report" gives the alert condition, where the ship is and how fast it is going, any course laid in, the shields and how much energy they hold, the weapons and the damage report, with no authorisation needed. "Raise shields", "shields up", "lower shields" and "shields down". "Weapons status", and "fire", which needs a target. "Damage report". "Divert power to structural integrity" (or "reinforce structural integrity") and "structural integrity off".
 
-**Damage.** Everything that strikes the ship, such as a wormhole's forces, hits it with an amount of energy, worked out the same way whatever it comes from, in `server/ship/damage.ts`:
+**Damage.** Everything that strikes the ship, such as a wormhole's forces, hits it with an amount of energy, worked out the same way whatever it comes from, in `core/ship/damage.ts`:
 
 - **Shields.** Raised, they absorb hits until the energy they hold, `ship.shieldCapacity`, runs out, when the computer warns "Shields have failed." They recharge at `ship.shieldRecharge` a second once the ship hasn't been hit for `ship.shieldDelay` seconds. Lowered, or with the shield generator knocked out, the whole hit gets through.
 - **Hull plating.** What gets through is reduced by the plating, by `ship.plating` (a half) when it is whole. Each hit wears it, so the next does more damage.
@@ -265,7 +231,7 @@ Each system has a `name`, `aliases` (other names, and how speech recognition mig
 
 A system's `wormholes` are the mouths in it. Each names the system its other mouth is in with `to`, and how long the ship takes to pass through from it in `seconds`. Its `look` sets how the viewer draws it: `vortex`, the swirling mouth, which is the default, or `anomaly`, an energy distortion of turning wisps and sparks. Either is closed and unseen from afar, opens as the ship comes within two and a half units, and closes again once it is further off. Its `damage`, such as `{ "power": 25, "every": 3 }`, is the energy its forces strike the ship with and how often, in seconds, while it is drawn into that mouth and passes through from it, as any hit does. The Corvus conduit strikes the same both ways, which full shields ride out, but a ship already damaged coming back may need power diverted to the structural integrity field. The Bajoran wormhole is stable and has none. Both mouths share the wormhole's `name`, and each lists its own in its system, so a wormhole can take longer one way than the other, and have its own `aliases` at each end, such as "gamma quadrant" at Bajor.
 
-Places a mission needs are on the chart too. Those it discovers are marked `undiscovered`, a whole system or one wormhole. They are hidden from the chart, courses and scans until the ship finds them, by coming out of a wormhole into the system or by a mission's `discover` action. A hidden wormhole's mouth is still there on the viewer, opening as the ship comes near like any other. Once found, they stay on the chart, kept in `cache/discovered.json` (`starmap.discovered`). Delete it to hide them again.
+Places a mission needs are on the chart too. Those it discovers are marked `undiscovered`, a whole system or one wormhole. They are hidden from the chart, courses and scans until the ship finds them, by coming out of a wormhole into the system or by a mission's `discover` action. A hidden wormhole's mouth is still there on the viewer, opening as the ship comes near like any other. Once found, they stay on the chart, kept in the browser.
 
 The planet classes used are B (geothermal), D (planetoid or moon), H (desert), J (gas giant), K (adaptable), L (marginal), M (Earth-like), N (reducing), O (ocean), P (ice) and Y (demon). The viewer draws each one differently. The names and classes come from the shows and from [STAPI](https://stapi.co/), the Star Trek API built from Memory Alpha. Where those don't give a class, it is a best guess.
 
@@ -321,28 +287,24 @@ Each phenomenon has:
 
 ### Authorisation
 
-The commands listed in `auth.commands` (`status_report` by default) need your authorisation code. When you give one of those commands, the server holds the request and the computer says "Authorisation required." Say or type the code within 20 seconds. The input box masks it, and it isn't shown in the log, saved in the history, logged or sent to the model. Then:
+The commands listed in `auth.commands` (`status_report` by default) need your authorisation code. When you give one of those commands, the computer holds the request and the computer says "Authorisation required." Say or type the code within 20 seconds. The input box masks it, and it isn't shown in the log, saved in the history, logged or sent to the model. Then:
 
 - **Correct code:** the held request carries on. The code authorises that one request only, so every protected command asks for it again.
 - **Wrong code:** "Authorisation code rejected." You can try again.
 - **`auth.attempts` wrong codes:** access is locked for `auth.lockoutMinutes`.
 - **"Cancel":** drops the request.
 
-The code is checked against `auth.codeHashes` in `config.local.json`, a list of accepted codes. Each is the SHA-256 of the code in lower case, with spaces and punctuation removed and spoken numbers turned into digits. So "Picard Alpha 1" and "picard alpha one" both become `picardalpha1`. To set a new code:
+Set the code in the Setup panel. Only its hashes are kept, in `auth.codeHashes`: the SHA-256 of the code in lower case, with spaces and punctuation removed and spoken numbers turned into digits. So "Picard Alpha 1" and "picard alpha one" both become `picardalpha1`.
 
-```
-node -e "console.log(require('crypto').createHash('sha256').update(process.argv[1]).digest('hex'))" picardalpha1
-```
+Numbers can be said or recognised in any mix of words and digits, such as "2 hundred and 47". Speech recognition may drop or mishear words it doesn't know, such as surnames, so the code is also accepted without its first word.
 
-Numbers can be said or recognised in any mix of words and digits, such as "2 hundred and 47". Speech recognition may drop or mishear words it doesn't know, such as surnames, so the code is also tried without its first word. Add that shorter form as a second entry in the list to accept it.
-
-This is for fun, not security. Anyone with access to the machine can read the files.
+This is for fun, not security. Anyone with access to the browser can read what it keeps.
 
 ## Comms
 
 Transmissions arrive as hails, from Starfleet Command and the characters in a mission. When one arrives, the computer says "Incoming transmission from Admiral Picard", and Incoming blinks in the top bar until it is answered. Say "on screen", "answer", "open a channel" or "put it through", or press Incoming. The main viewer comes up and shows the Starfleet emblem with who it is from while the message plays. Answering comes before a mission's own commands, so "open a channel" answers a hail rather than starting one. With nothing waiting, "hail them" or "open hailing frequencies" hails the nearest vessel, as described under [Vessels](#vessels).
 
-"Any messages" says how many are waiting and who from, "replay last message" puts the newest on screen again, and "clear messages" forgets them all. Messages are spoken in their sender's voice, through a comms channel filter, and logged with who sent them. They are saved in `cache/comms.json`, keeping the last `comms.keep` (50).
+"Any messages" says how many are waiting and who from, "replay last message" puts the newest on screen again, and "clear messages" forgets them all. Messages are spoken in their sender's voice, through a comms channel filter, and logged with who sent them. They are kept in the browser, the last `comms.keep` (50).
 
 ## Missions
 
@@ -363,7 +325,7 @@ The places a mission goes are in `starmap/systems.json`, so they can be found, p
 
 Speech recognition often misspells made-up names, such as "kalon" or "klon" for Kaelon. A mission's `aliases` give the other spellings of each name as patterns over whole words. These are put right before commands are matched, so the patterns only need the real name.
 
-A mission's fixed lines are voiced when the server starts and kept in `cache/voice`, so they play without waiting for Piper. Lines that include values are kept the first time they are said.
+A mission's fixed lines are voiced as it begins and kept in the browser's cache, so they play without waiting for Piper. Lines that include values are kept the first time they are said.
 
 Text can include values in braces: "Hull integrity at {hull} percent." Tests compare values with `is`, `below` and `above`. Value names can include other values in braces too, such as `sealed{deck}`. The ship's own values can be read by name:
 
@@ -390,11 +352,11 @@ The mission's own `values` hold the rest of its state. A mission can read the sh
 The actions are:
 
 - **`say`:** speak.
-- **`message`:** a hail, `from` someone, in a `voice` set up in `piper.voices`, or played as a `clip` from `missions/` when that file is there, which waits to be answered. Its `answered` actions run when it is, if the stage that sent it is still under way, so a mission can give you time after a message before acting on it.
+- **`message`:** a hail, `from` someone, in a `voice` set up in `piper.voices`, or played as a `clip` from `public/missions/` when that file is there, which waits to be answered. Its `answered` actions run when it is, if the stage that sent it is still under way, so a mission can give you time after a message before acting on it.
 - **`record`:** record a message `to` someone. The main viewer shows "Recording transmission" and who it is to, and the next thing said is the message: it runs `do` with the message as `{1}`, and the viewer shows "Transmission sent". While it waits, what is said needs no wake word. Saying "cancel", or pressing Escape, drops it, and so does saying nothing for 5 minutes, long enough to type a careful message.
 - **`talk`:** send what was `said`, usually `{1}` from a command or a recording, to someone in the mission's `talks`, named by `to`. Their reply comes back as a message, after a pause. Once it is answered, if the stage is still the same, its `agreed`, `refused` or `answered` actions run, as described below.
 - **`sound`:** play one of the sounds in `src/sounds.ts`, in turn with what is said.
-- **`play`:** play an audio clip by its file name, from `missions/`.
+- **`play`:** play an audio clip by its file name, from `public/missions/`.
 - **`set` and `add`:** change the mission's values.
 - **`choose`:** set a value to one picked at random from a list.
 - **`discover`:** add a hidden system or wormhole to the star chart, by its name.
@@ -409,7 +371,7 @@ The actions are:
 - **`if`:** do `then` or `else` depending on a test.
 - **`alert`:** set the alert condition.
 - **`screen`:** show a scene on the main viewer over the ship's own view, until the mission ends or `null` clears it. It also resets the magnification.
-- **`beacon`:** leave a warning beacon at the mouth of the wormhole named, in the system the ship is in, a little way out from it towards the ship. The viewer draws it there, flashing. It is saved in `cache/beacons.json` (`starmap.beacons`), so it stays after the mission ends, until a mission that hides the wormhole starts again.
+- **`beacon`:** leave a warning beacon at the mouth of the wormhole named, in the system the ship is in, a little way out from it towards the ship. The viewer draws it there, flashing. It is kept in the browser, so it stays after the mission ends, until a mission that hides the wormhole starts again.
 - **`viewer`:** `true` switches to the viewscreen, as "on screen" does, and `false` goes back to the log.
 - **`end`:** `won` completes the mission, and `failed` ends it as failed. A mission is also lost when the ship is destroyed or captured.
 
@@ -447,7 +409,7 @@ For example, `"beacon"`. When the ship is hit, the viewer shakes. Venting throug
 
 `missions/corvus.json` is a longer mission: orders from Admiral Picard to find a missing ship, an anomaly that opens into a wormhole as you move closer, which pulls the ship through to Grid 986 in the Delta Quadrant, with the Tamsin's warp trail found by scanning, an assimilated planet and a Borg attack, with hull breaches to seal, shield harmonics to rotate, the conduit straining the hull on the way back, repairs before reporting in, and a beacon to finish. The mission never moves the ship, and never takes over a navigation command. You fly it with the navigation system, and the mission moves on from where you go: into orbit of the planet, and into the conduit to escape. The conduit's own forces strike the ship both ways, as its `damage` in the star map says, so raise the shields before it draws you in. Full shields ride it out, but after the Borg attack the ship may need power diverted to the structural integrity field to survive the trip back.
 
-`missions/first-contact.json` is a negotiation. Admiral Picard's briefing tells you what the Thorlians are like and adds their uncharted system, Thorla, to the star chart. Once the ship is in orbit of Thorla III, First Speaker Anoth hails it, in the `thorlian` voice when `piper.voices` sets one up, such as `"thorlian": "models/en_GB-jarvis-high.onnx"` in `config.local.json`. Answer their hail, then say "send message", "reply" or "respond". Once the computer says "Recording. Go ahead.", say your message, always with a courtesy. You can also say it in one go, as "tell them …" or "send a message saying …". Their reply takes 10 to 16 seconds while they're calm, and 3 to 6 while they're offended. You can't send another message until you've heard it. They ask four things in turn:
+`missions/first-contact.json` is a negotiation. Admiral Picard's briefing tells you what the Thorlians are like and adds their uncharted system, Thorla, to the star chart. Once the ship is in orbit of Thorla III, First Speaker Anoth hails it, in the `thorlian` voice from `piper.voices`. Answer their hail, then say "send message", "reply" or "respond". Once the computer says "Recording. Go ahead.", say your message, always with a courtesy. You can also say it in one go, as "tell them …" or "send a message saying …". Their reply takes 10 to 16 seconds while they're calm, and 3 to 6 while they're offended. You can't send another message until you've heard it. They ask four things in turn:
 - why you have come;
 - what you want from them, as traders once cheated them;
 - whether you will help their children, sick with the grey fever;
@@ -466,17 +428,17 @@ Phasers and torpedoes hit it, but it adapts to them within a few shots. It follo
 
 ### Other voices
 
-Characters in a mission can have their own Piper voice. `piper.voices` in `config.json` names each one, and `npm run fetch` downloads the admiral. Add more in `config.local.json` by name, such as `"voices": { "captain": "models/my-voice.onnx" }`, with its `.onnx.json` file next to it. Transmissions are played through a comms channel filter rather than the computer's. Extra voices in `models/` are kept out of git. A voice that isn't set up falls back to the computer's.
+Characters in a mission can have their own Piper voice. `piper.voices` in `config.json` names each one with the address it is downloaded from, with its `.onnx.json` beside it: the admiral is Picard and the Thorlian commander is Jarvis. Each is downloaded at startup. Transmissions are played through a comms channel filter rather than the computer's. A voice that isn't set up falls back to the computer's.
 
 ## Sounds
 
-Files in `public/sounds/trekcore`, mapped in `src/sounds.ts`. Where a sound has several files, one is picked at random each time.
+Files in `public/sounds`, mapped in `src/sounds.ts`. Where a sound has several files, one is picked at random each time.
 
 | Sound | Files | When |
 | --- | --- | --- |
 | received | `computerbeep_20`, `computerbeep_75` | the wake word is heard alone |
 | processing | `computerbeep_29`, `34`, `35`, `39`, `50`, `51`, `66`, `67`, `processing`, `processing2`, `processing3` | a command is sent |
-| executed | `input_ok_3_clean` | a command has changed something: music, alerts, timers, the personal log or memory |
+| executed | `input_ok_3_clean` | a command has changed something: alerts, timers, the personal log or memory |
 | answer | `input_ok_2_clean` | the model's answer is ready, before it is spoken |
 | denied | `alert14`, `denybeep1` | an entry is refused: a rejected code, "Unable to comply", nothing found |
 | warning | `alarm03` | a request fails, followed by "Warning: the request could not be completed." |
@@ -488,22 +450,20 @@ Files in `public/sounds/trekcore`, mapped in `src/sounds.ts`. Where a sound has 
 | blueAlert | `voybluealert` | blue alert |
 | redAlert | `tng_red_alert3` | red alert, played four times |
 
-The `trekcore/` files come from [TrekCore](https://www.trekcore.com/audio/), where you'll find more. They're kept out of git, as they're the show's own audio. `npm run fetch` downloads every file named in `src/sounds.ts`, finding each one on TrekCore's audio page, and skips any already there; run it again after adding a sound. `npm run sounds` generates two placeholder WAVs, `acknowledge.wav` and `processing.wav`, if you'd rather not use them. To change a sound, edit the paths in `src/sounds.ts`.
+The files come from [TrekCore](https://www.trekcore.com/audio/), where you'll find more, and are served with the site. The **Credits** button, beside Help and Setup, credits them, with the voices, models and sources of information. To change a sound, add its file to `public/sounds` and edit the paths in `src/sounds.ts`.
 
 ## Testing
 
-`npm test` runs the unit tests in `test/` with Node's test runner. They check which command each phrase goes to, the replies of the commands that don't need the model, authorisation, the navigation flow, and how the interface takes the wake word off what is heard. They run against a scratch config and scratch ship, comms and memory files in a temporary folder, with the clock mocked, so they never touch the live ship or need Ollama. No outside service is reached: tests that need the embedding model, the language models or Wikipedia stand in for them.
-
-`node scripts/eval-loop.ts [<chat model>] [<extraction model>]` runs whole conversations through the command pipeline with the real models, `llm.model` and `llm.extractModel` unless others are given. It checks which command each request went to, or whether the model took it, what was noted and said, and how long each reply took to start and finish. It works on a scratch copy of memory with fresh timers, ship, messages and discoveries, so nothing real changes. It needs Ollama, and the music checks need `music.root`.
+`npm test` runs the unit tests in `test/` with Node's test runner. They check which command each phrase goes to, the replies of the commands, authorisation, the navigation flow, and how the interface takes the wake word off what is heard. `test/browser.ts` stands in for the browser's local storage and cache, in memory, so each run starts with a fresh ship, messages and memory, and the clock is mocked. No outside service is reached, and no model is loaded: the embedding model is stood in for by one that counts words, whose scores run higher than the real model's, so `test/setup.ts` raises `commands.minScore` for it. Tests that need Memory Alpha or Wikipedia stand in for them.
 
 ## Voice
 
-The voice is `models/en_US-fedcomp-medium.onnx`. To change it, point `piper.model` at a different Piper `.onnx` voice, with its `.onnx.json` file next to it.
+The computer's voice is `piper.model`, fedcomp, from a collection of Piper voices on Hugging Face. To change it, point `piper.model` at another Piper `.onnx` voice whose `.onnx.json` settings are beside it at the same address, with `.json` added. The other voices are in `piper.voices`.
 
-If the voice says a name wrongly, add a respelling to `piper.pronounce` in `config.local.json`, such as `"pronounce": { "Worf": "Wharf" }`. It is merged with the project's own list in `config.json`. Each entry is matched whole and with the same capitals, and is replaced just before the text is spoken. A word joined to another by a hyphen or apostrophe is not matched, so `"X": "10"` changes "Rigel X" but not "X-ray". Try spellings by piping a sentence to `piper/piper.exe --model models/en_US-fedcomp-medium.onnx --output_file test.wav`.
+To change how fast a voice speaks, set `length_scale` for it by name in `piper.inference`: higher is slower. The computer's is 1.1. Its other settings, `noise_scale` and `noise_w`, can be set the same way, over those downloaded with the voice. The filter and echo added in the browser are set in `src/voice.ts`.
 
-The project's list includes Roman numerals from II to XX, so "Rigel IV" is said "Rigel four" rather than "Rigel Roman four", and "Rigel V" rather than "Rigel vee". I isn't listed, as it would also catch the I in "Can I", so places numbered one are named with a 1 on the star chart, such as Talos 1.
+If the voice says a name wrongly, add a respelling to `piper.pronounce`, such as `"Worf": "Wharf"`. Each entry is matched whole and with the same capitals, and is replaced just before the text is spoken. A word joined to another by a hyphen or apostrophe is not matched, so `"X": "10"` changes "Rigel X" but not "X-ray".
 
-Sentences the computer says often, and what it will say on arriving at the end of a journey, are voiced ahead of time and kept in `cache/voice`, so they play without waiting for Piper. Arrival lines are voiced as the ship sets off, once any reply under way has been voiced, so they never hold one up.
+The list includes Roman numerals from II to XX, so "Rigel IV" is said "Rigel four" rather than "Rigel Roman four", and "Rigel V" rather than "Rigel vee". I isn't listed, as it would also catch the I in "Can I", so places numbered one are named with a 1 on the star chart, such as Talos 1.
 
-To change how fast it speaks, set `length_scale` under `inference` in the voice's `.onnx.json`: higher is slower. It is currently 1.2; above 1.3 the voice starts to sound bad. The filter and echo added in the browser are set in `src/voice.ts`.
+Sentences the computer says often are voiced on the startup screen, and what it will say on arriving at the end of a journey is voiced ahead of time, all kept in the browser's cache, so they play without waiting for Piper. Arrival lines are voiced as the ship sets off, once any reply under way has been voiced, so they never hold one up.

@@ -2,10 +2,10 @@ import { ask, cancelRequest, type Confirm, type Mode, type Turn } from "./api.ts
 import { context, load, play, setMuted, silence } from "./audio.ts";
 import { element } from "./dom.ts";
 import { on, signal } from "./events.ts";
-import { Listener, prepare, supported } from "./listener.ts";
+import { Listener, supported } from "./listener.ts";
 import { addEntry, appendAction, appendText, clearLog, type Entry } from "./log.ts";
 import { quieten } from "./engine.ts";
-import { duck } from "./player.ts";
+
 import { chirp, isSound, repeat } from "./sounds.ts";
 import { decode, phrase, speak, transmit } from "./voice.ts";
 import { hasCode, maskCode, wake } from "./wake.ts";
@@ -76,7 +76,7 @@ let waiting: (() => void)[] = [];
 
 const listener = supported ? new Listener(heard, hearing, listenerFailed, setLevel) : null;
 
-// move to a state, turning music and the engines down whenever the computer is busy with a command, offering Cancel in place of
+// move to a state, turning the engines down whenever the computer is busy with a command, offering Cancel in place of
 // Execute while it carries one out or speaks, and letting pushed speech play once it is free
 function changeState(next: State): void {
 	const busy = next === "awaiting" || next === "thinking" || next === "speaking";
@@ -85,7 +85,6 @@ function changeState(next: State): void {
 	dom.status.textContent = labels[next];
 	dom.execute.hidden = !isFree();
 	dom.cancel.hidden = isFree();
-	duck(busy);
 	quieten(busy);
 	if (isFree()) {
 		waiting.forEach(resolve => resolve());
@@ -127,8 +126,7 @@ function awaitFor(milliseconds: number, then: () => void): void {
 	awaitTimer = window.setTimeout(then, milliseconds);
 }
 
-// after a reply, take a follow-up without the wake word for a short time, or for as long as a message is being recorded, leaving any music
-// at full volume
+// after a reply, take a follow-up without the wake word for a short time, or for as long as a message is being recorded
 function awaitFollowUp(): void {
 	if (listener?.active && mode === "command") {
 		if (transmitting) {
@@ -137,7 +135,6 @@ function awaitFollowUp(): void {
 		} else {
 			awaitFor(followUpTimeout, endTransmission);
 		}
-		duck(false);
 	} else {
 		rest();
 	}
@@ -297,11 +294,11 @@ export function order(command: string): void {
 }
 
 // play pushed speech: its sound, then its audio clip, or else the words when it has none or the clip can't be played
-async function utter(wav: string, sound: string | null, voice: string | null, clip: string | null): Promise<void> {
+async function utter(wav: ArrayBuffer | null, sound: string | null, voice: string | null, clip: string | null): Promise<void> {
 	if (sound && isSound(sound)) {
 		await chirp(sound);
 	}
-	const played = clip ? await load(`/api/mission/clip?name=${encodeURIComponent(clip)}`).then(play).then(() => true, () => false) : false;
+	const played = clip ? await load(`missions/${encodeURIComponent(clip)}`).then(play).then(() => true, () => false) : false;
 	if (wav && !played) {
 		const buffer = await decode(wav);
 		await (voice ? transmit(buffer) : speak(buffer));
@@ -383,21 +380,20 @@ function listenerFailed(error: string): void {
 	}
 }
 
-// microphone on and off, checking the on-device speech model is installed before the first start
+// microphone on and off
 dom.listen.addEventListener("click", async () => {
-	const lang = listener && !listener.active ? await prepare(message => addEntry("computer", message)) : null;
 	await context.resume();
 	if (!listener) {
-		addEntry("error", "Speech recognition is not available in this browser. Use Firefox 160 or later.");
+		addEntry("error", "This browser can't listen to the microphone, so only typed commands are taken.");
 	} else if (listener.active) {
 		listener.stop();
 		showListening(false);
 		if (isFree()) {
 			changeState("offline");
 		}
-	} else if (lang) {
-		await listener.start(lang);
-		showListening(true);
+	} else {
+		await listener.start().catch((error: Error) => listenerFailed(error.message));
+		showListening(listener.active);
 		if (state === "offline") {
 			changeState("idle");
 		}
@@ -443,6 +439,4 @@ dom.clear.addEventListener("click", () => {
 	history.length = 0;
 });
 
-phrase("processing");
-phrase("warning");
 changeState(state);

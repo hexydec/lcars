@@ -1,7 +1,7 @@
 import { on } from "./events.ts";
 
 // what the main area can show; the viewer fills it in place of a panel
-export type PanelName = "log" | "music" | "chart" | "viewscreen" | "missions" | "destruct" | "setup" | "help" | "ship";
+export type PanelName = "log" | "credits" | "chart" | "viewscreen" | "missions" | "destruct" | "setup" | "help" | "ship";
 
 // a panel: its element, if it has one, the sidebar button that shows it, if any, and what to do as it is shown or hidden
 type Panel = { element: HTMLElement | null; button: HTMLButtonElement | null; show: (visible: boolean) => void };

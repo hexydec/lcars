@@ -2,9 +2,6 @@ node_modules/
 dist/
 cache/
 piper/
-models/*
-!models/en_US-fedcomp-medium.onnx.json
-public/sounds/trekcore/
-public/sounds/*.wav
+models/
 config.local.json
 memory/

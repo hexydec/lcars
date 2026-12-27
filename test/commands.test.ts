@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
-import { hear } from "../server/command.ts";
-import { receive } from "../server/comms.ts";
-import config from "../server/config.ts";
-import { musicPlayer } from "../server/music.ts";
-import { ship } from "../server/ship/model.ts";
-import { release, setMode, state } from "../server/state.ts";
+import { hear } from "../core/command.ts";
+import { receive } from "../core/comms.ts";
+import config from "../core/config.ts";
+import { ship } from "../core/ship/model.ts";
+import { release, setMode, state } from "../core/state.ts";
 import { route, run } from "./helpers.ts";
 
 // what each command recognises, and what it must leave for the language model
@@ -30,9 +29,6 @@ const routes: [string, string][] = [
 	["Where is Commander Riker?", "locate_crew"],
 	["who is on the bridge", "locate_crew"],
 	["Who is Commander Riker?", "ask"],
-	["play the prodigy", "play_music"],
-	["shuffle drum and bass", "play_music"],
-	["Play destination unknown on shuffle.", "play_music"],
 	["set a course for Vulcan", "set_course"],
 	["Set course for the Vulcan system, warp 6, engage.", "set_course"],
 	["warp 6", "set_speed"],
@@ -100,7 +96,6 @@ const routes: [string, string][] = [
 	["What is the capital of France?", "ask"],
 	["Remember that my favourite drink is Earl Grey.", "write_memory"],
 	["set a timer for five minutes", "set_timer"],
-	["pause", "pause_music"],
 	["the weather was lovely yesterday", "model"]
 ];
 
@@ -156,14 +151,6 @@ describe("routing", () => {
 		});
 	}
 
-	it("controls the music only while some is queued", () => {
-		musicPlayer().queue.push({ path: "a.mp3", title: "Firestarter", album: "", artist: "The Prodigy" });
-		assert.equal(route("pause"), "pause_music");
-		assert.equal(route("next track"), "next_track");
-		assert.equal(route("turn the music off"), "stop_music");
-		assert.equal(route("pause the war in heaven"), "model");
-		musicPlayer().queue.length = 0;
-	});
 });
 
 describe("modes", () => {
