@@ -1,23 +1,9 @@
 import assert from "node:assert/strict";
-import { describe, it, mock } from "node:test";
-import "./setup.ts";
-import { hear } from "../server/command.ts";
-import { recognise, recognised } from "../server/commands.ts";
-
-// a stand-in for the embedding model: each word counted in one of a fixed number of places, so sentences sharing words lie close
-function vector(text: string): number[] {
-	return text.split(" ").filter(Boolean).reduce((counts, word) => {
-		const place = [...word].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 512, 7);
-		counts[place]++;
-		return counts;
-	}, Array<number>(512).fill(0));
-}
-
-// the embedding model's answers, from the stand-in, or a failure when it is not running
-let running = true;
-mock.method(globalThis, "fetch", (_url: string, init: { body: string }) => running
-	? Promise.resolve(new Response(JSON.stringify({ embeddings: (JSON.parse(init.body).input as string[]).map(vector) })))
-	: Promise.reject(new Error("connection refused")));
+import { describe, it } from "node:test";
+import { vector } from "./setup.ts";
+import { hear } from "../core/command.ts";
+import { recognise, recognised } from "../core/commands.ts";
+import { provideEmbedder } from "../core/models.ts";
 
 // the name of the command something said is recognised as, by the phrase tree or by its examples
 function named(text: string): Promise<string> {
@@ -44,9 +30,9 @@ describe("recognising commands by their examples", () => {
 		assert.equal(await named("i want to go to earth"), "set_course");
 	});
 
-	it("leaves it to the model when the examples can't be embedded", async () => {
-		running = false;
+	it("leaves it to the model when what was said can't be embedded", async () => {
+		provideEmbedder(() => Promise.reject(new Error("The embedding model is not loaded")));
 		assert.equal(await named("computer, protect the ship please"), "model");
-		running = true;
+		provideEmbedder(texts => Promise.resolve(texts.map(vector)));
 	});
 });

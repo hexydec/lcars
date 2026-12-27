@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
-import { asking, state } from "../server/state.ts";
+import { counting } from "../core/destruct.ts";
+import { asking, state } from "../core/state.ts";
 import { code } from "./setup.ts";
 import { route, run } from "./helpers.ts";
 
@@ -63,10 +64,10 @@ describe("authorisation", () => {
 	it("starts and cancels the self-destruct sequence only with the code", async () => {
 		assert.equal((await run("initiate self-destruct")).reply, "Authorisation required.");
 		assert.match((await run(code)).reply, /^Authorisation accepted\. Warning: self-destruct sequence has been initiated\./);
-		assert.ok(state.destruct !== null);
+		assert.ok(counting());
 		assert.equal((await run("red alert")).reply, "Unable to comply. Self-destruct sequence in progress.");
 		assert.equal((await run(`authorisation ${code}, cancel self-destruct`)).reply, "Self-destruct sequence has been terminated.");
-		assert.equal(state.destruct, null);
+		assert.ok(!counting());
 	});
 
 	it("locks restricted commands after too many wrong codes", async () => {

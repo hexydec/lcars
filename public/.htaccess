@@ -1,0 +1,6 @@
+# isolate the page from other origins, so the models can run on several threads; the models and voices it downloads from Hugging Face
+# are fetched without credentials, which those servers allow
+<IfModule mod_headers.c>
+	Header set Cross-Origin-Opener-Policy "same-origin"
+	Header set Cross-Origin-Embedder-Policy "credentialless"
+</IfModule>

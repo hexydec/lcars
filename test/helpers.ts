@@ -1,7 +1,7 @@
 import "./setup.ts";
-import { hear, type Event } from "../server/command.ts";
-import { recognise } from "../server/commands.ts";
-import { handler } from "../server/pipeline.ts";
+import { hear, type Event } from "../core/command.ts";
+import { recognise } from "../core/commands.ts";
+import { handler } from "../core/pipeline.ts";
 
 // the name of the command that would carry out what was said
 export function route(text: string): string {

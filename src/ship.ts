@@ -5,6 +5,7 @@ import { showJourney } from "./journey.ts";
 import { element } from "./dom.ts";
 import { on } from "./events.ts";
 import { display, shown } from "./panels.ts";
+import { shieldLevel } from "./schematic.ts";
 import { chirp } from "./sounds.ts";
 import { updateChart } from "./starchart.ts";
 import { hit, viewShip } from "./viewscreen.ts";
@@ -29,7 +30,7 @@ function showStatus(next: Ship): void {
 	dom.title.textContent = next.name;
 	dom.speed.textContent = next.course ? speedName(next.course.warp, next.course.impulse) : "All stop";
 	dom.shields.textContent = next.shields ? `Shields ${charge}%` : "Shields down";
-	dom.shields.dataset.level = !next.shields ? "off" : charge >= 50 ? "good" : charge > 0 ? "fair" : "bad";
+	dom.shields.dataset.level = shieldLevel(next.shields, charge);
 	dom.weapons.textContent = next.weapons ? "Weapons ready" : "Weapons offline";
 	dom.weapons.dataset.level = next.weapons ? "good" : "bad";
 	dom.operational.textContent = `Operational ${hull}%`;

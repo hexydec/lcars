@@ -1,163 +1,229 @@
+import config from "../core/config.ts";
+import { download, type Progress } from "../core/downloads.ts";
+import { library, runtime, together } from "../core/models.ts";
 import { context } from "./audio.ts";
+import captureUrl from "./capture.ts?worker&url";
 
-type RecognitionResult = {
-	isFinal: boolean;
-	0: { transcript: string };
-};
+// listening without the browser's own speech recognition: the microphone taken down to 16 kHz by an audio worklet, cut into phrases
+// by the Silero voice activity model, each phrase then written down by Moonshine, both running in the browser
 
-type RecognitionEvent = Event & {
-	resultIndex: number;
-	results: ArrayLike<RecognitionResult>;
-};
+export const supported = "mediaDevices" in navigator && "AudioWorkletNode" in window;
 
-type RecognitionErrorEvent = Event & {
-	error: string;
-	message?: string;
-};
+// the voice activity model's file, and how sure it must be that a frame is speech to start a phrase, and how unsure to end one
+const vadFile = `https://huggingface.co/${config.listen.vad}/resolve/main/onnx/model.onnx`,
+		speaking = 0.5,
+		silent = 0.35;
 
-type Recognition = EventTarget & {
-	lang: string;
-	continuous: boolean;
-	interimResults: boolean;
-	processLocally?: boolean;
-	start(): void;
-	stop(): void;
-	abort(): void;
-};
+// the rate the models read, the frames of silence that end a phrase, the frames kept from before it starts so its first word isn't cut,
+// and the most frames a phrase can run to, each frame 32 ms
+const rate = 16000,
+		endAfter = 20,
+		before = 10,
+		longest = 600;
 
-type Availability = "unavailable" | "downloadable" | "downloading" | "available";
+// the voice activity model, and writing a phrase down, once loaded
+let detect: ((frame: Float32Array) => Promise<number>) | null = null,
+		transcribe: ((audio: Float32Array) => Promise<string>) | null = null;
 
-type LanguageOptions = { langs: string[]; processLocally: boolean };
+// download the voice activity model and Moonshine, or read them from the cache, and load them, reporting their downloads together
+export function loadListening(progress: Progress = () => {}): Promise<void> {
+	const parts = { vad: { loaded: 0, total: 0 }, moonshine: { loaded: 0, total: 0 } },
+			report = (part: keyof typeof parts) => (loaded: number, total: number) => {
+				parts[part] = { loaded, total };
+				progress(parts.vad.loaded + parts.moonshine.loaded, parts.vad.total + parts.moonshine.total);
+			};
+	return Promise.all([
+		Promise.all([runtime(), download(vadFile, report("vad"))]).then(([{ ort }, model]) => ort.InferenceSession.create(new Uint8Array(model)).then(session => {
+			let state: Float32Array = new Float32Array(256);
 
-type RecognitionConstructor = (new () => Recognition) & {
-	available?: (options: LanguageOptions) => Promise<Availability>;
-	install?: (options: LanguageOptions) => Promise<boolean>;
-};
-
-const speechWindow = window as unknown as { SpeechRecognition?: RecognitionConstructor; webkitSpeechRecognition?: RecognitionConstructor };
-const Constructor = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
-
-export const supported = Constructor !== undefined;
-
-// languages to try, in order, for on-device recognition
-const languages = ["en-GB", "en-US", "en"];
-
-// find a language the browser can recognise on this device, installing its model when it can be downloaded;
-// must be called from a click, as installing needs one
-export async function prepare(report: (message: string) => void): Promise<string | null> {
-	if (Constructor?.available && Constructor.install) {
-		for (const lang of languages) {
-			const status = await Constructor.available({ langs: [lang], processLocally: true });
-			if (status === "available") {
-				return lang;
-			} else if (status === "downloadable" || status === "downloading") {
-				report(`Installing the ${lang} speech recognition model`);
-				if (await Constructor.install({ langs: [lang], processLocally: true })) {
-					return lang;
-				}
-				report(`Installing the ${lang} speech recognition model failed`);
-			}
-		}
-		report("No on-device speech recognition language is available. Check Settings, Firefox AI");
-		return null;
-	}
-	return languages[0];
+			// each run given copies, as the runtime hands its inputs' memory to its worker, so a failed run leaves the frame for the
+			// phrase and the state for the next run
+			detect = frame => session.run({
+				input: new ort.Tensor("float32", frame.slice(), [1, frame.length]),
+				state: new ort.Tensor("float32", state.slice(), [2, 1, 128]),
+				sr: new ort.Tensor("int64", BigInt64Array.from([BigInt(rate)]), [])
+			}).then(output => {
+				state = output.stateN.data as Float32Array;
+				return (output.output.data as Float32Array)[0];
+			});
+		})),
+		library().then(({ pipeline }) => pipeline("automatic-speech-recognition", config.listen.model, { dtype: config.listen.dtype as "q8", progress_callback: together(report("moonshine")) })).then(recognise => {
+			transcribe = audio => recognise(audio).then(result => (Array.isArray(result) ? result[0] : result).text.trim());
+		})
+	]).then(() => undefined);
 }
 
-// how often the microphone level is measured, in milliseconds
+// how often the microphone level is shown, in milliseconds
 const frame = 100;
 
-// continuous speech recognition that can be paused while the computer is busy; Firefox ends each phrase itself
+// what the listener is doing: stopped, opening the microphone, paused, or in a session waiting for speech or taking down a phrase
+type Hearing =
+	| { state: "stopped" }
+	| { state: "opening" }
+	| { state: "paused" }
+	| { state: "waiting"; session: number; recent: Float32Array[] }
+	| { state: "phrase"; session: number; frames: Float32Array[]; quiet: number };
+
+// continuous listening that can be paused while the computer is busy, giving each phrase as it is written down
 export class Listener {
-	active = false;
-	paused = false;
-	running = false;
-	recognition: Recognition;
-	meter: AnalyserNode | null = null;
+	hearing: Hearing = { state: "stopped" };
 	samples = new Float32Array(1024);
+	onHeard: (transcript: string) => void;
+	onHearing: (transcript: string) => void;
+	onFailed: (error: string) => void;
 	onLevel: (level: number) => void;
 
+	// the sessions so far, the microphone once it is opening, and the frames and phrases being worked on, each taken in turn
+	sessions = 0;
+	opened: Promise<void> | null = null;
+	writing = Promise.resolve();
+	judging = Promise.resolve();
+
 	constructor(onHeard: (transcript: string) => void, onHearing: (transcript: string) => void, onFailed: (error: string) => void, onLevel: (level: number) => void) {
-		this.recognition = new Constructor!();
-		this.recognition.continuous = true;
-		this.recognition.interimResults = true;
-		this.recognition.processLocally = true;
-
-		// show words as they are recognised, and deliver each final phrase
-		this.recognition.addEventListener("result", event => {
-			const { resultIndex, results } = event as RecognitionEvent;
-			for (let i = resultIndex; i < results.length; i++) {
-				if (results[i].isFinal) {
-					onHearing("");
-					onHeard(results[i][0].transcript);
-				} else {
-					onHearing(results[i][0].transcript);
-				}
-			}
-		});
-
-		// keep listening until switched off or paused
-		this.recognition.addEventListener("end", () => {
-			this.running = false;
-			this.begin();
-		});
-
-		// silence ends a session and is restarted; errors it cannot recover from stop listening and are reported
-		this.recognition.addEventListener("error", event => {
-			const { error, message } = event as RecognitionErrorEvent;
-			if (error !== "no-speech" && error !== "aborted") {
-				this.active = false;
-				onFailed(`${error}${message ? `: ${message}` : ""}`);
-			}
-		});
-
+		this.onHeard = onHeard;
+		this.onHearing = onHearing;
+		this.onFailed = onFailed;
 		this.onLevel = onLevel;
 	}
 
-	// measure the microphone, so the interface can show whether it is hearing anything
-	async listenToLevel(): Promise<void> {
-		if (!this.meter) {
-			const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-			this.meter = context.createAnalyser();
-			this.meter.fftSize = this.samples.length;
-			context.createMediaStreamSource(stream).connect(this.meter);
-			setInterval(() => this.measure(), frame);
+	// the one place listening changes: a phrase begun shows that something is being said, and leaving the session forgets it
+	change(next: Hearing): void {
+		const was = this.hearing;
+		this.hearing = next;
+		if (next.state === "phrase" && was.state !== "phrase") {
+			this.onHearing("…");
+		} else if (!this.listening()) {
+			this.onHearing("");
 		}
 	}
 
-	measure(): void {
-		this.meter!.getFloatTimeDomainData(this.samples);
-		const peak = this.samples.reduce((loudest, sample) => Math.max(loudest, Math.abs(sample)), 0);
-		this.onLevel(this.active && !this.paused ? peak : 0);
+	// whether frames are being taken, and whether the microphone is on, though perhaps paused
+	listening(): boolean {
+		return this.hearing.state === "waiting" || this.hearing.state === "phrase";
 	}
 
-	async start(lang: string): Promise<void> {
-		this.recognition.lang = lang;
-		this.active = true;
-		await this.listenToLevel();
-		this.resume();
+	active(): boolean {
+		return this.hearing.state === "paused" || this.listening();
+	}
+
+	// whether a session is still the one being listened in, so work begun in one that has ended is dropped
+	during(session: number): boolean {
+		const now = this.hearing;
+		return (now.state === "waiting" || now.state === "phrase") && now.session === session;
+	}
+
+	// begin a new session, waiting for speech
+	listen(): void {
+		this.sessions += 1;
+		this.change({ state: "waiting", session: this.sessions, recent: [] });
+	}
+
+	// open the microphone, measuring its level and passing its frames through the worklet
+	async open(): Promise<void> {
+		const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }),
+				source = context.createMediaStreamSource(stream);
+		await context.audioWorklet.addModule(captureUrl);
+		const capture = new AudioWorkletNode(context, "capture"),
+				meter = context.createAnalyser();
+		capture.port.addEventListener("message", (event: MessageEvent<Float32Array>) => this.heard(event.data));
+		capture.port.start();
+		source.connect(capture);
+		meter.fftSize = this.samples.length;
+		source.connect(meter);
+		setInterval(() => this.measure(meter), frame);
+	}
+
+	measure(meter: AnalyserNode): void {
+		meter.getFloatTimeDomainData(this.samples);
+		const peak = this.samples.reduce((loudest, sample) => Math.max(loudest, Math.abs(sample)), 0);
+		this.onLevel(this.listening() ? peak : 0);
+	}
+
+	// a frame from the microphone, judged in turn while listening, unless its session has ended by then
+	heard(samples: Float32Array): void {
+		const now = this.hearing;
+		if (now.state === "waiting" || now.state === "phrase") {
+			const session = now.session;
+			this.judging = this.judging
+				.then(() => this.during(session) ? detect!(samples).then(chance => this.follow(session, samples, chance)) : undefined)
+				.catch((error: Error) => this.fail(error.message));
+		}
+	}
+
+	// start a phrase when speech is heard, keeping the frames before it, and end it after enough silence or once it runs too long
+	follow(session: number, samples: Float32Array, chance: number): void {
+		const now = this.hearing;
+		if (now.state === "phrase" && now.session === session) {
+			const frames = [...now.frames, samples],
+					quiet = chance < silent ? now.quiet + 1 : 0;
+			if (quiet >= endAfter || frames.length >= longest) {
+				this.finish(session, frames.slice(0, frames.length - quiet + 2));
+			} else {
+				this.change({ ...now, frames, quiet });
+			}
+		} else if (now.state === "waiting" && now.session === session && chance >= speaking) {
+			this.change({ state: "phrase", session, frames: [...now.recent, samples], quiet: 0 });
+		} else if (now.state === "waiting" && now.session === session) {
+			this.change({ ...now, recent: [...now.recent.slice(1 - before), samples] });
+		}
+	}
+
+	// write a phrase down after any before it, giving it once written unless its session has ended since, as when listening paused
+	finish(session: number, frames: Float32Array[]): void {
+		const audio = new Float32Array(frames.length * frames[0].length);
+		frames.forEach((part, i) => audio.set(part, i * part.length));
+		this.change({ state: "waiting", session, recent: [] });
+		this.writing = this.writing.then(() => this.during(session) ? transcribe!(audio) : "").then(text => {
+			if (this.during(session) && text) {
+				this.onHearing("");
+				this.onHeard(text);
+			} else if (this.during(session)) {
+				this.onHearing("");
+			}
+		}, (error: Error) => this.fail(error.message));
+	}
+
+	// a model failed: stop listening, forgetting the phrase being said
+	fail(error: string): void {
+		if (this.hearing.state !== "stopped") {
+			this.change({ state: "stopped" });
+			this.onFailed(error);
+		}
+	}
+
+	// start listening, opening the microphone if need be; a start overtaken while it opens leaves the listener as it is
+	start(): Promise<void> {
+		const opening: Hearing = { state: "opening" };
+		this.opened ??= this.open().catch((error: Error) => {
+			this.opened = null;
+			throw error;
+		});
+		this.change(opening);
+		return this.opened.then(() => {
+			if (this.hearing === opening) {
+				this.listen();
+			}
+		}, (error: Error) => {
+			if (this.hearing === opening) {
+				this.change({ state: "stopped" });
+			}
+			throw error;
+		});
 	}
 
 	stop(): void {
-		this.active = false;
-		this.recognition.abort();
+		this.change({ state: "stopped" });
 	}
 
 	pause(): void {
-		this.paused = true;
-		this.recognition.abort();
+		if (this.listening()) {
+			this.change({ state: "paused" });
+		}
 	}
 
 	resume(): void {
-		this.paused = false;
-		this.begin();
-	}
-
-	// start a recognition session unless one is already starting or running, which it is from start() until its end event
-	begin(): void {
-		if (this.active && !this.paused && !this.running) {
-			this.running = true;
-			this.recognition.start();
+		if (this.hearing.state === "paused") {
+			this.listen();
 		}
 	}
 }

@@ -120,7 +120,7 @@
 		},
 		"borg": {
 			"enter": [
-				{ "vessel": { "name": "Borg cube", "arrives": 40 } },
+				{ "vessel": { "name": "Borg cube", "arrives": 25 } },
 				{ "say": "Sensors detect a vessel on an intercept course." },
 				{ "after": 15, "do": [{ "say": "The vessel is a Borg cube." }] }
 			],
@@ -198,7 +198,7 @@
 					"heard": ["(?:launch|deploy|place|drop|release|set|fire|leave|put) (?:a )?(?:warning )?(?:beacon|buoy|marker buoy|marker|probe)(?: .*)?", "(?:warning )?beacon(?: .*)?"],
 					"do": [
 						{ "sound": "beacon" },
-						{ "screen": "beacon" },
+						{ "beacon": "Corvus conduit" },
 						{ "viewer": true },
 						{ "say": "Warning beacon deployed. It is broadcasting on all frequencies." },
 						{ "after": 6, "do": [{ "say": "The conduit is marked, and Starfleet has been warned." }, { "end": "won" }] }

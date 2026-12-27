@@ -1,1 +1,0 @@
-- The user is the first officer, Commander Sam Patel, unless they say otherwise.

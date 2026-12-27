@@ -1225,54 +1225,7 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	color: var(--lilac);
 }
 
-/* audio player */
-.lcars__panel--music {
-	display: flex;
-	flex-direction: column;
-	gap: 14px;
-}
-
-.lcars__now {
-	display: grid;
-	gap: 2px;
-}
-
-.lcars__now-label {
-	font-size: 0.8rem;
-	text-transform: uppercase;
-	color: var(--orange);
-}
-
-.lcars__now-title {
-	font-size: 1.6rem;
-	color: var(--sky);
-}
-
-.lcars__now-detail {
-	color: var(--lilac);
-}
-
-.lcars__progress, .lcars__transport, .lcars__music-search {
-	display: flex;
-	align-items: center;
-	gap: var(--gap);
-}
-
-.lcars__time {
-	flex: 0 0 52px;
-	font-variant-numeric: tabular-nums;
-	color: var(--peach);
-}
-
-.lcars__time--total {
-	text-align: right;
-}
-
-.lcars__range {
-	flex: 1 1 auto;
-	accent-color: var(--orange);
-}
-
+/* pill buttons */
 .lcars__pill {
 	min-width: 100px;
 	padding: 4px 18px;
@@ -1302,50 +1255,7 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	background: var(--red);
 }
 
-.lcars__music-search .lcars__pill {
-	border-radius: 0;
-}
-
-.lcars__music-search .lcars__pill--end {
-	border-radius: 0 18px 18px 0;
-}
-
-.lcars__volume {
-	display: flex;
-	flex: 1 1 auto;
-	align-items: center;
-	gap: var(--gap);
-	margin-left: 14px;
-	text-transform: uppercase;
-	color: var(--orange);
-}
-
-.lcars__queue {
-	flex: 1 1 auto;
-	margin: 0;
-	padding: 0 0 0 3ch;
-	overflow-y: auto;
-	color: var(--grey);
-}
-
-.lcars__queue button {
-	padding: 0;
-	border: 0;
-	background: none;
-	color: var(--sky);
-	text-align: left;
-	cursor: pointer;
-}
-
-.lcars__queue button:hover, .lcars__queue [aria-current="true"] button {
-	color: var(--peach);
-}
-
-.lcars__queue [aria-current="true"] {
-	color: var(--orange);
-}
-
-/* setup: the model, the ship and the music folder, saved to config.local.json */
+/* setup: the ship, its crew, the home town and the authorisation code, kept in the browser */
 .lcars__setup {
 	display: flex;
 	flex-direction: column;
@@ -1941,11 +1851,174 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	display: none;
 }
 
-/* the help button, beside setup, lit while help is shown */
+/* the credits and help buttons, beside setup, lit while their panel is shown */
+.lcars__credits-button {
+	background: var(--peach);
+}
+
 .lcars__help-button {
 	background: var(--lilac);
 }
 
-.lcars__help-button[aria-pressed="true"] {
+.lcars__credits-button[aria-pressed="true"], .lcars__help-button[aria-pressed="true"] {
 	background: var(--sky);
+}
+
+/* credits: where the sounds, voices, models and information come from */
+.lcars__credits {
+	display: grid;
+	gap: 18px;
+	max-width: 80ch;
+}
+
+.lcars__credits-group p, .lcars__credits-list {
+	margin: 4px 0 0;
+	color: var(--sky);
+}
+
+.lcars__credits-title {
+	margin: 0;
+	font-size: 1.3rem;
+	font-weight: normal;
+	text-transform: uppercase;
+	color: var(--orange);
+}
+
+.lcars__credits-list {
+	padding-left: 3ch;
+}
+
+.lcars__credits a {
+	color: var(--peach);
+}
+
+.lcars__credits a:hover, .lcars__credits a:focus-visible {
+	color: var(--orange);
+}
+
+.lcars__credits-note {
+	margin: 0;
+	color: var(--grey);
+}
+
+/* the startup screen, over the interface until every download is loaded */
+.lcars__startup {
+	position: fixed;
+	inset: 0;
+	z-index: 20;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 12px;
+	background: var(--black);
+}
+
+.lcars__startup[hidden], .lcars__download[hidden], .lcars__startup-choice[hidden], .lcars__startup-setup[hidden] {
+	display: none;
+}
+
+.lcars__startup-frame {
+	display: grid;
+	gap: 14px;
+	width: min(640px, 100%);
+	padding: 18px 0 18px 24px;
+	border-left: var(--fillet) solid var(--orange);
+	border-radius: var(--fillet) 0 0 var(--fillet);
+}
+
+.lcars__startup-title {
+	margin: 0;
+	font-size: 2.2rem;
+	font-weight: normal;
+	line-height: 1.1;
+	text-transform: uppercase;
+	color: var(--orange);
+}
+
+.lcars__startup-about, .lcars__startup-message {
+	margin: 0;
+	color: var(--sky);
+}
+
+.lcars__startup-message:empty {
+	display: none;
+}
+
+/* on a first visit, the setup panel beside the downloads, the screen widened to hold both and the panel scrolling in the height left,
+   with Done in place of Engage */
+.lcars__startup-frame:has(.lcars__startup-setup:not([hidden])) {
+	width: min(1200px, 100%);
+	max-height: 100%;
+	grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.lcars__startup-frame:has(.lcars__startup-setup:not([hidden])) .lcars__startup-engage {
+	display: none;
+}
+
+.lcars__startup-body {
+	display: grid;
+	align-items: start;
+	gap: 24px;
+	min-height: 0;
+}
+
+.lcars__startup-body:has(.lcars__startup-setup:not([hidden])) {
+	grid-template-columns: 1fr 340px;
+}
+
+.lcars__startup-setup {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	min-height: 0;
+	max-height: 100%;
+}
+
+.lcars__downloads {
+	display: grid;
+	gap: var(--gap);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.lcars__download {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	gap: 2px var(--gap);
+	text-transform: uppercase;
+	color: var(--lilac);
+}
+
+.lcars__download-size {
+	font-variant-numeric: tabular-nums;
+	color: var(--peach);
+}
+
+.lcars__download[data-state="done"] .lcars__download-size {
+	color: var(--green);
+}
+
+.lcars__download-bar {
+	grid-column: 1 / -1;
+	width: 100%;
+	height: 8px;
+	accent-color: var(--orange);
+}
+
+.lcars__startup-choice {
+	display: flex;
+	align-items: center;
+	gap: var(--gap);
+	color: var(--lilac);
+}
+
+.lcars__startup-engage {
+	justify-self: end;
+}
+
+.lcars__startup-engage:disabled, .lcars__startup-choice:has(:disabled) {
+	opacity: 0.5;
+	cursor: default;
 }

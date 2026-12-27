@@ -70,20 +70,19 @@ const sections: Section[] = [
 	{
 		name: "Library",
 		code: "06-8812",
-		about: "The library computer answers from outside sources: the weather, the sky and the sea, your calendar, the news and Wikipedia.",
+		about: "The library computer answers from outside sources: the weather, the sky and the sea, the news and Wikipedia.",
 		features: [
 			{ name: "Weather", commands: ["What's the weather?", "Will it rain tomorrow?", "What's the weather in Paris?"], note: "The forecast comes up on the main viewer." },
 			{ name: "Sky and sea", commands: ["When is sunset?", "What phase is the moon?", "What is the UV index?", "What's the sea temperature?", "When is high tide?"] },
-			{ name: "Calendar", commands: ["What's on my calendar today?", "What appointments do I have this week?"], note: "Needs your published Outlook calendar link in config.local.json." },
+
 			{ name: "News", commands: ["What's the news?", "Read the headlines"] }
 		]
 	},
 	{
 		name: "Personal",
 		code: "07-5520",
-		about: "Your music, timers, the computer's memory of you, and your personal log.",
+		about: "Timers, the computer's memory of you, and your personal log.",
 		features: [
-			{ name: "Music", commands: ["Play The Prodigy", "Play The Prodigy shuffled", "Pause the music", "Resume", "Next track", "What's playing?"], note: "The Audio button shows the player, with a search box and the queue." },
 			{ name: "Timers", commands: ["Set a timer for five minutes", "Remind me at six to call home", "What timers are running?", "Cancel the timer"] },
 			{ name: "Memory", commands: ["Remember that my favourite drink is Earl Grey", "What is my favourite drink?", "What do you know about me?"] },
 			{ name: "Personal log", commands: ["Begin personal log", "End log"], note: "Everything said in between is written down word for word." }

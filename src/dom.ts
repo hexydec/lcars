@@ -3,6 +3,18 @@ export function element<T extends HTMLElement = HTMLElement>(selector: string): 
 	return document.querySelector<T>(selector)!;
 }
 
+// a canvas sized to the screen pixels it is shown at, giving its width and height in them and how many there are to a page pixel
+export function fitCanvas(canvas: HTMLCanvasElement): { width: number; height: number; ratio: number } {
+	const ratio = window.devicePixelRatio || 1,
+			width = Math.round(canvas.clientWidth * ratio),
+			height = Math.round(canvas.clientHeight * ratio);
+	if (canvas.width !== width || canvas.height !== height) {
+		canvas.width = width;
+		canvas.height = height;
+	}
+	return { width, height, ratio };
+}
+
 // a new element with its class and text
 export function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text: string = ""): HTMLElementTagNameMap[K] {
 	const node = document.createElement(tag);

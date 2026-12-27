@@ -5,7 +5,7 @@ import { order } from "./conversation.ts";
 import { element } from "./dom.ts";
 
 // the journey in the top row: where it begins, the ship along the way to where it is bound, its speed, and how long it is until it
-// arrives, in ship time; a course laid in waits at the start with a button to engage it, and a journey under way moves along as the
+// arrives, in ship time at warp and real time at impulse; a course laid in waits at the start with a button to engage it, and a journey under way moves along as the
 // main viewer does
 
 const dom = {
@@ -29,9 +29,10 @@ function moveTo(done: number): void {
 	dom.ship.style.left = `${done * 100}%`;
 }
 
-// how long the journey takes from now, in real seconds, as ship time
-function arrival(seconds: number): string {
-	return seconds > 0 ? `ETA ${shipTime(seconds / shown!.day * 24)}` : "Arriving";
+// how long until arrival, from the real seconds left of the leg under way and of a leg at impulse after it: at warp as ship time, a
+// day for each of the ship's days, and at impulse as it is
+function arrival(warp: number, leg: number, after: number): string {
+	return leg + after > 0 ? `ETA ${shipTime((warp ? leg / shown!.day * 24 : leg / 3600) + after / 3600)}` : "Arriving";
 }
 
 // move the ship along the way, as far as it is along the leg under way, and count down to its arrival at the end of the journey, after
@@ -40,7 +41,7 @@ function tick(): void {
 	const course = shown!.course!;
 	const now = performance.now() / 1000;
 	moveTo(Math.min(1, course.done + course.share * along(timed(course, received), now)));
-	dom.eta.textContent = arrival((course.arrives + course.after) / 1000 - (now - received));
+	dom.eta.textContent = arrival(course.warp, course.arrives / 1000 - (now - received), course.after / 1000);
 }
 
 // show the course laid in, waiting to be engaged, or else the journey under way, as the computer core sends the ship, or hide it at rest
@@ -55,7 +56,7 @@ export function showJourney(next: Ship): void {
 		dom.from.textContent = laidIn.leaving;
 		dom.to.textContent = laidIn.to;
 		dom.speed.textContent = speedName(laidIn.warp, laidIn.impulse);
-		dom.eta.textContent = laidIn.takes === null ? "Beyond impulse range" : arrival(laidIn.takes / 1000);
+		dom.eta.textContent = laidIn.takes === null ? "Beyond impulse range" : arrival(laidIn.warp, laidIn.takes / 1000, laidIn.after / 1000);
 		moveTo(0);
 	} else if (course) {
 		dom.from.textContent = course.leaving;

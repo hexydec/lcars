@@ -1,7 +1,7 @@
 import { along, timed } from "../shared/motion.ts";
 import { starChart, type Charted, type Position, type Ship, type StarChart } from "./api.ts";
 import { order } from "./conversation.ts";
-import { element } from "./dom.ts";
+import { element, fitCanvas } from "./dom.ts";
 import { on } from "./events.ts";
 import { register } from "./panels.ts";
 
@@ -18,6 +18,12 @@ const reach = 16;
 // the colour of each kind of star
 const starColours: Record<string, string> = { yellow: "#fff2b0", orange: "#ffc070", red: "#ff7a5c", white: "#f2f6ff", blue: "#a8c8ff" };
 
+// the chart's drawing: hidden, loading the chart to draw once it is shown, or drawing, a frame at a time
+type Drawing = { state: "hidden" } | { state: "loading" } | { state: "drawing"; frame: number };
+
+// the pointer on the chart: up, pressed where it was last, or dragged from there, so letting go doesn't pick a system
+type Drag = { state: "up" } | { state: "pressed"; x: number; y: number } | { state: "dragged"; x: number; y: number };
+
 const ctx = dom.chart.getContext("2d")!;
 let chart: StarChart | null = null;
 let ship: Ship | null = null;
@@ -29,11 +35,11 @@ let received = 0;
 let centre: Position = { x: 0, y: 0 };
 let scale = 0;
 let selected: Charted | null = null;
-let frame = 0;
+let drawing: Drawing = { state: "hidden" };
 
 // the planet, station or wormhole of the selected system the computer pointed out, as in "where is Vulcan", or null for none
 let marked: string | null = null;
-let dragging: { x: number; y: number; moved: boolean } | null = null;
+let drag: Drag = { state: "up" };
 
 // the chart's territories, drawn once per power at full strength and laid down faintly
 const territory = document.createElement("canvas");
@@ -210,13 +216,7 @@ function drawScale(width: number, height: number, ratio: number): void {
 }
 
 function render(now: number): void {
-	const ratio = window.devicePixelRatio || 1;
-	const width = Math.round(dom.chart.clientWidth * ratio);
-	const height = Math.round(dom.chart.clientHeight * ratio);
-	if (dom.chart.width !== width || dom.chart.height !== height) {
-		dom.chart.width = width;
-		dom.chart.height = height;
-	}
+	const { width, height, ratio } = fitCanvas(dom.chart);
 
 	// the first frame centres on the ship, or on the system the computer pointed out as the chart opened
 	if (!scale && width && height) {
@@ -230,7 +230,15 @@ function render(now: number): void {
 	drawSystems(width, height, ratio);
 	drawShip(width, height, ratio, now / 1000);
 	drawScale(width, height, ratio);
-	frame = requestAnimationFrame(render);
+	draw({ state: "drawing", frame: requestAnimationFrame(render) });
+}
+
+// the one place the drawing changes, the frame waiting cancelled as it stops
+function draw(next: Drawing): void {
+	if (drawing.state === "drawing") {
+		cancelAnimationFrame(drawing.frame);
+	}
+	drawing = next;
 }
 
 // a button giving an order, such as setting a course
@@ -287,19 +295,23 @@ function loaded(): Promise<StarChart> {
 	return chart ? Promise.resolve(chart) : starChart().then(next => chart ??= next);
 }
 
-// show the chart, loading it the first time, drawing only while it is visible
-export async function showChart(visible: boolean): Promise<void> {
-	cancelAnimationFrame(frame);
-	frame = 0;
+// show the chart, loading it the first time, drawing only while it is visible, so one hidden while it loads is not drawn
+export function showChart(visible: boolean): void {
 	if (visible) {
-		const shown = await loaded();
-		dom.chartLegend.replaceChildren(...Object.entries(shown.powers).map(([power, colour]) => {
-			const item = document.createElement("li");
-			item.textContent = power;
-			item.style.setProperty("--colour", colour);
-			return item;
-		}));
-		frame = requestAnimationFrame(render);
+		draw({ state: "loading" });
+		loaded().then(shown => {
+			if (drawing.state === "loading") {
+				dom.chartLegend.replaceChildren(...Object.entries(shown.powers).map(([power, colour]) => {
+					const item = document.createElement("li");
+					item.textContent = power;
+					item.style.setProperty("--colour", colour);
+					return item;
+				}));
+				draw({ state: "drawing", frame: requestAnimationFrame(render) });
+			}
+		});
+	} else {
+		draw({ state: "hidden" });
 	}
 }
 
@@ -344,29 +356,31 @@ on("panel", ({ focus }) => {
 
 // drag to move around, scroll to zoom in and out where the pointer is, and click a system for its details
 dom.chart.addEventListener("pointerdown", event => {
-	dragging = { x: event.clientX, y: event.clientY, moved: false };
+	drag = { state: "pressed", x: event.clientX, y: event.clientY };
 	dom.chart.setPointerCapture(event.pointerId);
 });
 
 dom.chart.addEventListener("pointermove", event => {
-	if (dragging) {
-		const ratio = window.devicePixelRatio || 1;
-		const dx = event.clientX - dragging.x;
-		const dy = event.clientY - dragging.y;
-		dragging.moved ||= Math.hypot(dx, dy) > 3;
+	if (drag.state !== "up") {
+		const ratio = window.devicePixelRatio || 1,
+				dx = event.clientX - drag.x,
+				dy = event.clientY - drag.y;
 		centre = { x: centre.x - dx * ratio / scale, y: centre.y + dy * ratio / scale };
-		dragging.x = event.clientX;
-		dragging.y = event.clientY;
+		drag = { state: drag.state === "dragged" || Math.hypot(dx, dy) > 3 ? "dragged" : "pressed", x: event.clientX, y: event.clientY };
 	}
 });
 
 dom.chart.addEventListener("pointerup", event => {
-	if (dragging && !dragging.moved) {
+	if (drag.state === "pressed") {
 		const box = dom.chart.getBoundingClientRect();
 		showInfo(systemAt(event.clientX - box.left, event.clientY - box.top));
 	}
-	dragging = null;
+	drag = { state: "up" };
 });
+
+// a pointer taken away, as by the browser scrolling, lets go without picking a system
+dom.chart.addEventListener("pointercancel", () => drag = { state: "up" });
+dom.chart.addEventListener("lostpointercapture", () => drag = { state: "up" });
 
 dom.chart.addEventListener("wheel", event => {
 	event.preventDefault();

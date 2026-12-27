@@ -16,6 +16,7 @@
 			"patience": 30,
 			"hail": {
 				"from": "the Borg Collective",
+				"clip": "borg-hail.mp3",
 				"text": "We are the Borg. Lower your shields and surrender your ship. We will add your biological and technological distinctiveness to our own. Resistance is futile."
 			},
 			"lines": {

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
-import { hear } from "../server/command.ts";
-import { receive } from "../server/comms.ts";
-import config from "../server/config.ts";
-import { musicPlayer } from "../server/music.ts";
-import { ship } from "../server/ship/model.ts";
-import { release, setMode, state } from "../server/state.ts";
+import { hear } from "../core/command.ts";
+import { receive } from "../core/comms.ts";
+import config from "../core/config.ts";
+import { counting } from "../core/destruct.ts";
+import { currentCourse, dockedStation, ship } from "../core/ship/model.ts";
+import { release, setMode, state } from "../core/state.ts";
+import { code } from "./setup.ts";
 import { route, run } from "./helpers.ts";
 
 // what each command recognises, and what it must leave for the language model
@@ -30,9 +31,6 @@ const routes: [string, string][] = [
 	["Where is Commander Riker?", "locate_crew"],
 	["who is on the bridge", "locate_crew"],
 	["Who is Commander Riker?", "ask"],
-	["play the prodigy", "play_music"],
-	["shuffle drum and bass", "play_music"],
-	["Play destination unknown on shuffle.", "play_music"],
 	["set a course for Vulcan", "set_course"],
 	["Set course for the Vulcan system, warp 6, engage.", "set_course"],
 	["warp 6", "set_speed"],
@@ -100,7 +98,6 @@ const routes: [string, string][] = [
 	["What is the capital of France?", "ask"],
 	["Remember that my favourite drink is Earl Grey.", "write_memory"],
 	["set a timer for five minutes", "set_timer"],
-	["pause", "pause_music"],
 	["the weather was lovely yesterday", "model"]
 ];
 
@@ -156,20 +153,11 @@ describe("routing", () => {
 		});
 	}
 
-	it("controls the music only while some is queued", () => {
-		musicPlayer().queue.push({ path: "a.mp3", title: "Firestarter", album: "", artist: "The Prodigy" });
-		assert.equal(route("pause"), "pause_music");
-		assert.equal(route("next track"), "next_track");
-		assert.equal(route("turn the music off"), "stop_music");
-		assert.equal(route("pause the war in heaven"), "model");
-		musicPlayer().queue.length = 0;
-	});
 });
 
 describe("modes", () => {
 	afterEach(() => {
 		setMode("command");
-		state.destruct = null;
 		release();
 	});
 
@@ -181,12 +169,15 @@ describe("modes", () => {
 		assert.equal(route("initiate self-destruct"), "self_destruct");
 	});
 
-	it("refuses everything but the self-destruct command and codes while the countdown runs", () => {
-		state.destruct = Date.now() + 60000;
+	it("refuses everything but the self-destruct command and codes while the countdown runs", async () => {
+		await run(`initiate self-destruct, authorisation ${code}`);
+		assert.ok(counting());
 		assert.equal(route("red alert"), "lockdown");
 		assert.equal(route("What is the capital of France?"), "lockdown");
 		assert.equal(route("cancel self-destruct"), "self_destruct");
 		assert.equal(route("authorisation Picard four seven alpha"), "authorisation");
+		await run(`cancel self-destruct, authorisation ${code}`);
+		assert.ok(!counting());
 	});
 
 	it("closes the personal log", async () => {
@@ -221,9 +212,9 @@ describe("replies", () => {
 
 	it("says whether the ship can set off, without setting off", async () => {
 		assert.match((await run("can we go to warp")).reply, new RegExp(`^Affirmative\. We can go to warp ${config.ship.maxWarp}, once released from Earth Spacedock\.$`));
-		assert.equal(ship.docked, "Earth Spacedock");
+		assert.equal(dockedStation(), "Earth Spacedock");
 		assert.match((await run("can we go to Vulcan")).reply, /^Vulcan is [\d.]+ light years away/);
-		assert.equal(ship.course, null);
+		assert.equal(currentCourse(), null);
 	});
 
 	it("finds the crew", async () => {
@@ -237,7 +228,7 @@ describe("replies", () => {
 
 	it("answers a hail on screen, once, doing what was to be done once it was answered", async () => {
 		let answered = 0;
-		receive("Admiral Picard", "Report to Starbase 11.", "admiral", () => answered++);
+		receive("Admiral Picard", "Report to Starbase 11.", "admiral", null, () => answered++);
 		assert.equal((await run("any messages")).reply, "1 transmission waiting, from Admiral Picard.");
 		assert.equal(route("on screen"), "answer_hail");
 		assert.equal((await run("on screen")).reply, "On screen.");

@@ -1,3 +1,4 @@
+import { phrase as voicePhrase } from "../core/speech.ts";
 import { context, master, play } from "./audio.ts";
 
 // console timbre: trim the low end, lift the presence band, add a short metallic echo
@@ -8,9 +9,9 @@ const echoLevel = new GainNode(context, { gain: 0.18 });
 highpass.connect(presence).connect(master);
 presence.connect(echo).connect(echoLevel).connect(master);
 
-// decode a base64 WAV sent by the server
-export function decode(wav: string): Promise<AudioBuffer> {
-	return context.decodeAudioData(Uint8Array.from(atob(wav), char => char.charCodeAt(0)).buffer);
+// decode a WAV voiced by the computer core
+export function decode(wav: ArrayBuffer): Promise<AudioBuffer> {
+	return context.decodeAudioData(wav);
 }
 
 export function speak(buffer: AudioBuffer): Promise<void> {
@@ -26,12 +27,15 @@ export function transmit(buffer: AudioBuffer): Promise<void> {
 	return play(buffer, channelLow);
 }
 
-// fixed phrases in the computer's voice, fetched once from the server
+// fixed phrases in the computer's voice, voiced once by the computer core
 const phrases = new Map<string, Promise<AudioBuffer>>();
 
 export function phrase(name: string): Promise<AudioBuffer> {
 	if (!phrases.has(name)) {
-		phrases.set(name, fetch("/api/phrase?name=" + encodeURIComponent(name)).then(response => response.arrayBuffer()).then(data => context.decodeAudioData(data)));
+		phrases.set(name, voicePhrase(name)!.then(decode).catch((error: Error) => {
+			phrases.delete(name);
+			throw error;
+		}));
 	}
 	return phrases.get(name)!;
 }

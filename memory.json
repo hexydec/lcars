@@ -1,0 +1,4 @@
+{
+	"core/index.md": "- The user is the first officer, Commander Sam Patel, unless they say otherwise.\n",
+	"core/ship/specifications.md": "# USS Kestrel\n\n- Built: stardate 2365.112\n- Maximum speed: warp 9.6\n\nThe decks, rooms and crew are set in the Setup panel, and given to the computer with every request.\n"
+}

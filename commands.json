@@ -14,28 +14,28 @@
 		]
 	},
 	"commands": {
-		"set_course": { "group": "helm", "entities": { "destination": "where to go: a system, planet, station or wormhole", "speed": "how fast, if said, such as warp 5 or full impulse", "engage": "the words to set off at once, such as engage or make it so, if said" }, "examples": ["take us to vulcan", "get us over to bajor", "i want to go to earth", "lets head over to deep space 9", "fly us to andoria", "make for the corvus system"] },
-		"set_speed": { "group": "helm", "entities": { "speed": "the speed: a warp factor, such as warp 6, or impulse, such as full impulse or one quarter impulse", "engage": "the words to set off at once, such as engage or make it so, if said" }, "examples": ["increase speed to warp 7", "slow us down to half impulse", "bring us up to warp 5", "drop to impulse", "give me warp 9", "reduce speed to one quarter impulse"] },
+		"set_course": { "group": "helm", "entities": { "destination": "place", "speed": "said", "engage": "said" }, "examples": ["take us to vulcan", "get us over to bajor", "i want to go to earth", "lets head over to deep space 9", "fly us to andoria", "make for the corvus system"] },
+		"set_speed": { "group": "helm", "entities": { "speed": "said", "engage": "said" }, "examples": ["increase speed to warp 7", "slow us down to half impulse", "bring us up to warp 5", "drop to impulse", "give me warp 9", "reduce speed to one quarter impulse"] },
 		"engage": { "group": "helm", "examples": ["lets go", "punch it", "hit it", "off we go", "go ahead and engage the engines", "set off", "get us moving"] },
 		"helm_status": { "group": "helm", "examples": ["can we go to warp", "is the warp drive working", "are the engines online", "can we get moving", "are we able to leave"] },
 		"all_stop": { "group": "helm", "examples": ["stop the ship", "bring us to a halt", "full stop", "stop engines", "hold position", "halt", "cut the engines"] },
-		"approach": { "group": "helm", "entities": { "target": "what to move closer to, if said", "speed": "how fast, if said, such as full impulse or half impulse" }, "examples": ["get us closer to it", "move in on the planet", "close in on the anomaly", "bring us in nearer to the station", "lets get a closer look at the wormhole"] },
-		"go_through": { "group": "helm", "entities": { "wormhole": "the wormhole or conduit to pass through, if said", "speed": "how fast, if said, such as warp 5 or full impulse", "engage": "the words to set off at once, such as engage or make it so, if said" }, "examples": ["take us into the wormhole", "go through the conduit", "enter the wormhole", "fly us through it", "travel through the bajoran wormhole"] },
-		"turn": { "group": "helm", "entities": { "direction": "which way: left, right, port, starboard or about", "angle": "how far, in degrees, if said" }, "examples": ["turn us around", "bank left", "come about", "rotate the ship to starboard", "turn 90 degrees to port", "swing us round to the right"] },
-		"face": { "group": "helm", "entities": { "target": "what to turn towards" }, "examples": ["point us at the planet", "turn towards the station", "aim the ship at the anomaly", "bring our nose round to face the sun", "face the wormhole"] },
-		"show_on_viewer": { "group": "helm", "entities": { "target": "what to show on the main viewer" }, "examples": ["put the planet on screen", "let me see the station", "show me the anomaly", "bring the wormhole up on the viewer", "display the vessel on screen"] },
-		"orbit": { "group": "helm", "entities": { "planet": "the planet to orbit, if said" }, "examples": ["put us in orbit", "orbit the planet", "enter orbit around mars", "establish a standard orbit", "take us into orbit", "settle us into orbit"] },
+		"approach": { "group": "helm", "entities": { "target": "place", "speed": "said" }, "examples": ["get us closer to it", "move in on the planet", "close in on the anomaly", "bring us in nearer to the station", "lets get a closer look at the wormhole"] },
+		"go_through": { "group": "helm", "entities": { "wormhole": "place", "speed": "said", "engage": "said" }, "examples": ["take us into the wormhole", "go through the conduit", "enter the wormhole", "fly us through it", "travel through the bajoran wormhole"] },
+		"turn": { "group": "helm", "entities": { "direction": "said", "angle": "said" }, "examples": ["turn us around", "bank left", "come about", "rotate the ship to starboard", "turn 90 degrees to port", "swing us round to the right"] },
+		"face": { "group": "helm", "entities": { "target": "place" }, "examples": ["point us at the planet", "turn towards the station", "aim the ship at the anomaly", "bring our nose round to face the sun", "face the wormhole"] },
+		"show_on_viewer": { "group": "helm", "entities": { "target": "place" }, "examples": ["put the planet on screen", "let me see the station", "show me the anomaly", "bring the wormhole up on the viewer", "display the vessel on screen"] },
+		"orbit": { "group": "helm", "entities": { "planet": "place" }, "examples": ["put us in orbit", "orbit the planet", "enter orbit around mars", "establish a standard orbit", "take us into orbit", "settle us into orbit"] },
 		"break_orbit": { "group": "helm", "examples": ["leave orbit", "get us out of orbit", "take us out of orbit", "break away from the planet", "pull out of orbit"] },
-		"dock": { "group": "helm", "entities": { "station": "the station to dock at, if said" }, "examples": ["dock with the station", "bring us into the docking bay", "request docking", "moor at spacedock", "dock us", "take us into the dock"] },
-		"undock": { "group": "helm", "entities": { "station": "the station to leave, if said" }, "examples": ["release the docking clamps", "cast off", "leave the station", "take us out of the dock", "disengage moorings", "pull out of spacedock"] },
+		"dock": { "group": "helm", "entities": { "station": "place" }, "examples": ["dock with the station", "bring us into the docking bay", "request docking", "moor at spacedock", "dock us", "take us into the dock"] },
+		"undock": { "group": "helm", "entities": { "station": "place" }, "examples": ["release the docking clamps", "cast off", "leave the station", "take us out of the dock", "disengage moorings", "pull out of spacedock"] },
 		"position_report": { "group": "charts", "examples": ["where are we", "whats our location", "where are we right now", "give me our position", "what system are we in", "where is the ship"] },
 		"arrival_time": { "group": "charts", "examples": ["when do we get there", "how long until we arrive", "eta", "are we there yet", "when will we reach our destination", "how much longer"] },
-		"distance": { "group": "charts", "entities": { "place": "the place to measure to", "speed": "the warp factor to work out the time at, if said" }, "examples": ["how far is vulcan", "how far away is earth", "how long would it take to get to bajor", "how many light years to andoria", "distance to romulus"] },
+		"distance": { "group": "charts", "entities": { "place": "place", "speed": "said" }, "examples": ["how far is vulcan", "how far away is earth", "how long would it take to get to bajor", "how many light years to andoria", "distance to romulus"] },
 		"nearest_starbase": { "group": "charts", "examples": ["wheres the closest starbase", "find the nearest starbase", "nearest place to dock", "where can we get repairs", "closest station"] },
 		"nearby_systems": { "group": "charts", "examples": ["what systems are near us", "whats around us", "list nearby star systems", "what stars are close by", "which systems are close"] },
-		"sensor_scan": { "group": "charts", "entities": { "target": "what to scan, if said" }, "examples": ["scan the area", "run a sensor sweep", "what do sensors show", "anything on sensors", "scan for life signs", "what planets are here"] },
-		"about_place": { "group": "charts", "entities": { "place": "the system, planet, station or wormhole asked about" }, "otherwise": "look_up", "examples": ["tell me about vulcan", "what do we know about bajor", "describe the andoria system", "give me information on earth", "whats vulcan like"] },
-		"locate_place": { "group": "charts", "entities": { "place": "the system, planet, station or wormhole to find" }, "otherwise": "look_up", "examples": ["where is vulcan", "wheres bajor", "find earth on the map", "show me where andoria is", "locate the bajor system"] },
+		"sensor_scan": { "group": "charts", "entities": { "target": "place" }, "examples": ["scan the area", "run a sensor sweep", "what do sensors show", "anything on sensors", "scan for life signs", "what planets are here"] },
+		"about_place": { "group": "charts", "entities": { "place": "place" }, "otherwise": "look_up", "examples": ["tell me about vulcan", "what do we know about bajor", "describe the andoria system", "give me information on earth", "whats vulcan like"] },
+		"locate_place": { "group": "charts", "entities": { "place": "place" }, "otherwise": "look_up", "examples": ["where is vulcan", "wheres bajor", "find earth on the map", "show me where andoria is", "locate the bajor system"] },
 		"raise_shields": { "group": "systems", "examples": ["shields up", "put the shields up", "get the shields up", "protect the ship", "activate deflectors", "raise our defences", "turn the shields on"] },
 		"lower_shields": { "group": "systems", "examples": ["shields down", "drop the shields", "turn off the shields", "take the shields down", "deactivate deflectors", "power down the shields"] },
 		"integrity_on": { "group": "systems", "examples": ["reinforce the hull", "divert power to structural integrity", "boost the structural integrity field", "strengthen the hull", "structural integrity to maximum"] },
@@ -44,21 +44,21 @@
 		"about_ship": { "group": "systems", "examples": ["tell me about the ship", "describe the ship", "what ship is this", "which ship are we on", "what is this ship", "tell me about our vessel"] },
 		"ship_status": { "group": "systems", "examples": ["how is the ship", "ship status", "give me a status report on the ship", "hows everything looking", "report on the ship", "systems report"] },
 		"damage_report": { "group": "systems", "examples": ["damage report", "how bad is the damage", "are we damaged", "whats broken", "report damage", "how badly are we hurt"] },
-		"seal_breach": { "group": "systems", "entities": { "deck": "the deck number to seal, or all" }, "examples": ["seal the breach", "seal deck 3", "put force fields over the breaches", "close the hull breach", "seal all breaches"] },
+		"seal_breach": { "group": "systems", "entities": { "deck": "said" }, "examples": ["seal the breach", "seal deck 3", "put force fields over the breaches", "close the hull breach", "seal all breaches"] },
 		"send_repairs": { "group": "systems", "examples": ["send repair crews", "start repairs", "fix the ship", "get the damage repaired", "repair the hull", "get engineering on the repairs"] },
 		"weapons_status": { "group": "systems", "examples": ["are the weapons ready", "weapons status", "whats the status of our weapons", "are phasers online", "can we fire"] },
-		"fire": { "group": "combat", "entities": { "weapon": "phasers or torpedoes", "target": "what to fire at, if said" }, "examples": ["fire phasers", "open fire", "shoot at them", "launch torpedoes", "fire everything we have", "attack the cube"] },
-		"hail_vessel": { "group": "combat", "entities": { "vessel": "the vessel to hail, if said" }, "examples": ["hail them", "contact the vessel", "open a channel to the ship", "try to talk to them", "send a hail to the cube"] },
+		"fire": { "group": "combat", "entities": { "weapon": "said", "target": "place" }, "examples": ["fire phasers", "open fire", "shoot at them", "launch torpedoes", "fire everything we have", "attack the cube"] },
+		"hail_vessel": { "group": "combat", "entities": { "vessel": "place" }, "examples": ["hail them", "contact the vessel", "open a channel to the ship", "try to talk to them", "send a hail to the cube"] },
 		"rotate_harmonics": { "group": "combat", "examples": ["rotate the shield harmonics", "change the shield frequency", "modulate the shields", "rotate shield frequencies", "adjust the shield harmonics"] },
 		"remodulate_weapons": { "group": "combat", "examples": ["remodulate the phasers", "change the phaser frequency", "adjust weapon frequencies", "remodulate weapons", "rotate the phaser frequency"] },
 		"viewer_on": { "group": "viewer", "examples": ["on screen", "main viewer on", "turn on the viewscreen", "show me the viewer", "switch to the main viewer"] },
 		"viewer_off": { "group": "viewer", "examples": ["off screen", "turn off the viewer", "close the viewscreen", "hide the viewer", "main viewer off"] },
-		"magnify": { "group": "viewer", "entities": { "factor": "how many times to magnify, if said" }, "examples": ["magnify", "zoom in", "enhance", "magnify by four", "get a closer view", "increase magnification"] },
+		"magnify": { "group": "viewer", "entities": { "factor": "said" }, "examples": ["magnify", "zoom in", "enhance", "magnify by four", "get a closer view", "increase magnification"] },
 		"zoom_out": { "group": "viewer", "examples": ["zoom out", "pull back", "less magnification", "widen the view", "reduce magnification"] },
 		"normal_view": { "group": "viewer", "examples": ["normal view", "reset the view", "no magnification", "return to normal view", "standard view"] },
 		"star_chart_open": { "group": "viewer", "examples": ["show me the star chart", "open the map", "bring up the star chart", "display the star map", "open the navigation charts"] },
 		"star_chart_close": { "group": "viewer", "examples": ["close the star chart", "hide the map", "put the map away", "close the map", "dismiss the star chart"] },
-		"set_alert": { "group": "alert", "entities": { "condition": "the alert condition: red, yellow or blue" }, "examples": ["red alert", "battle stations", "go to yellow alert", "sound the alarm", "all hands to battle stations", "blue alert"] },
+		"set_alert": { "group": "alert", "entities": { "condition": "said" }, "examples": ["red alert", "battle stations", "go to yellow alert", "sound the alarm", "all hands to battle stations", "blue alert"] },
 		"stand_down": { "group": "alert", "examples": ["stand down", "cancel red alert", "cancel the alert", "secure from red alert", "all clear", "back to normal alert status"] },
 		"self_destruct": { "group": "destruct" },
 		"cancel_destruct": { "group": "destruct" },
@@ -67,38 +67,42 @@
 		"check_messages": { "group": "comms", "examples": ["any messages", "do i have any messages", "check my messages", "anything from starfleet", "any new messages"] },
 		"replay_message": { "group": "comms", "examples": ["play that message again", "replay the message", "repeat the last message", "what did the message say", "play the transmission again"] },
 		"clear_messages": { "group": "comms", "examples": ["delete my messages", "clear messages", "erase all messages", "get rid of the messages", "clear my inbox"] },
-		"begin_mission": { "group": "missions", "entities": { "mission": "the mission's name, if said" }, "examples": ["start a mission", "begin the ion storm mission", "lets do a mission", "launch the corvus mission", "start mission corvus"] },
+		"begin_mission": { "group": "missions", "entities": { "mission": "said" }, "examples": ["start a mission", "begin the ion storm mission", "lets do a mission", "launch the corvus mission", "start mission corvus"] },
 		"list_missions": { "group": "missions", "examples": ["what missions are there", "list the missions", "any assignments", "what missions can we do", "show me the missions"] },
 		"abort_mission": { "group": "missions", "examples": ["abort the mission", "cancel this mission", "give up the mission", "end the mission", "stop the mission"] },
 		"mission_hints": { "group": "missions", "examples": ["what should we do", "what now", "any ideas", "i need a hint", "what are our orders", "what do we do next"] },
 		"restart": { "group": "lost" },
 		"lost_ship": { "group": "lost" },
-		"locate_crew": { "group": "crew", "entities": { "person": "the crew member to find, everyone, or a room on the ship to see who is in it" }, "otherwise": "look_up", "examples": ["where is the captain", "wheres riker", "who is on the bridge", "where is everyone", "find commander riker", "who is in engineering"] },
+		"locate_crew": { "group": "crew", "entities": { "person": "crew" }, "otherwise": "look_up", "examples": ["where is the captain", "wheres riker", "who is on the bridge", "where is everyone", "find commander riker", "who is in engineering"] },
 		"status_report": { "group": "computer", "examples": ["run a diagnostic", "run a self diagnostic", "how are your systems", "check your own systems", "computer diagnostic", "how are you running"] },
-		"weather": { "group": "information", "entities": { "place": "the town or city, if said", "day": "today or tomorrow, if said" }, "examples": ["whats the weather like", "is it going to rain", "weather forecast for tomorrow", "how hot is it outside", "do i need a coat today", "whats the weather in paris"] },
-		"headlines": { "group": "information", "entities": { "feed": "which news, such as top or technology, if said" }, "examples": ["whats in the news", "any news", "latest headlines", "whats happening in the world", "news update", "read me the news"] },
+		"weather": { "group": "information", "entities": { "place": "said", "day": "said" }, "examples": ["whats the weather like", "is it going to rain", "weather forecast for tomorrow", "how hot is it outside", "do i need a coat today", "whats the weather in paris"] },
+		"headlines": { "group": "information", "entities": { "feed": "said" }, "examples": ["whats in the news", "any news", "latest headlines", "whats happening in the world", "news update", "read me the news"] },
 		"daylight": { "group": "information", "examples": ["when is sunset", "what time is sunrise", "how long until dark", "when does it get light", "how much daylight is left"] },
 		"sea": { "group": "information", "examples": ["hows the sea", "what are the waves like", "surf report", "is it good for surfing", "sea conditions"] },
-		"calendar": { "group": "information", "entities": { "day": "today or tomorrow, if said" }, "examples": ["whats on my calendar", "what have i got on today", "any appointments", "whats my schedule", "what am i doing tomorrow"] },
-		"calculate": { "group": "information", "entities": { "expression": "the sum or conversion to work out, written with digits and symbols, such as 12 * 7 or 10 miles to km" }, "examples": ["what is 12 times 7", "add 5 and 9", "whats 15 percent of 80", "divide 100 by 4", "square root of 144"] },
-		"wikipedia": { "group": "information", "entities": { "subject": "what to look up" }, "examples": ["look up the eiffel tower on wikipedia", "search wikipedia for jupiter", "what does wikipedia say about black holes", "wikipedia entry for star trek"] },
-		"write_memory": { "group": "memory", "entities": { "fact": "the fact to remember, in the words it was said in" }, "examples": ["remember that", "make a note", "note that down", "save this to memory"] },
-		"search_memory": { "group": "memory", "entities": { "subject": "what to search the memory banks for" }, "examples": ["what do you remember about", "search your memory", "do you have any notes on", "look in the memory banks", "what did i tell you about"] },
+		"calculate": { "group": "information", "entities": { "expression": "said" }, "examples": ["what is 12 times 7", "add 5 and 9", "whats 15 percent of 80", "divide 100 by 4", "square root of 144"] },
+		"wikipedia": { "group": "information", "entities": { "subject": "said" }, "examples": ["look up the eiffel tower on wikipedia", "search wikipedia for jupiter", "what does wikipedia say about black holes", "wikipedia entry for star trek"] },
+		"write_memory": { "group": "memory", "entities": { "fact": "said" }, "examples": ["remember that", "make a note", "note that down", "save this to memory"] },
+		"search_memory": { "group": "memory", "entities": { "subject": "said" }, "examples": ["what do you remember about", "search your memory", "do you have any notes on", "look in the memory banks", "what did i tell you about"] },
 		"time": { "group": "information", "examples": ["what time is it", "whats the time", "what is the date", "whats todays date", "what day is it", "what is the stardate", "tell me the time", "do you have the time"] },
-		"set_timer": { "group": "timers", "entities": { "duration": "how long, for a timer, such as 5 minutes", "time": "the time of day, for a reminder or alarm, such as 7 30 pm", "label": "what it is for, if said", "reminder": "the word remind, reminder, alarm or wake, if said" }, "examples": ["set a timer for 5 minutes", "remind me in an hour", "wake me at 7", "time ten minutes", "set an alarm for 6 30", "remind me to call home at 3 pm"] },
+		"set_timer": { "group": "timers", "entities": { "duration": "said", "time": "said", "label": "said", "reminder": "said" }, "examples": ["set a timer for 5 minutes", "remind me in an hour", "wake me at 7", "time ten minutes", "set an alarm for 6 30", "remind me to call home at 3 pm"] },
 		"list_timers": { "group": "timers", "examples": ["what timers are set", "how long left on the timer", "any reminders", "list my timers", "check the timers"] },
-		"cancel_timer": { "group": "timers", "entities": { "label": "which timer or reminder, by what it is for, or all" }, "examples": ["cancel the timer", "stop the timer", "delete my reminders", "cancel all timers", "forget the pasta timer"] },
-		"play_music": { "group": "music", "entities": { "band": "the band, artist, song, album or genre to play, or nothing for anything", "shuffle": "the words asking for random order, such as shuffle or randomly, if said" }, "examples": ["play some music", "put on the prodigy", "i want to hear some drum and bass", "play something", "shuffle the music", "play nasty by the prodigy"] },
-		"search_music": { "group": "music", "entities": { "band": "the band, artist, song, album or genre to search for" }, "examples": ["do we have any music by the prodigy", "search the music for daft punk", "is there any jazz", "find songs by radiohead", "what albums do we have"] },
-		"music_status": { "group": "music", "examples": ["what song is this", "whats playing", "who is this", "what track is this", "name this tune"] },
-		"pause_music": { "group": "music", "examples": ["pause the music", "hold the music", "pause", "pause playback", "pause the song"] },
-		"resume_music": { "group": "music", "examples": ["resume the music", "carry on playing", "unpause", "continue playing", "keep playing", "play the music again"] },
-		"next_track": { "group": "music", "examples": ["next song", "skip this", "skip track", "play the next one", "next track"] },
-		"previous_track": { "group": "music", "examples": ["previous song", "go back a track", "play the last song again", "back one track", "previous track"] },
-		"stop_music": { "group": "music", "examples": ["stop the music", "turn the music off", "silence the music", "enough music", "kill the music"] },
+		"cancel_timer": { "group": "timers", "entities": { "label": "said" }, "examples": ["cancel the timer", "stop the timer", "delete my reminders", "cancel all timers", "forget the pasta timer"] },
 		"start_personal_log": { "group": "personal log", "examples": ["start a personal log", "begin recording a log entry", "personal log", "record a log", "i want to make a log entry"] },
 		"end_log": { "group": "personal log" },
 		"personal_log": { "group": "personal log" }
+	},
+	"triage": {
+		"fact": [
+			"who was the first person to walk on the moon", "what is the capital of australia", "when did the second world war end", "how tall is mount everest",
+			"what is a quasar", "where is the eiffel tower", "who invented the telephone", "how many moons does jupiter have", "what year did the titanic sink",
+			"what language do they speak in brazil", "how far is the sun from earth", "who wrote hamlet", "what is the population of japan", "what are klingons",
+			"how does a warp drive work", "what is the speed of light", "what is my favourite colour", "what do i like to eat", "where does my brother live",
+			"when is my appointment", "what is my wifes name", "what did i say about the garden"
+		],
+		"chat": [
+			"tell me a joke", "good morning", "hello there", "how are you today", "write me a poem", "what do you think of humans", "thank you", "sing me a song",
+			"make up a story", "good night", "do you like your job", "im feeling tired", "that was funny", "say something interesting", "lets talk", "you are very clever"
+		]
 	},
 	"modes": {
 		"command": [
@@ -149,7 +153,6 @@
 					{
 						"keywords": ["back"],
 						"next": [
-							{ "keywords": [""], "command": "previous_track" },
 							{ "keywords": ["*"], "command": "set_course" }
 						]
 					}
@@ -212,9 +215,7 @@
 			{
 				"keywords": ["stop"],
 				"next": [
-					{ "keywords": [""], "command": "stop_music" },
 					{ "keywords": ["engines", "ship"], "command": "all_stop" },
-					{ "keywords": ["music", "it", "song", "track", "playback"], "command": "stop_music" },
 					{ "keywords": ["alert", "red alert", "yellow alert", "blue alert"], "command": "stand_down" },
 					{ "keywords": ["self destruct", "auto destruct", "autodestruct", "destruct"], "command": "cancel_destruct" },
 					{ "keywords": ["mission"], "command": "abort_mission" },
@@ -267,8 +268,7 @@
 					{ "keywords": ["port", "starboard", "left", "right", "hard", "to port", "to starboard", "to left", "to right", "around", "about", "{number}", "us port", "us starboard", "us left", "us right", "us to port", "us to starboard", "us to left", "us to right", "us around", "us {number}"], "command": "turn" },
 					{ "keywords": ["to face", "towards", "toward", "to", "us to face", "us towards", "us toward", "us to"], "command": "face" },
 					{ "keywords": ["off viewer", "off screen", "off viewscreen"], "command": "viewer_off" },
-					{ "keywords": ["on viewer", "on screen", "on viewscreen"], "command": "viewer_on" },
-					{ "keywords": ["off music", "music off", "off", "it off"], "command": "stop_music" }
+					{ "keywords": ["on viewer", "on screen", "on viewscreen"], "command": "viewer_on" }
 				],
 				"unknown": "Turn which way?"
 			},
@@ -309,7 +309,6 @@
 				"next": [
 					{ "keywords": ["it on screen", "him on screen", "her on screen", "them on screen", "us on screen"], "command": ["answer_hail", "viewer_on"] },
 					{ "keywords": ["it through", "him through", "her through", "them through"], "command": "answer_hail" },
-					{ "keywords": ["on"], "command": "play_music" },
 					{ "keywords": ["up shields", "shields up"], "command": "raise_shields" },
 					{ "keywords": ["us in orbit", "us into orbit"], "command": "orbit" },
 					{ "keywords": ["*"], "command": "show_on_viewer" }
@@ -358,8 +357,6 @@
 					{ "keywords": ["in system"], "command": "sensor_scan" },
 					{ "keywords": ["weather", "forecast"], "command": "weather" },
 					{ "keywords": ["news", "in news"], "command": "headlines" },
-					{ "keywords": ["playing", "this song", "this track"], "command": "music_status" },
-					{ "keywords": ["on my calendar", "on today", "on tomorrow"], "command": "calendar" },
 					{ "keywords": ["time", "date", "day", "todays date", "stardate", "current stardate", "time now"], "command": "time" },
 					{ "keywords": ["{number}"], "command": "calculate" },
 					{ "keywords": ["{place}"], "command": "about_place" },
@@ -408,7 +405,6 @@
 				"next": [
 					{ "keywords": ["red alert on", "yellow alert on", "blue alert on", "alert on", "ship damaged"], "command": "ship_status" },
 					{ "keywords": ["it going to rain", "it raining", "it cold", "it hot", "it windy", "it sunny"], "command": "weather" },
-					{ "keywords": ["there any music by", "there any songs by"], "command": "search_music" },
 					{ "keywords": ["*"], "command": "{model}" }
 				]
 			},
@@ -422,7 +418,6 @@
 				"keywords": ["who is", "whos", "who are", "who was", "who were"],
 				"next": [
 					{ "keywords": ["on", "in", "at", "aboard"], "command": "locate_crew" },
-					{ "keywords": ["this"], "command": "music_status" },
 					{ "keywords": ["you"], "command": "identify" },
 					{ "keywords": ["your"], "command": "{model}" },
 					{ "keywords": ["*"], "command": "{ask}" }
@@ -784,8 +779,7 @@
 				"next": [
 					{ "keywords": ["alert", "red alert", "yellow alert", "blue alert"], "command": "stand_down" },
 					{ "keywords": ["mission"], "command": "abort_mission" },
-					{ "keywords": ["self destruct", "auto destruct", "autodestruct", "destruct"], "command": "cancel_destruct" },
-					{ "keywords": ["music"], "command": "stop_music" }
+					{ "keywords": ["self destruct", "auto destruct", "autodestruct", "destruct"], "command": "cancel_destruct" }
 				],
 				"unknown": "End what?"
 			},
@@ -794,8 +788,7 @@
 				"next": [
 					{ "keywords": ["mission"], "command": "abort_mission" },
 					{ "keywords": ["self destruct", "auto destruct", "autodestruct", "destruct"], "command": "cancel_destruct" },
-					{ "keywords": ["alert"], "command": "stand_down" },
-					{ "keywords": [""], "command": "stop_music" }
+					{ "keywords": ["alert"], "command": "stand_down" }
 				],
 				"unknown": "Abort what?"
 			},
@@ -838,7 +831,6 @@
 				"keywords": ["do i have", "do we have"],
 				"next": [
 					{ "keywords": ["messages", "any messages", "new messages", "any new messages"], "command": "check_messages" },
-					{ "keywords": ["any music by", "music by"], "command": "search_music" },
 					{ "keywords": ["*"], "command": "{model}" }
 				]
 			},
@@ -849,9 +841,7 @@
 			{
 				"keywords": ["play"],
 				"next": [
-					{ "keywords": ["", "it"], "command": "resume_music" },
-					{ "keywords": ["message", "messages", "transmission", "last message", "latest message", "new message", "my message", "my last message", "again"], "command": "replay_message" },
-					{ "keywords": ["*"], "command": "play_music" }
+					{ "keywords": ["message", "messages", "transmission", "last message", "latest message", "new message", "my message", "my last message", "again"], "command": "replay_message" }
 				]
 			},
 			{
@@ -914,10 +904,6 @@
 				"command": "sea"
 			},
 			{
-				"keywords": ["calendar", "my calendar", "appointments", "my appointments", "what appointments", "what meetings"],
-				"command": "calendar"
-			},
-			{
 				"keywords": ["calculate", "compute", "work out"],
 				"command": "calculate"
 			},
@@ -928,7 +914,6 @@
 			{
 				"keywords": ["search"],
 				"next": [
-					{ "keywords": ["music", "for music"], "command": "search_music" },
 					{ "keywords": ["memory", "memory banks", "your memory"], "command": "search_memory" },
 					{ "keywords": ["wikipedia"], "command": "wikipedia" },
 					{ "keywords": ["*"], "command": "{model}" }
@@ -958,58 +943,8 @@
 				"command": "list_timers"
 			},
 			{
-				"keywords": ["shuffle"],
-				"command": "play_music"
-			},
-			{
-				"keywords": ["what song is this", "what track is this"],
-				"command": "music_status"
-			},
-			{
-				"keywords": ["pause"],
-				"next": [
-					{ "keywords": ["", "music", "it", "song", "track", "playback"], "command": "pause_music" },
-					{ "keywords": ["*"], "command": "{model}" }
-				]
-			},
-			{
-				"keywords": ["resume", "unpause", "continue", "carry on"],
-				"next": [
-					{ "keywords": ["", "music", "it", "song", "track", "playback"], "command": "resume_music" },
-					{ "keywords": ["*"], "command": "{model}" }
-				]
-			},
-			{
-				"keywords": ["next", "skip", "forward"],
-				"next": [
-					{ "keywords": ["", "music", "it", "song", "track", "playback"], "command": "next_track" },
-					{ "keywords": ["*"], "command": "{model}" }
-				]
-			},
-			{
-				"keywords": ["previous", "back", "last"],
-				"next": [
-					{ "keywords": ["", "music", "it", "song", "track", "playback"], "command": "previous_track" },
-					{ "keywords": ["*"], "command": "{model}" }
-				]
-			},
-			{
-				"keywords": ["music"],
-				"next": [
-					{ "keywords": ["off", "stop"], "command": "stop_music" },
-					{ "keywords": ["pause"], "command": "pause_music" },
-					{ "keywords": ["resume", "on"], "command": "resume_music" }
-				],
-				"unknown": "Unable to comply."
-			},
-			{
-				"keywords": ["silence", "kill music"],
-				"command": "stop_music"
-			},
-			{
 				"keywords": ["switch"],
 				"next": [
-					{ "keywords": ["off music", "music off", "it off", "off"], "command": "stop_music" },
 					{ "keywords": ["on viewer", "on screen", "viewer on", "screen on"], "command": "viewer_on" },
 					{ "keywords": ["off viewer", "off screen", "viewer off", "screen off"], "command": "viewer_off" }
 				],

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import { launch, ship } from "../server/ship/model.ts";
-import { phenomena, phenomenonValues } from "../server/ship/phenomena.ts";
-import { addPhenomenon, clearSpace } from "../server/ship/programs.ts";
-import { findSystem } from "../server/starmap.ts";
+import { launch, ship } from "../core/ship/model.ts";
+import { phenomena, phenomenonValues } from "../core/ship/phenomena.ts";
+import { addPhenomenon, clearSpace } from "../core/ship/programs.ts";
+import { findSystem } from "../core/starmap.ts";
 import { run } from "./helpers.ts";
 
 // the clock moved on a second at a time, as the phenomena drift each second, until a test passes or so many seconds have gone
@@ -16,7 +16,7 @@ function until(test: () => boolean, seconds: number): void {
 // the ship put at rest in deep space in a system, away from its planets
 function placeIn(name: string): void {
 	const system = findSystem(name)!;
-	Object.assign(ship, launch(), { docked: null, orbit: null, system: name, local: { x: 0.5, y: 2.5 }, position: { x: system.x, y: system.y }, heading: 0 });
+	Object.assign(ship, launch(), { at: { state: "holding", system: name, local: { x: 0.5, y: 2.5 } }, position: { x: system.x, y: system.y }, heading: 0 });
 }
 
 describe("phenomena", () => {
