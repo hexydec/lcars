@@ -1,0 +1,3 @@
+# Testing
+
+`npm test` runs the unit tests in `test/` with Node's test runner. They check which command each phrase goes to, the replies of the commands, authorisation, the navigation flow, and how the interface takes the wake word off what is heard. `test/browser.ts` stands in for the browser's local storage and cache, in memory, so each run starts with a fresh ship, messages and memory, and the clock is mocked. No outside service is reached, and no model is loaded: the embedding model is stood in for by one that counts words, whose scores run higher than the real model's, so `test/setup.ts` raises `commands.minScore` for it. Tests that need Memory Alpha or Wikipedia stand in for them.
