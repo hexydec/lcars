@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import tree from "../commands.json" with { type: "json" };
 import { handlers } from "../core/commands.ts";
 import { subscribe } from "../core/events.ts";
+import { findPlace } from "../core/starmap.ts";
 import { route, run } from "./helpers.ts";
 
 // a node of the phrase tree, as commands.json writes it
@@ -17,6 +18,18 @@ function panels(text: string): Promise<unknown[]> {
 	return run(text).then(() => {
 		closing();
 		return shown;
+	});
+}
+
+// the names put right while something is said, by listening while it is carried out
+function respellings(text: string): Promise<unknown[]> {
+	const heard: unknown[] = [],
+			closing = subscribe(event => {
+				heard.push(...event.type === "respelled" ? [event] : []);
+			});
+	return run(text).then(() => {
+		closing();
+		return heard;
 	});
 }
 
@@ -71,6 +84,28 @@ describe("the phrase tree", () => {
 		assert.deepEqual(await panels("where is the Bajoran wormhole"), [{ type: "panel", panel: "chart", focus: { system: "Bajor", place: "Bajoran wormhole" } }]);
 		assert.deepEqual(await panels("where is Riker"), [{ type: "panel", panel: "ship", focus: { rooms: [{ id: "bridge", people: ["Commander Riker"] }] } }]);
 		assert.deepEqual(await panels("where is Narnia"), []);
+	});
+
+	it("shows a place on the star chart when asked about it, how far it is, or to see it there", async () => {
+		const vulcan = [{ type: "panel", panel: "chart", focus: { system: "Vulcan", place: "Vulcan" } }];
+		assert.deepEqual(await panels("tell me about Vulcan"), vulcan);
+		assert.deepEqual(await panels("how far is Vulcan"), vulcan);
+		assert.deepEqual(await panels("show me Vulcan on the star chart"), vulcan);
+		assert.deepEqual(await panels("scan the Vulcan system"), [{ type: "panel", panel: "chart", focus: { system: "Vulcan", place: null } }]);
+	});
+
+	it("finds a place whose name was misheard, saying how it is spelt, but not by a short name", async () => {
+		assert.equal(findPlace("baijor")?.planet?.name, "Bajor");
+		assert.deepEqual(await respellings("tell me about baijor"), [{ type: "respelled", heard: "baijor", name: "Bajor" }]);
+		assert.deepEqual(await respellings("tell me about Bajor"), []);
+		assert.equal(findPlace("cars"), null);
+	});
+
+	it("sets a course for the place last asked about when none is named", async () => {
+		await run("tell me about Bajor");
+		assert.match((await run("lay in a course")).reply, /^Course laid in for Bajor/);
+		await run("where is Vulcan");
+		assert.match((await run("take us there")).reply, /^Course laid in for Vulcan/);
 	});
 
 	it("answers within the branch it has taken when what follows can't be done", async () => {

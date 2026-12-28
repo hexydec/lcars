@@ -3,7 +3,7 @@ import { inBay } from "../shared/dock.ts";
 import config from "./config.ts";
 import { broadcast } from "./events.ts";
 import { store, stored } from "./store.ts";
-import { squash } from "./words.ts";
+import { editDistance, squash } from "./words.ts";
 
 // a planet or moon by its class, such as M for Earth-like worlds and J for gas giants, other names it is said or heard as, and whether
 // the Borg have assimilated it
@@ -135,17 +135,48 @@ export function wormholeName(wormhole: Wormhole): string {
 	return known(wormhole) ? `the ${wormhole.name}` : `the ${wormhole.signature?.name ?? "anomaly"}`;
 }
 
+// a name a place goes by: run together, as written, and the place
+type Name = { key: string; name: string; place: Place };
+
 // every name a place goes by: stations first, then planets, then systems, so "Earth" is the planet and "Sol" the system
-const names: [string, Place][] = [
-	...systems.flatMap(system => (system.stations ?? []).flatMap(station => [station.name, ...station.aliases ?? []].map(name => [squash(name), { system, planet: null, station, wormhole: null }] as [string, Place]))),
-	...systems.flatMap(system => system.planets.flatMap(planet => [planet.name, ...planet.aliases ?? []].map(name => [squash(name), { system, planet, station: null, wormhole: null }] as [string, Place]))),
-	...systems.flatMap(system => [system.name, `${system.name} system`, ...system.aliases ?? []].map(name => [squash(name), { system, planet: null, station: null, wormhole: null }] as [string, Place]))
+const names: Name[] = [
+	...systems.flatMap(system => (system.stations ?? []).flatMap(station => [station.name, ...station.aliases ?? []].map(name => ({ key: squash(name), name, place: { system, planet: null, station, wormhole: null } })))),
+	...systems.flatMap(system => system.planets.flatMap(planet => [planet.name, ...planet.aliases ?? []].map(name => ({ key: squash(name), name, place: { system, planet, station: null, wormhole: null } })))),
+	...systems.flatMap(system => [system.name, `${system.name} system`, ...system.aliases ?? []].map(name => ({ key: squash(name), name, place: { system, planet: null, station: null, wormhole: null } })))
 ];
 
-// the place on the chart a name refers to, or null when the chart has none
+// how many letters a name heard may be out by and still be taken for a name, by that name's length: none for the shortest, as "cars" is
+// too near "mars", and more for longer names
+function leeway(length: number): number {
+	return length <= 4 ? 0 : length <= 7 ? 1 : length <= 11 ? 2 : 3;
+}
+
+// the names of the places the chart shows
+function charted(): Name[] {
+	return names.filter(entry => known(entry.place.system));
+}
+
+// the name nearest one misheard, run together, within its leeway, or null when none is near enough or two names are as near
+function nearestName(wanted: string, among: Name[]): Name | null {
+	const scored = among.map(entry => ({ entry, apart: editDistance(wanted, entry.key) })).filter(({ entry, apart }) => apart <= leeway(entry.key.length)).sort((a, b) => a.apart - b.apart),
+			best = scored[0] ?? null;
+	return best && !scored.some(other => other.entry.key !== best.entry.key && other.apart === best.apart) ? best.entry : null;
+}
+
+// the place on the chart a name refers to, or the one whose name is nearest when speech recognition misspelt it, or null when the chart
+// has none
 export function findPlace(name: string): Place | null {
-	const wanted = squash(name);
-	return names.find(([key, place]) => key === wanted && known(place.system))?.[1] ?? null;
+	const wanted = squash(name),
+			among = charted();
+	return (among.find(entry => entry.key === wanted) ?? nearestName(wanted, among))?.place ?? null;
+}
+
+// the name of a place as written, when a name heard only nearly matches it, as "baijor" does "Bajor", or null when it matches one
+// exactly or none at all
+export function respelling(name: string): string | null {
+	const wanted = squash(name),
+			among = charted();
+	return among.some(entry => entry.key === wanted) ? null : nearestName(wanted, among)?.name ?? null;
 }
 
 export function findSystem(name: string): System | null {

@@ -8,7 +8,7 @@ import { quieten } from "./engine.ts";
 
 import { chirp, isSound, repeat } from "./sounds.ts";
 import { decode, phrase, speak, transmit } from "./voice.ts";
-import { hasCode, maskCode, wake } from "./wake.ts";
+import { hasCode, leadingWake, maskCode, wake } from "./wake.ts";
 
 // what a listening window is open for: a command after the wake word alone or after a reply, the authorisation code, or a message
 type Awaiting = "wake" | "follow-up" | "code" | "message";
@@ -73,6 +73,10 @@ let state: State = { state: "offline" },
 
 // the open listening window's closing, set only as the state changes
 let timer = 0;
+
+// how long a phrase not said to the computer stays shown in the command box, and its clearing
+const overheardFor = 4000;
+let overheard = 0;
 
 // alerts being spoken, which play over whatever the computer is doing
 let alerting = 0;
@@ -164,9 +168,10 @@ function cancelling(command: string): boolean {
 	return !awaitingFor("code") && mode === "command" && cancels.test(command);
 }
 
-// what a phrase says to the computer: every phrase while recording a log or awaiting a command, otherwise only what follows the wake word
+// what a phrase says to the computer: every phrase while recording a log or awaiting a command, less a wake word it starts with,
+// otherwise only what follows the wake word, wherever it was said
 function addressed(transcript: string): string | null {
-	return state.state === "recording" || state.state === "awaiting" ? wake(transcript) ?? transcript.trim() : state.state === "idle" ? wake(transcript) : null;
+	return state.state === "recording" || state.state === "awaiting" ? leadingWake(transcript) ?? transcript.trim() : state.state === "idle" ? wake(transcript) : null;
 }
 
 // handle a phrase from speech recognition: the wake word alone opens a window for the command, or keeps the code's or a message's open
@@ -181,12 +186,23 @@ function heard(transcript: string): void {
 	} else if (command === "" && state.state !== "recording") {
 		change({ state: "awaiting", for: "wake" });
 		chirp("received");
+	} else if (command === null && state.state === "idle") {
+		overhear(transcript);
 	}
 }
 
-// show the words being recognised in the command box, once they are said to the computer, without the wake word
+// show a phrase heard without the wake word dimmed in the command box for a moment, so it is clear what was heard
+function overhear(transcript: string): void {
+	dom.input.placeholder = `Heard: ${transcript}`;
+	dom.input.classList.add("lcars__input-text--overheard");
+	overheard = window.setTimeout(() => hearing(""), overheardFor);
+}
+
+// show in the command box that a phrase is being taken down, in place of any phrase overheard
 function hearing(transcript: string): void {
-	dom.input.placeholder = (transcript && addressed(transcript)) || "Enter command";
+	clearTimeout(overheard);
+	dom.input.classList.remove("lcars__input-text--overheard");
+	dom.input.placeholder = transcript || "Enter command";
 }
 
 // send a command to the computer: the processing sound plays once, then "processing" is said if the model is working on it,
@@ -396,7 +412,7 @@ dom.listen.addEventListener("click", async () => {
 dom.form.addEventListener("submit", async event => {
 	event.preventDefault();
 	const text = dom.input.value.trim(),
-			command = awaitingFor("code") || mode === "dictation" ? text : wake(text) || text;
+			command = awaitingFor("code") || mode === "dictation" ? text : leadingWake(text) || text;
 	if (text && isFree()) {
 		await context.resume();
 		dom.input.value = "";

@@ -318,6 +318,18 @@ function placeName(place: Place): string {
 	return place.wormhole ? `the ${place.wormhole.name}` : place.station?.name ?? place.planet?.name ?? systemName(place.system);
 }
 
+// the place last asked about, as in "tell me about Bajor", that a course is set for when none is named
+let mentioned: Place | null = null;
+
+export function mention(place: Place): void {
+	mentioned = place;
+}
+
+// the name of the place last asked about, or "" when none has been
+export function lastMentioned(): string {
+	return mentioned ? placeName(mentioned) : "";
+}
+
 // the answer to where in a system to go, while the ship waits at its edge: one of its planets, stations or wormholes by name, or by its place
 // in the list, as in "Vulcan", "the second planet" or "number two", alone or as an order, such as "take us to Vulcan"; a station is
 // held near unless the order is to dock at it

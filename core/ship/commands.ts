@@ -3,13 +3,13 @@ import config from "../config.ts";
 import { broadcast, type Panel } from "../events.ts";
 import { shipTime } from "../../shared/spoken.ts";
 import { shipSaid } from "../plan.ts";
-import { distance, findPlace, findSystem, nearest, nearestStarbase, systemName } from "../starmap.ts";
+import { distance, findPlace, findSystem, nearest, nearestStarbase, systemName, type Place } from "../starmap.ts";
 import { digits, numberWords } from "../words.ts";
 import { sensorScan } from "./contacts.ts";
 import { offlineList } from "./damage.ts";
 import { journeyHours, lightYears } from "./measures.ts";
 import { currentCourse, destinationName, here, online, ship, weaponsReady, type Speed } from "./model.ts";
-import { about, allStop, approachPlace, breakOrbit, contactHere, dock, face, findable, goThrough, helm, helmReady, howFar, journey, location, lookUp, orbit, setCourse, show, speedOf, turnBy, undock, warpFactor, whereIs, whereNow } from "./navigation.ts";
+import { about, allStop, approachPlace, breakOrbit, contactHere, dock, face, findable, goThrough, helm, helmReady, howFar, journey, lastMentioned, location, lookUp, mention, orbit, setCourse, show, speedOf, turnBy, undock, warpFactor, whereIs, whereNow } from "./navigation.ts";
 import { fireAt, hailVessel, remodulateWeapons, rotateHarmonics } from "./programs.ts";
 import { damaged, damageReport, decks, repairsTo, restartShip, shipStatus } from "./systems.ts";
 import { shipReplies } from "./view.ts";
@@ -54,6 +54,13 @@ function zoom(factor: number, reply: string[]): void {
 	reply.push(ship.magnify === 1 ? "Normal view." : `Magnification factor ${ship.magnify}.`);
 }
 
+// point out a place asked about on the star chart, its system selected with the place in it marked, and keep it as the place a course
+// is set for when none is named
+function pointOut(place: Place): void {
+	mention(place);
+	broadcast({ type: "panel", panel: "chart", focus: { system: place.system.name, place: place.wormhole?.name ?? place.station?.name ?? place.planet?.name ?? null } });
+}
+
 // change what the interface shows
 function panel(shown: Panel, said: string): Act {
 	return reply => {
@@ -64,11 +71,13 @@ function panel(shown: Panel, said: string): Act {
 
 export const shipHandlers = shipReplies({
 
-	// a course for somewhere, "set course for Vulcan, warp 6, engage", "take us back to Earth", or a speed and setting off alone
+	// a course for somewhere, "set course for Vulcan, warp 6, engage", "take us back to Earth", or a speed and setting off alone; one for
+	// "it" or "there", or with nothing more said, is for the place last asked about, as "tell me about Bajor" then "lay in a course"
 	set_course: {
 		parse: ({ rest }) => {
-			const given = order(rest);
-			return { destination: given.target, speed: given.speed, engage: given.engage };
+			const given = order(rest),
+					referred = /^(?:it|there)$/.test(given.target) || (!given.target && !given.speed && !given.engage);
+			return { destination: referred ? lastMentioned() : given.target, speed: given.speed, engage: given.engage };
 		},
 		ready: ({ destination, speed, engage }) => destination ? findable(destination) : Boolean(speedFrom(speed) || engage),
 		act: ({ destination, speed, engage }) => reply => {
@@ -220,6 +229,7 @@ export const shipHandlers = shipReplies({
 		act: ({ place, speed }) => reply => {
 			const found = place ? lookUp(place) : null;
 			if (found) {
+				pointOut(found);
 				reply.push(howFar(found, warpFactor(speed)));
 			} else if (place) {
 				reply.push(`Unable to locate ${place}.`);
@@ -258,6 +268,9 @@ export const shipHandlers = shipReplies({
 			} else if (target && !place && !contact) {
 				reply.push(`Unable to locate ${target}.`);
 			} else if (system) {
+				if (place && system.name !== now) {
+					pointOut(place);
+				}
 				reply.push(sensorScan(system, system.name === now));
 			} else {
 				reply.push(ship.at.state === "underway" ? "We are at warp. There are no planets within sensor range." : "We are in deep space. There are no planets within sensor range.");
@@ -273,7 +286,7 @@ export const shipHandlers = shipReplies({
 			const place = target ? lookUp(target) : null,
 					contact = target && !place ? contactHere(target) : null;
 			if (place) {
-				broadcast({ type: "panel", panel: "chart", focus: { system: place.system.name, place: place.wormhole?.name ?? place.station?.name ?? place.planet?.name ?? null } });
+				pointOut(place);
 				reply.push(whereIs(place));
 			} else if (contact) {
 				reply.push(`Sensors detect ${contact.description} in this system.`);
@@ -293,6 +306,7 @@ export const shipHandlers = shipReplies({
 			const place = target ? lookUp(target) : null,
 					contact = target && !place ? contactHere(target) : null;
 			if (place) {
+				pointOut(place);
 				reply.push(about(place));
 			} else if (contact) {
 				reply.push(`Sensors detect ${contact.description} in this system.`);

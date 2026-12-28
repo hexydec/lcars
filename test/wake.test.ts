@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { hasCode, maskCode, wake } from "../src/wake.ts";
+import { hasCode, leadingWake, maskCode, wake } from "../src/wake.ts";
 
 describe("the wake word", () => {
 	it("gives the command said after it", () => {
@@ -10,12 +10,29 @@ describe("the wake word", () => {
 
 	it("gives nothing for the wake word alone", () => {
 		assert.equal(wake("Computer."), "");
+		assert.equal(wake("ask the computer"), "");
 	});
 
-	it("is not heard inside other words or later in a sentence", () => {
-		assert.equal(wake("computers are everywhere"), null);
-		assert.equal(wake("ask the computer"), null);
+	it("is heard anywhere in a sentence, giving what follows the first", () => {
+		assert.equal(wake("I said no. Computer, red alert"), "red alert");
+		assert.equal(wake("okay computer, run a diagnostic on the main computer"), "run a diagnostic on the main computer");
+	});
+
+	it("is heard when misheard", () => {
+		assert.equal(wake("Compute her, red alert"), "red alert");
+		assert.equal(wake("Commuter, what time is it"), "what time is it");
+		assert.equal(wake("Computers, raise shields"), "raise shields");
+	});
+
+	it("is not heard in other words", () => {
 		assert.equal(wake("red alert"), null);
+		assert.equal(wake("let me compute the total"), null);
+		assert.equal(wake("the commute was long"), null);
+	});
+
+	it("is only taken from the start where it must lead", () => {
+		assert.equal(leadingWake("Computer, red alert"), "red alert");
+		assert.equal(leadingWake("tell me about the computer core"), null);
 	});
 });
 

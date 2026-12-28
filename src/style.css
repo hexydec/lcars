@@ -1687,6 +1687,11 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	border-color: var(--peach);
 }
 
+.lcars__input-text--overheard::placeholder {
+	color: var(--lilac);
+	opacity: 0.6;
+}
+
 .lcars__button--input {
 	min-height: 0;
 	align-items: center;

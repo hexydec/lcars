@@ -43,12 +43,17 @@ function describe(code: number): { condition: string; icon: Icon } {
 const compass = ["north", "north east", "east", "south east", "south", "south west", "west", "north west"];
 
 // fetch from an outside service, giving up after a few seconds so the computer is not left waiting
-async function fetchText(url: string): Promise<string> {
-	const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
+async function fetchText(url: string, headers: Record<string, string> = {}): Promise<string> {
+	const response = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
 	if (response.ok) {
 		return response.text();
 	}
 	throw new Error(`${new URL(url).host} returned ${response.status}`);
+}
+
+// fetch from Wikipedia or Memory Alpha, naming the computer in the header MediaWiki asks browsers to send in place of the user agent
+function fetchWiki(url: string): Promise<string> {
+	return fetchText(url, { "Api-User-Agent": config.userAgent });
 }
 
 export type Place = {
@@ -221,10 +226,10 @@ async function getSea(): Promise<string> {
 // null when none does
 export async function article(query: string): Promise<{ title: string; text: string; ambiguous: boolean } | null> {
 	const search = `${config.wikipedia.url}/w/api.php?action=query&list=search&srlimit=1&srprop=&format=json&origin=*&srsearch=${encodeURIComponent(query)}`;
-	const { query: result }: { query?: { search: { title: string }[] } } = JSON.parse(await fetchText(search));
+	const { query: result }: { query?: { search: { title: string }[] } } = JSON.parse(await fetchWiki(search));
 	if (result?.search.length) {
 		const title = result.search[0].title;
-		const summary: { type: string; extract: string } = JSON.parse(await fetchText(`${config.wikipedia.url}/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, "_"))}`));
+		const summary: { type: string; extract: string } = JSON.parse(await fetchWiki(`${config.wikipedia.url}/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, "_"))}`));
 		const sentences = summary.extract.replace(/:?\n+/g, ". ").match(/[^.!?]+[.!?]+(?:\s|$)/g) ?? [summary.extract];
 		return { title, text: sentences.slice(0, config.wikipedia.sentences).join("").trim(), ambiguous: summary.type === "disambiguation" };
 	}
@@ -246,7 +251,7 @@ function sentencesOf(text: string): string[] {
 // Star Trek: Picard's is
 export async function trekArticles(query: string): Promise<Article[]> {
 	const url = `${config.memoryAlpha.url}/api.php?action=query&generator=search&gsrlimit=8&gsrsearch=${encodeURIComponent(query)}&prop=pageprops&ppprop=disambiguation|displaytitle|fandomdescription&format=json&origin=*`,
-			found: { query?: { pages: Record<string, { title: string; index: number; pageprops?: { disambiguation?: string; displaytitle?: string; fandomdescription?: string } }> } } = JSON.parse(await fetchText(url));
+			found: { query?: { pages: Record<string, { title: string; index: number; pageprops?: { disambiguation?: string; displaytitle?: string; fandomdescription?: string } }> } } = JSON.parse(await fetchWiki(url));
 	return Object.values(found.query?.pages ?? {})
 		.sort((a, b) => a.index - b.index)
 		.filter(page => page.pageprops?.disambiguation === undefined && !page.pageprops?.displaytitle?.includes("<i>"))
@@ -259,11 +264,11 @@ export async function trekArticles(query: string): Promise<Article[]> {
 export async function wikipediaArticles(query: string): Promise<Article[]> {
 	const api = `${config.wikipedia.url}/w/api.php`,
 			search = `${api}?action=query&generator=search&gsrlimit=3&gsrsearch=${encodeURIComponent(query)}&prop=pageprops&ppprop=disambiguation&format=json&origin=*`,
-			results: { query?: { pages: Record<string, { title: string; index: number; pageprops?: { disambiguation?: string } }> } } = JSON.parse(await fetchText(search)),
+			results: { query?: { pages: Record<string, { title: string; index: number; pageprops?: { disambiguation?: string } }> } } = JSON.parse(await fetchWiki(search)),
 			title = Object.values(results.query?.pages ?? {}).sort((a, b) => a.index - b.index).find(page => page.pageprops?.disambiguation === undefined)?.title;
 	if (title) {
 		const url = `${api}?action=query&titles=${encodeURIComponent(title)}&prop=extracts&exchars=1200&explaintext=1&format=json&origin=*`,
-				found: { query?: { pages: Record<string, { extract?: string }> } } = JSON.parse(await fetchText(url)),
+				found: { query?: { pages: Record<string, { extract?: string }> } } = JSON.parse(await fetchWiki(url)),
 				sentences = sentencesOf(Object.values(found.query?.pages ?? {})[0]?.extract ?? "");
 		return sentences.length ? [{ title, sentences }] : [];
 	}

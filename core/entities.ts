@@ -1,8 +1,10 @@
 import tree from "../commands.json" with { type: "json" };
 import type { Act, Entities, Heard, Needs, Said } from "./command.ts";
 import { isCrewName } from "./crew.ts";
+import { broadcast } from "./events.ts";
 import { stripped } from "./phrases.ts";
 import { findable } from "./ship/navigation.ts";
+import { respelling } from "./starmap.ts";
 
 // finding the parts of what was said a command needs: from the words after its keywords where the phrase tree led to it, and from the
 // whole sentence where those weren't enough or it was recognised by its examples, names found wherever they were said, and the rest read
@@ -53,6 +55,17 @@ function found(name: string, needs: Needs, heard: Heard): { entities: Entities; 
 	return given === null ? { entities: exact!, ready: true } : needs.ready(given) ? { entities: given, ready: true } : { entities: exact ?? given, ready: false };
 }
 
+// tell the interface the places that were misheard among the parts a command acts on, by the names they are written as, so what was
+// said can be shown spelt right
+function respell(name: string, entities: Entities): void {
+	Object.entries(commands[name]?.entities ?? {}).filter(([key, kind]) => kind === "place" && entities[key]).forEach(([key]) => {
+		const written = respelling(entities[key]);
+		if (written) {
+			broadcast({ type: "respelled", heard: entities[key], name: written });
+		}
+	});
+}
+
 // a command that needs parts of what was said, carried out once they are found, or handed over to the path commands.json names when
 // they can't be, such as looking a place up that isn't on the star chart, or else, or when that finds nothing, saying why it can't be
 // done
@@ -64,6 +77,7 @@ export function needing(name: string, needs: Needs): (heard: Heard) => Act {
 			if (text) {
 				reply.push(text);
 			} else {
+				respell(name, entities);
 				return needs.act(entities)(reply);
 			}
 		});

@@ -297,6 +297,7 @@
 					{ "keywords": ["missions", "assignments"], "command": "list_missions" },
 					{ "keywords": ["viewer", "viewscreen", "screen", "main viewer", "main viewscreen"], "command": "viewer_on" },
 					{ "keywords": ["shields"], "command": "raise_shields" },
+					{ "keywords": ["{place} on chart", "{place} on charts", "{place} on map", "{place} on star chart", "{place} on star charts", "{place} on star map", "{place} on starchart", "where {place} is"], "command": "locate_place" },
 					{ "keywords": ["*"], "command": "show_on_viewer" }
 				]
 			},

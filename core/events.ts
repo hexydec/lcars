@@ -17,6 +17,7 @@ export type Broadcast =
 	| { type: "vessels"; vessels: VesselView[] }
 	| { type: "phenomena"; phenomena: PhenomenonView[] }
 	| { type: "chart" }
+	| { type: "respelled"; heard: string; name: string }
 	| { type: "settings" }
 	| { type: "panel"; panel: Panel; focus: Focus | null }
 	| { type: "mission"; title: string | null }

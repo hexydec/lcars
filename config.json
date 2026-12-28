@@ -137,6 +137,7 @@
 		"classified": "data/classified",
 		"notes": "data/notes.md"
 	},
+	"userAgent": "LCARS-Computer/0.1 (https://github.com/hexydec/lcars)",
 	"memoryAlpha": {
 		"url": "https://memory-alpha.fandom.com"
 	},
