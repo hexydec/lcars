@@ -19,10 +19,13 @@ type Message = {
 	content: string;
 };
 
-// writing a reply to a conversation, a piece at a time: the language model, once it is loaded
+// writing a reply to a conversation, a piece at a time
 type Writer = (messages: Message[], piece: (text: string) => void) => Promise<void>;
 
-let languageModel: Model<Writer> = { state: "unloaded" };
+// the language model once it is loaded: its writer, and freeing it from the graphics card
+type Talker = { write: Writer; free: () => Promise<unknown> };
+
+let languageModel: Model<Talker> = { state: "unloaded" };
 
 // download the language model, or read it from the cache, and load it on the graphics card, reporting the download's progress
 export function loadLanguageModel(progress: Progress = () => {}): Promise<void> {
@@ -32,20 +35,33 @@ export function loadLanguageModel(progress: Progress = () => {}): Promise<void> 
 	}, () => library().then(({ AutoModelForCausalLM, AutoTokenizer, TextStreamer }) => Promise.all([
 		AutoTokenizer.from_pretrained(config.llm.model, { progress_callback: report }),
 		AutoModelForCausalLM.from_pretrained(config.llm.model, { device: "webgpu", dtype: config.llm.dtype as "fp16", progress_callback: report })
-	]).then(([tokenizer, model]): Writer => (messages, piece) => {
-		const inputs = tokenizer.apply_chat_template(messages, { add_generation_prompt: true, return_dict: true }) as Record<string, unknown>;
-		return model.generate({
-			...inputs,
-			max_new_tokens: config.llm.replyTokens,
-			do_sample: true,
-			temperature: config.llm.temperature,
-			streamer: new TextStreamer(tokenizer, { skip_prompt: true, skip_special_tokens: true, callback_function: piece })
-		}).then(() => undefined);
-	}))).then(() => undefined);
+	]).then(([tokenizer, model]): Talker => ({
+		write: (messages, piece) => {
+			const inputs = tokenizer.apply_chat_template(messages, { add_generation_prompt: true, return_dict: true }) as Record<string, unknown>;
+			return model.generate({
+				...inputs,
+				max_new_tokens: config.llm.replyTokens,
+				do_sample: true,
+				temperature: config.llm.temperature,
+				streamer: new TextStreamer(tokenizer, { skip_prompt: true, skip_special_tokens: true, callback_function: piece })
+			}).then(() => undefined);
+		},
+		free: () => model.dispose()
+	})))).then(() => undefined);
+}
+
+// free the language model from the graphics card once conversation is switched off, read again from the cache if switched back on
+export function unloadLanguageModel(): Promise<void> {
+	if (languageModel.state === "loaded") {
+		const { free } = languageModel.model;
+		languageModel = { state: "unloaded" };
+		return free().then(() => undefined);
+	}
+	return Promise.resolve();
 }
 
 // whether the language model is loaded, loading or failed, for the diagnostic
-export function languageModelState(): Model<Writer>["state"] {
+export function languageModelState(): Model<Talker>["state"] {
 	return languageModel.state;
 }
 
@@ -107,7 +123,7 @@ export function freeform(said: Said, subject: string = ""): Run {
 		} else if (searched) {
 			yield { type: "text", text: "That information is not available." };
 		} else if (languageModel.state === "loaded") {
-			yield* chat(languageModel.model, said.text, said.history);
+			yield* chat(languageModel.model.write, said.text, said.history);
 		} else {
 			yield { type: "text", text: "Unable to comply." };
 		}

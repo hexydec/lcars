@@ -357,10 +357,9 @@ on("alert", async ({ kind, text, wav }) => {
 	addEntry("computer", text);
 	alerting += 1;
 	heed();
-	await chirp(kind === "timer" ? "timer" : "incoming");
-	if (wav) {
-		await speak(await decode(wav));
-	}
+	await chirp(kind === "timer" ? "timer" : "incoming")
+		.then(() => wav ? decode(wav).then(speak) : undefined)
+		.catch((error: Error) => addEntry("error", `Unable to play the alert: ${error.message}`));
 	alerting -= 1;
 	heed();
 });

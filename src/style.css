@@ -981,13 +981,6 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	color: var(--orange);
 }
 
-.lcars__pill--small {
-	min-width: 0;
-	padding: 2px 12px;
-	font-size: 0.8rem;
-	white-space: nowrap;
-}
-
 .lcars__chart-centre {
 	position: absolute;
 	top: 10px;
@@ -1255,11 +1248,21 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	background: var(--red);
 }
 
+.lcars__pill--small {
+	min-width: 0;
+	padding: 2px 12px;
+	font-size: 0.8rem;
+	white-space: nowrap;
+}
+
 /* setup: the ship, its crew, the home town and the authorisation code, kept in the browser */
 .lcars__setup {
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
+}
+
+.lcars__setup-page[data-page="general"], .lcars__setup-actions {
 	max-width: 720px;
 }
 
@@ -1269,6 +1272,10 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	margin: 0;
 	padding: 0;
 	border: 0;
+}
+
+.lcars__setup-group[hidden] {
+	display: none;
 }
 
 .lcars__setup-legend {
@@ -1310,8 +1317,22 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	gap: 14px;
 }
 
-.lcars__stardate {
+.lcars__stardate, .lcars__conversation-state {
 	color: var(--sky);
+	text-transform: none;
+}
+
+.lcars__setup-switch {
+	width: 22px;
+	height: 22px;
+	margin: 0;
+	accent-color: var(--orange);
+}
+
+.lcars__setup-note {
+	margin: 0;
+	font-size: 0.9rem;
+	color: var(--lilac);
 }
 
 .lcars__field-input[type="date"] {
@@ -1359,45 +1380,97 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	align-self: stretch;
 }
 
-/* ship designer: the decks from the top, each with its rooms */
-.lcars__decks, .lcars__rooms, .lcars__crew, .lcars__schedule {
+/* ship designer and crew manager: cards side by side, each a header bar over a lilac elbow */
+.lcars__decks, .lcars__crew {
 	display: grid;
-	gap: var(--gap);
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+	align-items: start;
 	align-self: stretch;
+	gap: 24px 28px;
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
-.lcars__decks, .lcars__crew {
-	gap: 14px;
+.lcars__crew {
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 600px), 1fr));
+}
+
+.lcars__rooms, .lcars__schedule {
+	display: grid;
+	gap: 10px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
 }
 
 .lcars__deck, .lcars__person {
 	display: grid;
-	gap: var(--gap);
-	padding: 8px 0 8px 14px;
+	gap: 10px;
+	padding: 0 0 14px 16px;
 	border-left: 6px solid var(--lilac);
+	border-bottom-left-radius: 14px;
 }
 
-.lcars__deck-head, .lcars__person-head, .lcars__room-row, .lcars__rule {
+.lcars__deck .lcars__field-input, .lcars__person .lcars__field-input {
+	min-width: 0;
+	padding: 2px 12px;
+}
+
+.lcars__deck-head, .lcars__person-head, .lcars__schedule-head {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--gap);
 }
 
+.lcars__deck-head {
+	margin-left: -16px;
+	padding: 3px 6px 3px 14px;
+	border-radius: 0 16px 16px 0;
+	background: var(--lilac);
+}
+
 .lcars__deck-title {
-	min-width: 100px;
+	flex: 1 1 auto;
+	text-transform: uppercase;
+	color: var(--black);
+}
+
+/* a deck's rooms in columns of name, size and a button, with who sleeps in quarters on a quieter line beneath */
+.lcars__rooms-head, .lcars__room-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 120px 76px;
+	align-items: center;
+	gap: 6px 10px;
+}
+
+.lcars__rooms-head {
+	padding-left: 14px;
+	font-size: 0.8rem;
 	text-transform: uppercase;
 	color: var(--orange);
 }
 
-.lcars__occupants, .lcars__rule-days {
+.lcars__deck-empty {
+	margin: 0;
+	color: var(--grey);
+}
+
+.lcars__occupants {
+	grid-column: 1 / -1;
 	display: flex;
 	flex-wrap: wrap;
-	gap: 4px 12px;
+	align-items: center;
+	gap: 2px 14px;
+	padding-left: 14px;
+	font-size: 0.9rem;
 	color: var(--lilac);
+}
+
+.lcars__occupants-label, .lcars__rule-to {
+	font-size: 0.8rem;
+	text-transform: uppercase;
+	color: var(--orange);
 }
 
 .lcars__check {
@@ -1411,9 +1484,13 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	accent-color: var(--orange);
 }
 
-/* crew manager: each person's details and schedule */
+/* crew manager: a person's name and rank, bio and quarters, then their schedule */
+.lcars__person {
+	container-type: inline-size;
+}
+
 .lcars__person-head .lcars__field-input {
-	flex: 1 1 160px;
+	flex: 1 1 0;
 }
 
 .lcars__person-bio {
@@ -1422,7 +1499,76 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 
 .lcars__person-quarters {
 	margin: 0;
+	font-size: 0.9rem;
 	color: var(--sky);
+}
+
+.lcars__schedule-head {
+	justify-content: space-between;
+	padding-top: 8px;
+	border-top: 2px solid var(--grey);
+}
+
+.lcars__schedule-head .lcars__setup-legend {
+	margin: 0;
+}
+
+/* a schedule entry on one row of days, times, place and button, the days on a row of their own in a narrow card */
+.lcars__rule {
+	display: grid;
+	grid-template-columns: auto auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 8px 12px;
+}
+
+@container (max-width: 820px) {
+	.lcars__rule {
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		padding-bottom: 10px;
+		border-bottom: 1px solid var(--grey);
+	}
+
+	.lcars__rule-days {
+		grid-column: 1 / -1;
+	}
+}
+
+.lcars__rule-days, .lcars__rule-times {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.lcars__rule-times .lcars__field-input {
+	flex: none;
+}
+
+/* a day of a schedule entry, a pill lit while it is chosen, its checkbox kept for the keyboard but unseen */
+.lcars__day {
+	position: relative;
+	justify-content: center;
+	width: 44px;
+	padding: 2px 0;
+	border-radius: 12px;
+	background: #1c1c2c;
+	font-size: 0.85rem;
+	text-transform: uppercase;
+	color: var(--lilac);
+}
+
+.lcars__day input {
+	position: absolute;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.lcars__day:has(input:checked) {
+	background: var(--lilac);
+	color: var(--black);
+}
+
+.lcars__day:has(input:focus-visible) {
+	outline: 2px solid var(--peach);
 }
 
 /* ship schematic: a side view of the decks, and the plan of the one picked */

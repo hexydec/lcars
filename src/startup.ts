@@ -1,5 +1,5 @@
 import config from "../core/config.ts";
-import type { Progress } from "../core/downloads.ts";
+import { inMegabytes, type Progress } from "../core/downloads.ts";
 import { loadLanguageModel } from "../core/llm.ts";
 import { languageModelSupported, loadEmbedder } from "../core/models.ts";
 import { settingsSaved } from "../core/settings.ts";
@@ -11,20 +11,12 @@ import { loadListening, supported } from "./listener.ts";
 import { settingUp, setUpFirst } from "./setup.ts";
 
 // the startup screen: what the computer downloads from Hugging Face, or reads from the browser's cache on a later visit, each shown as
-// it arrives, then the computer's stock sentences voiced, loaded once Engage is pressed, as the page may only start sound after a press;
-// on a first visit the ship and crew are set up beside them meanwhile
+// it arrives, then the computer's stock sentences voiced; on a first visit loaded once Engage is pressed, with the choice of
+// conversation, the ship and crew set up beside them meanwhile, and on a later visit loaded at once, as chosen before
 
 // a download: its row's name, loading it, its size in MB, shown until it reports its own, or null when unknown until then, and how
 // its progress is shown
 type Download = { name: string; load: (progress: Progress) => Promise<void>; size: number | null; shown: (arrived: number, total: number) => string };
-
-function megabytes(bytes: number): string {
-	return (bytes / 1e6).toFixed(0);
-}
-
-function inMegabytes(arrived: number, total: number): string {
-	return total ? `${megabytes(arrived)} / ${megabytes(total)} MB` : `${megabytes(arrived)} MB`;
-}
 
 const screen = element(".lcars__startup"),
 		engage = element<HTMLButtonElement>(".lcars__startup-engage"),
@@ -99,15 +91,15 @@ function loadOne(download: Download): Promise<void> {
 	);
 }
 
-// load the chosen downloads not loaded yet, all at once, conversation only when wanted, voicing the stock sentences once the computer's
-// voice is loaded, failing with the first that can't be loaded
+// load the chosen downloads not loaded yet, conversation only when wanted: the computer's voice first on its own, as it would otherwise
+// share the bandwidth with the rest and arrive last, then its stock sentences voiced while the rest download together, failing with
+// the first that can't be loaded
 function loadAll(wanted: boolean): Promise<void> {
-	const chosen = downloads.filter(download => (download.name !== "language" || wanted) && !loaded.has(download.name)),
-			loading = new Map(chosen.map(download => [download.name, loadOne(download)]));
-	return Promise.all([
-		...loading.values(),
-		(loading.get("computer") ?? Promise.resolve()).then(() => loaded.has(phrases.name) ? undefined : loadOne(phrases))
-	]).then(() => undefined);
+	const chosen = downloads.filter(download => (download.name !== "language" || wanted) && !loaded.has(download.name));
+	return Promise.all(chosen.filter(download => download.name === "computer").map(loadOne)).then(() => Promise.all([
+		...chosen.filter(download => download.name !== "computer").map(loadOne),
+		loaded.has(phrases.name) ? Promise.resolve() : loadOne(phrases)
+	])).then(() => undefined);
 }
 
 // the one place the startup screen changes: Engage and the choice of conversation only while waiting to start, what is happening
@@ -125,37 +117,39 @@ function go(next: Startup): void {
 	screen.hidden = next.state === "done";
 }
 
-// show the startup screen until Engage is pressed, every chosen download is loaded and, on a first visit, the settings are saved,
-// offering conversation where the graphics can run it
+// show the startup screen until every chosen download is loaded and, on a first visit, the settings are saved, waiting for Engage
+// first on a first visit, or after a failure, offering conversation where the graphics can run it
 export function startUp(): Promise<void> {
 	showSizes();
 	conversation.checked = stored("conversation", false);
 	go({ state: "checking" });
-	languageModelSupported().then(offered => go({ state: "waiting", offered }));
 	return new Promise(resolve => {
+
+		// load what is chosen, and on a first visit set up the settings meanwhile, the same wait when trying again after a failure
+		const begin = (offered: boolean) => {
+			const wanted = offered && conversation.checked;
+			context.resume();
+			navigator.storage?.persist();
+			store("conversation", conversation.checked);
+			row("language").hidden = !wanted;
+			go({ state: "loading", offered });
+			Promise.all([
+				loadAll(wanted).then(() => {
+					if (startup.state === "loading" && settingUp()) {
+						go({ state: "loaded", offered });
+					}
+				}),
+				settingsSaved() ? Promise.resolve() : setUpFirst(place)
+			]).then(() => {
+				go({ state: "done" });
+				resolve();
+			}, (error: Error) => go({ state: "failed", offered, error: error.message }));
+		};
 		engage.addEventListener("click", () => {
 			if (startup.state === "waiting" || startup.state === "failed") {
-				const offered = startup.offered,
-						wanted = offered && conversation.checked;
-				context.resume();
-				navigator.storage?.persist();
-				store("conversation", conversation.checked);
-				row("language").hidden = !wanted;
-				go({ state: "loading", offered });
-
-				// the settings set up while the downloads load, on a first visit, the same wait when trying again after a failure
-				Promise.all([
-					loadAll(wanted).then(() => {
-						if (startup.state === "loading" && settingUp()) {
-							go({ state: "loaded", offered });
-						}
-					}),
-					settingsSaved() ? Promise.resolve() : setUpFirst(place)
-				]).then(() => {
-					go({ state: "done" });
-					resolve();
-				}, (error: Error) => go({ state: "failed", offered, error: error.message }));
+				begin(startup.offered);
 			}
 		});
+		languageModelSupported().then(offered => settingsSaved() ? begin(offered) : go({ state: "waiting", offered }));
 	});
 }

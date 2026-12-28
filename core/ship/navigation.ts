@@ -24,6 +24,10 @@ const standoff = 0.25;
 // the least time the ship takes to line up behind a station's docking bay before gliding in, however near it starts, in seconds
 const lineUpLeast = 5;
 
+// the least time the ship takes at impulse to settle into orbit of a planet, however near it starts, in seconds, so the planet grows as
+// the ship slows into orbit rather than rushing up
+const orbitLeast = 10;
+
 // how far past a wormhole's far mouth the ship drops out of warp as it emerges, in the system's units
 const beyond = 0.25;
 
@@ -262,7 +266,8 @@ function plot(destination: Destination, warp: number, impulse: number, carried: 
 	const left = distance(from, inSpace(system, goal));
 	const done = doneBy(previous);
 	const clears = ship.at.state === "docked" ? unberthing * 1000 : 0,
-			berths = destination.station && !warp && !short ? berthing * 1000 : 0;
+			berths = destination.station && !warp && !short ? berthing * 1000 : 0,
+			orbits = Boolean(destination.planet && !destination.station && !short);
 	const departs = Date.now();
 	const moves = departs + clears + (pulled ? 0 : turnFor(ship.heading, heading) * 1000);
 	const jumps = warp && !(underway && warped(underway)) ? moves + gatherFor * 1000 : null;
@@ -273,7 +278,7 @@ function plot(destination: Destination, warp: number, impulse: number, carried: 
 		leaving: previous?.leaving ?? whereFrom(),
 		done,
 		share: left > 0 ? (1 - done) * Math.min(1, span / left) : 1 - done,
-		after: warp && inSystem(destination) ? distance(end, goal) / impulseSpeed(1) * 1000 : 0,
+		after: warp && inSystem(destination) ? Math.max(orbits ? orbitLeast : 0, distance(end, goal) / impulseSpeed(1)) * 1000 : 0,
 		from: here(),
 		origin: now.system,
 		start: now.local,
@@ -288,6 +293,7 @@ function plot(destination: Destination, warp: number, impulse: number, carried: 
 		berths,
 		arrives: (jumps ?? moves) + (drawnIn({ wormhole: destination.wormhole, warp, short }) ? drawnTime(span / impulseSpeed(impulse))
 			: berths ? Math.max(lineUpLeast, span / impulseSpeed(impulse))
+			: orbits && !warp ? Math.max(orbitLeast, span / impulseSpeed(impulse))
 			: span / (warp ? warpSpeed(warp) : impulseSpeed(impulse))) * 1000 + berths
 	};
 	return { course, heading };

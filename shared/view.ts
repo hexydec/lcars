@@ -20,7 +20,7 @@ export type Layout = {
 	star: string;
 	x: number;
 	y: number;
-	planets: { name: string; class: string; moon: boolean; assimilated: boolean; x: number; y: number }[];
+	planets: { name: string; class: string; look: string; moon: boolean; assimilated: boolean; x: number; y: number }[];
 	stations: { name: string; look: string; bay: number; x: number; y: number }[];
 	wormholes: { name: string; look: string; x: number; y: number }[];
 	contacts: { name: string; x: number; y: number }[];

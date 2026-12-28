@@ -25,9 +25,10 @@ export function applySettings(): void {
 
 applySettings();
 
-// the accepted code hashes and the pronunciations are empty in the base file, and the decks and crew are read as plain strings,
-// so their types are given here
-type Config = Omit<typeof base, "auth" | "piper" | "ship" | "crew"> & {
+// the accepted code hashes and the pronunciations are empty in the base file, the corrections to what is heard can be added to, and
+// the decks and crew are read as plain strings, so their types are given here
+type Config = Omit<typeof base, "auth" | "listen" | "piper" | "ship" | "crew"> & {
+	listen: Omit<typeof base.listen, "corrections"> & { corrections: Record<string, string> };
 	auth: Omit<typeof base.auth, "codeHashes"> & { codeHashes: string[] };
 	piper: Omit<typeof base.piper, "pronounce" | "voices" | "inference"> & { pronounce: Record<string, string>; voices: Record<string, string>; inference: Record<string, Record<string, number>> };
 	ship: Omit<typeof base.ship, "decks"> & { decks: Deck[] };

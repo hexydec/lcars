@@ -1,11 +1,13 @@
 import config from "../core/config.ts";
 import { download, type Progress } from "../core/downloads.ts";
-import { library, runtime, together } from "../core/models.ts";
+import { library, together } from "../core/models.ts";
+import { escape } from "../core/spoken.ts";
 import { context } from "./audio.ts";
 import captureUrl from "./capture.ts?worker&url";
+import type { FromVad, ToVad } from "./vad.ts";
 
 // listening without the browser's own speech recognition: the microphone taken down to 16 kHz by an audio worklet, cut into phrases
-// by the Silero voice activity model, each phrase then written down by Moonshine, both running in the browser
+// by the Silero voice activity model in its own worker, each phrase then written down by Moonshine, both running in the browser
 
 export const supported = "mediaDevices" in navigator && "AudioWorkletNode" in window;
 
@@ -14,16 +16,39 @@ const vadFile = `https://huggingface.co/${config.listen.vad}/resolve/main/onnx/m
 		speaking = 0.5,
 		silent = 0.35;
 
-// the rate the models read, the frames of silence that end a phrase, the frames kept from before it starts so its first word isn't cut,
-// and the most frames a phrase can run to, each frame 32 ms
-const rate = 16000,
-		endAfter = 20,
+// the frames of silence that end a phrase, the frames kept from before it starts so its first word isn't cut, and the most frames a
+// phrase can run to, each frame 32 ms
+const endAfter = 20,
 		before = 10,
 		longest = 600;
 
-// the voice activity model, and writing a phrase down, once loaded
-let detect: ((frame: Float32Array) => Promise<number>) | null = null,
+// words speech recognition writes for others often said, such as "whereas" for "where is", each matched whole whatever its case
+const corrections = Object.entries(config.listen.corrections).map(([written, said]) => [new RegExp(`(?<![\\p{L}\\p{N}'’-])${escape(written)}(?![\\p{L}\\p{N}'’-])`, "giu"), said] as const);
+
+// a phrase as written down, with the words speech recognition writes wrongly put right
+function corrected(text: string): string {
+	return corrections.reduce((so, [written, said]) => so.replace(written, said), text);
+}
+
+// the voice activity model's worker, and writing a phrase down, once loaded
+let vad: Worker | null = null,
 		transcribe: ((audio: Float32Array) => Promise<string>) | null = null;
+
+// start the voice activity model's worker with the model, resolving once it has loaded it
+function startVad(model: ArrayBuffer): Promise<Worker> {
+	const worker = new Worker(new URL("./vad.ts", import.meta.url), { type: "module" });
+	return new Promise((resolve, reject) => {
+		worker.addEventListener("message", (event: MessageEvent<FromVad>) => {
+			if ("ready" in event.data) {
+				resolve(worker);
+			} else if ("failed" in event.data) {
+				reject(new Error(event.data.failed));
+			}
+		}, { once: true });
+		worker.addEventListener("error", (event: ErrorEvent) => reject(new Error(event.message)), { once: true });
+		worker.postMessage({ model } satisfies ToVad, [model]);
+	});
+}
 
 // download the voice activity model and Moonshine, or read them from the cache, and load them, reporting their downloads together
 export function loadListening(progress: Progress = () => {}): Promise<void> {
@@ -33,22 +58,11 @@ export function loadListening(progress: Progress = () => {}): Promise<void> {
 				progress(parts.vad.loaded + parts.moonshine.loaded, parts.vad.total + parts.moonshine.total);
 			};
 	return Promise.all([
-		Promise.all([runtime(), download(vadFile, report("vad"))]).then(([{ ort }, model]) => ort.InferenceSession.create(new Uint8Array(model)).then(session => {
-			let state: Float32Array = new Float32Array(256);
-
-			// each run given copies, as the runtime hands its inputs' memory to its worker, so a failed run leaves the frame for the
-			// phrase and the state for the next run
-			detect = frame => session.run({
-				input: new ort.Tensor("float32", frame.slice(), [1, frame.length]),
-				state: new ort.Tensor("float32", state.slice(), [2, 1, 128]),
-				sr: new ort.Tensor("int64", BigInt64Array.from([BigInt(rate)]), [])
-			}).then(output => {
-				state = output.stateN.data as Float32Array;
-				return (output.output.data as Float32Array)[0];
-			});
-		})),
+		download(vadFile, report("vad")).then(startVad).then(worker => {
+			vad = worker;
+		}),
 		library().then(({ pipeline }) => pipeline("automatic-speech-recognition", config.listen.model, { dtype: config.listen.dtype as "q8", progress_callback: together(report("moonshine")) })).then(recognise => {
-			transcribe = audio => recognise(audio).then(result => (Array.isArray(result) ? result[0] : result).text.trim());
+			transcribe = audio => recognise(audio).then(result => corrected((Array.isArray(result) ? result[0] : result).text.trim()));
 		})
 	]).then(() => undefined);
 }
@@ -73,11 +87,10 @@ export class Listener {
 	onFailed: (error: string) => void;
 	onLevel: (level: number) => void;
 
-	// the sessions so far, the microphone once it is opening, and the frames and phrases being worked on, each taken in turn
+	// the sessions so far, the microphone once it is opening, and the phrases being written down, each taken in turn
 	sessions = 0;
 	opened: Promise<void> | null = null;
 	writing = Promise.resolve();
-	judging = Promise.resolve();
 
 	constructor(onHeard: (transcript: string) => void, onHearing: (transcript: string) => void, onFailed: (error: string) => void, onLevel: (level: number) => void) {
 		this.onHeard = onHeard;
@@ -118,8 +131,9 @@ export class Listener {
 		this.change({ state: "waiting", session: this.sessions, recent: [] });
 	}
 
-	// open the microphone, measuring its level and passing its frames through the worklet
+	// open the microphone, measuring its level and passing its frames through the worklet to the voice activity model
 	async open(): Promise<void> {
+		vad!.addEventListener("message", (event: MessageEvent<FromVad>) => this.judged(event.data));
 		const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }),
 				source = context.createMediaStreamSource(stream);
 		await context.audioWorklet.addModule(captureUrl);
@@ -139,14 +153,20 @@ export class Listener {
 		this.onLevel(this.listening() ? peak : 0);
 	}
 
-	// a frame from the microphone, judged in turn while listening, unless its session has ended by then
+	// a frame from the microphone, sent to be judged while listening
 	heard(samples: Float32Array): void {
 		const now = this.hearing;
 		if (now.state === "waiting" || now.state === "phrase") {
-			const session = now.session;
-			this.judging = this.judging
-				.then(() => this.during(session) ? detect!(samples).then(chance => this.follow(session, samples, chance)) : undefined)
-				.catch((error: Error) => this.fail(error.message));
+			vad!.postMessage({ session: now.session, samples } satisfies ToVad, [samples.buffer]);
+		}
+	}
+
+	// a frame judged, followed unless its session has ended by then, or the model failed
+	judged(message: FromVad): void {
+		if ("failed" in message) {
+			this.fail(message.failed);
+		} else if ("chance" in message) {
+			this.follow(message.session, message.samples, message.chance);
 		}
 	}
 

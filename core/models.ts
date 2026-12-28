@@ -102,7 +102,7 @@ export function together(progress: Progress): (event: { status: string; file?: s
 	};
 }
 
-// the inference runtime and library, loaded once for transformers.js, the voices and the voice activity model together
+// the inference runtime and library, loaded once for transformers.js and the voices together
 type Runtime = { ort: typeof import("onnxruntime-web/webgpu"); transformers: typeof import("@huggingface/transformers") };
 
 let inference: Model<Runtime> = { state: "unloaded" };

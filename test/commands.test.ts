@@ -221,6 +221,12 @@ describe("replies", () => {
 		assert.equal((await run("where is Riker")).reply, "Commander Riker is on the bridge.");
 	});
 
+	it("finds a crew member by the short form of their rank, before another with that rank", async () => {
+		config.crew.push({ name: "Data", rank: "Lieutenant Commander", bio: "", quarters: null, schedule: [] });
+		assert.match((await run("where is Commander Data")).reply, /^Lieutenant Commander Data is /);
+		config.crew.pop();
+	});
+
 	it("logs a command as said and names it", async () => {
 		const { events } = await run("shields up");
 		assert.deepEqual(events.slice(0, 2), [{ type: "log", question: "shields up" }, { type: "action", text: "raise_shields", confirm: "executed" }]);

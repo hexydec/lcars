@@ -18,6 +18,9 @@ type Camera = Point & { yaw: number };
 
 // a star, planet, station, wormhole, sensor contact, vessel or phenomenon: what it is, how it looks, its name, where it lies, its
 // radius, or a station's size, the way a station's docking bay runs, and a vessel's part in a fight
+// a body in front of the camera: how far ahead, to the side and above the ship's plane it is, and how it is drawn
+type Sighted = { body: Body; forward: number; side: number; up: number; pose: Pose };
+
 type Body = { kind: "star" | "planet" | "station" | "wormhole" | "contact" | "vessel" | "phenomenon" | "beacon"; look: string; name: string; x: number; y: number; r: number; bay: number; combat?: Combat };
 
 // how the camera moves: from where it was, turning to a heading between two times, and moving to where it is going along a leg, on
@@ -122,7 +125,7 @@ function towards(from: { x: number; y: number }, to: { x: number; y: number }, o
 function layout(systems: Layout[]): Body[] {
 	return systems.flatMap(system => [
 		{ kind: "star", look: system.star, name: system.name, x: system.x, y: system.y, r: starRadius, bay: 0 },
-		...system.planets.map((planet): Body => ({ kind: "planet", look: planet.assimilated ? "borg" : planet.class, name: planet.name, x: planet.x, y: planet.y, r: planet.moon ? moonRadius : radii[planet.class] ?? planetRadius, bay: 0 })),
+		...system.planets.map((planet): Body => ({ kind: "planet", look: planet.assimilated ? "borg" : planet.look, name: planet.name, x: planet.x, y: planet.y, r: planet.moon ? moonRadius : radii[planet.class] ?? planetRadius, bay: 0 })),
 		...system.stations.map((station): Body => ({ kind: "station", look: station.look, name: station.name, x: station.x, y: station.y, r: stationSize, bay: station.bay })),
 		...system.wormholes.map((wormhole): Body => ({ kind: "wormhole", look: wormhole.look, name: wormhole.name, x: wormhole.x, y: wormhole.y, r: wormholeRadius, bay: 0 })),
 		...system.contacts.map((contact): Body => ({ kind: "contact", look: "", name: contact.name, x: contact.x, y: contact.y, r: contactRadius, bay: 0 })),
@@ -343,8 +346,16 @@ export function follow(next: Ship, now: number, running: boolean): void {
 	}
 }
 
-// the ship's view this frame: each body in front of the camera, in perspective, from the furthest to the nearest, if it is big enough
-// to see, with a wormhole as open as the ship's nearness makes it, but not the far mouth of the one the ship is passing through, so its
+// whether a planet hides something further off: the line of sight from the camera, at a height, to it passes through the planet
+function hides(planet: Sighted, thing: Sighted, h: number): boolean {
+	const to = { f: thing.forward, s: thing.side, u: thing.up - h },
+			off = { f: planet.forward, s: planet.side, u: -h },
+			along = Math.min(1, Math.max(0, (off.f * to.f + off.s * to.s + off.u * to.u) / (to.f ** 2 + to.s ** 2 + to.u ** 2)));
+	return Math.hypot(off.f - to.f * along, off.s - to.s * along, off.u - to.u * along) < planet.body.r;
+}
+
+// the ship's view this frame: each body in front of the camera, in perspective, from the furthest to the nearest, a vessel flying at the
+// ship's own height and before any planet that doesn't hide it, if it is big enough to see, with a wormhole as open as the ship's nearness makes it, but not the far mouth of the one the ship is passing through, so its
 // conduit ends in open space, the vessels and phenomena where they are now, and the docking bay of each station near enough, by its
 // middle; the subject is a vessel in view, a phenomenon in view, the station docked at, the planet orbited or bound for, the wormhole or
 // contact bound for, or the star
@@ -356,7 +367,8 @@ export function frame(time: number): Frame {
 		const forward = (body.x - at.x) * ahead.x + (body.y - at.y) * ahead.y;
 		const side = (body.x - at.x) * right.x + (body.y - at.y) * right.y;
 		const r = (body.kind === "station" ? body.r / (0.14 * forward) : body.r / forward) * openness(body, at, time);
-		return { body, forward, pose: { x: focal * side / forward, y: focal * at.h / forward, r: focal * r }, bay: null as Bay | null };
+		const up = body.kind === "vessel" ? at.h : 0;
+		return { body, forward, side, up, pose: { x: focal * side / forward, y: focal * (at.h - up) / forward, r: focal * r }, bay: null as Bay | null };
 	}).filter(({ forward, pose }) => forward > 0.001 && pose.r >= smallest && Math.abs(pose.x) < 3 + pose.r && pose.y - pose.r < 2 && pose.r < 30);
 	const bays = bodies.filter(body => body.kind === "station").map(body => {
 		const middle = inBay(body, body.bay, 0),
@@ -372,6 +384,8 @@ export function frame(time: number): Frame {
 				};
 		return { body, forward, pose: { x: 0, y: 0, r: 0 }, bay, near: Math.hypot(middle.x - at.x, middle.y - at.y) };
 	}).filter(({ near }) => near < bayRange);
+	const planets = seen.filter(({ body }) => body.kind === "planet"),
+			depth = (item: Sighted) => item.body.kind === "vessel" ? Math.min(item.forward, ...planets.filter(planet => planet.forward < item.forward && !hides(planet, item, at.h)).map(planet => planet.forward - planet.body.r)) : item.forward;
 	const name = ship?.docked ?? ship?.orbit ?? ship?.course?.station ?? ship?.course?.wormhole ?? ship?.course?.contact ?? ship?.course?.planet ?? "";
 	const subject = seen.find(({ body }) => body.kind === "vessel") ?? seen.find(({ body }) => body.kind === "phenomenon") ?? seen.find(({ body }) => body.kind !== "star" && body.name === name) ?? seen.find(({ body }) => body.kind === "star");
 	const jump = plan.leg.jumps;
@@ -381,7 +395,7 @@ export function frame(time: number): Frame {
 	const shake = plan.leg.drawn && time < plan.leg.arrives ? through(time, drawnFrom(plan.leg), plan.leg.arrives) ** 2 : 0;
 	return {
 		yaw: at.yaw,
-		sights: [...seen, ...bays].sort((a, b) => b.forward - a.forward).map(({ body, pose, bay }) => ({ kind: bay ? "bay" : body.kind, look: body.look, name: body.name, pose, bay, combat: body.combat ?? null })),
+		sights: [...seen.map(item => ({ ...item, depth: depth(item) })), ...bays.map(item => ({ ...item, depth: item.forward }))].sort((a, b) => b.depth - a.depth).map(({ body, pose, bay }) => ({ kind: bay ? "bay" : body.kind, look: body.look, name: body.name, pose, bay, combat: body.combat ?? null })),
 		focus: subject ? { x: Math.max(-0.45, Math.min(0.45, subject.pose.x)), y: Math.max(-0.45, Math.min(0.45, subject.pose.y)) } : { x: 0, y: 0 },
 		pace: pace(time),
 		flash,

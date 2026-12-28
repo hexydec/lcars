@@ -5,9 +5,9 @@ import { broadcast } from "./events.ts";
 import { store, stored } from "./store.ts";
 import { editDistance, squash } from "./words.ts";
 
-// a planet or moon by its class, such as M for Earth-like worlds and J for gas giants, other names it is said or heard as, and whether
-// the Borg have assimilated it
-export type Planet = { name: string; class: string; moon?: string; aliases?: string[]; assimilated?: boolean };
+// a planet or moon by its class, such as M for Earth-like worlds and J for gas giants, other names it is said or heard as, whether the
+// Borg have assimilated it, and how it looks on the main viewer when not as its class does, such as a desert world of class M
+export type Planet = { name: string; class: string; moon?: string; aliases?: string[]; assimilated?: boolean; look?: string };
 
 // somewhere a ship can dock, in orbit of a planet or alone in space, and how it looks on the main viewer, when not as its kind does
 export type Station = { name: string; kind: "starbase" | "station" | "shipyard"; orbit?: string; aliases?: string[]; look?: string };

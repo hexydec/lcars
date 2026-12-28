@@ -19,7 +19,7 @@ function forget(settings: Settings, ids: string[]): void {
 function occupants(settings: Settings, room: Room, redraw: () => void): HTMLElement {
 	const box = make("div", "lcars__occupants");
 	if (settings.crew.length) {
-		box.append(...settings.crew.map(person => checkBox(person.name || "Unnamed", person.quarters === room.id, checked => {
+		box.append(make("span", "lcars__occupants-label", "Occupants"), ...settings.crew.map(person => checkBox(person.name || "Unnamed", person.quarters === room.id, checked => {
 			person.quarters = checked ? room.id : null;
 			redraw();
 		})));
@@ -29,7 +29,7 @@ function occupants(settings: Settings, room: Room, redraw: () => void): HTMLElem
 	return box;
 }
 
-// a room: its type, size, who sleeps there if it is quarters, and a button to remove it
+// a room: its type, size and a button to remove it, then who sleeps there if it is quarters
 function roomRow(settings: Settings, deck: Deck, room: Room, redraw: () => void): HTMLLIElement {
 	const row = make("li", "lcars__room-row");
 	row.append(
@@ -38,16 +38,16 @@ function roomRow(settings: Settings, deck: Deck, room: Room, redraw: () => void)
 			settings.crew.filter(person => person.quarters === room.id && room.type !== "quarters").forEach(person => person.quarters = null);
 			redraw();
 		}),
-		choose("Size", sizeChoices, room.size, value => room.size = value as Size)
+		choose("Size", sizeChoices, room.size, value => room.size = value as Size),
+		pill("Remove", "lcars__pill--red lcars__pill--small", () => {
+			deck.rooms.splice(deck.rooms.indexOf(room), 1);
+			forget(settings, [room.id]);
+			redraw();
+		})
 	);
 	if (room.type === "quarters") {
 		row.append(occupants(settings, room, redraw));
 	}
-	row.append(pill("Remove", "lcars__pill--red", () => {
-		deck.rooms.splice(deck.rooms.indexOf(room), 1);
-		forget(settings, [room.id]);
-		redraw();
-	}));
 	return row;
 }
 
@@ -56,27 +56,29 @@ export function newRoom(): Room {
 	return { id: crypto.randomUUID().slice(0, 8), type: "quarters", size: "medium" };
 }
 
-// every deck from the top, with its rooms
+// every deck from the top, each headed by its number and its buttons, with its rooms under headings for their columns
 export function drawDecks(settings: Settings): void {
 	const redraw = () => drawDecks(settings);
 	list.replaceChildren(...settings.ship.decks.map((deck, i) => {
 		const item = make("li", "lcars__deck"),
 				head = make("div", "lcars__deck-head"),
+				columns = make("div", "lcars__rooms-head"),
 				rooms = make("ol", "lcars__rooms");
 		head.append(
 			make("span", "lcars__deck-title", `Deck ${i + 1}`),
-			pill("Add room", "lcars__pill--blue", () => {
+			pill("Add room", "lcars__pill--blue lcars__pill--small", () => {
 				deck.rooms.push(newRoom());
 				redraw();
 			}),
-			pill("Remove deck", "lcars__pill--red", () => {
+			pill("Remove deck", "lcars__pill--red lcars__pill--small", () => {
 				settings.ship.decks.splice(i, 1);
 				forget(settings, deck.rooms.map(room => room.id));
 				redraw();
 			})
 		);
+		columns.append(make("span", "", "Room"), make("span", "", "Size"));
 		rooms.append(...deck.rooms.map(room => roomRow(settings, deck, room, redraw)));
-		item.append(head, rooms);
+		item.append(head, ...deck.rooms.length ? [columns, rooms] : [make("p", "lcars__deck-empty", "No rooms yet.")]);
 		return item;
 	}));
 }

@@ -35,3 +35,6 @@ export function silence(): void {
 export function setMuted(muted: boolean): void {
 	master.gain.value = muted ? 0 : 1;
 }
+
+// sound may only start once the page is pressed, so the first press or key anywhere starts it
+["pointerdown", "keydown"].forEach(name => document.addEventListener(name, () => context.resume(), { once: true }));

@@ -1,6 +1,12 @@
+<img src=".github/readme/logo.svg" alt="LCARS logo: an orange elbow with lilac, blue and peach bars on black" width="150" height="150" align="right" />
+
 # Computer
 
 An LCARS ship's computer that runs entirely in the browser. It listens for the wake word "computer", carries out commands, speaks with a Piper voice, and keeps long-term memory of what you tell it. There is no server of its own: the voices and models are downloaded once from Hugging Face and run on the visitor's own machine.
+
+<a href="https://hexydec.com/projects/lcars/"><img src=".github/readme/demo-button.png" alt="Try the demo" width="240" height="56" /></a>
+
+<a href="https://hexydec.com/projects/lcars/"><img src=".github/readme/video.jpg" alt="Watch the demo video: the ship in orbit of Earth, its setup, a journey to Vulcan, questions answered, and missions" width="1280" height="720" /></a>
 
 - **Listening:** the microphone goes through Silero's voice activity model, which cuts it into phrases, and Moonshine writes each one down.
 - **Thinking:** a phrase tree carries out most commands. An embedding model, mxbai-embed-xsmall, recognises other ways of saying them, sorts questions and searches memory. Where the graphics card can run it, IBM's Granite 4.0 350M can be loaded to talk freely.
@@ -15,7 +21,7 @@ npm install
 npm run dev
 ```
 
-Open the Vite URL. The startup screen lists what will be downloaded: speech recognition, the embedding model for commands and memory, and three voices, the computer's, the admiral's and the Thorlian commander's, about 300 MB in all. Where the browser has WebGPU with 16-bit floats in its shaders, it also offers conversation, a further 709 MB. Press **Engage** to load them. Once the computer's voice is loaded, it voices its stock sentences, the last row, so it is free to listen and reply once the interface is up. Each row shows its progress. On a first visit, the setup panel opens beside them, filled with the defaults from `config.json`, so the ship and crew can be set up while they load, or kept as they are with **Done**. The interface comes up once all are loaded and the setup is done. They are kept in the browser's cache, so later visits load from there, though they still need Engage, as the page may only start sound after a press. Speech recognition is left out where the browser can't use the microphone.
+Open the Vite URL. The startup screen lists what will be downloaded: speech recognition, the embedding model for commands and memory, and three voices, the computer's, the admiral's and the Thorlian commander's, about 300 MB in all. Where the browser has WebGPU with 16-bit floats in its shaders, it also offers conversation, a further 709 MB. Press **Engage** to load them. Once the computer's voice is loaded, it voices its stock sentences, the last row, so it is free to listen and reply once the interface is up. Each row shows its progress. On a first visit, the setup panel opens beside them, filled with the defaults from `config.json`, so the ship and crew can be set up while they load, or kept as they are with **Done**. The interface comes up once all are loaded and the setup is done. They are kept in the browser's cache, and later visits load them from there at once, with no need for Engage, as chosen before. The first press or key on the page starts its sound, as the browser allows sound only after one. Conversation can also be switched on or off later, under **Conversation** on the General page of the setup panel, which shows its download's progress, and frees it from the graphics card when switched off. The choice is kept for later visits. Speech recognition is left out where the browser can't use the microphone.
 
 Click **Voice off**, beside the command box, to switch on the microphone. It turns green and reads Voice on. Then:
 

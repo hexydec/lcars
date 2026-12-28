@@ -45,11 +45,13 @@ function simple(text: string): string {
 	return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 }
 
-// the names a person goes by: their full name with and without the rank, their first and last names, and their rank alone
+// the names a person goes by: their full name with and without the rank, their first and last names, their rank alone, and their
+// rank with their last name, also as they are addressed by its last word, so a Lieutenant Commander is Commander Data
 function names(person: Person): string[] {
 	const parts = person.name.split(" "),
-			last = parts.at(-1)!;
-	return [fullName(person), person.name, parts[0], last, ...person.rank ? [person.rank, `${person.rank} ${last}`] : []];
+			last = parts.at(-1)!,
+			addressed = person.rank.split(" ").at(-1)!;
+	return [fullName(person), person.name, parts[0], last, ...person.rank ? [person.rank, `${person.rank} ${last}`, `${addressed} ${last}`] : []];
 }
 
 // the people a request names, by any name they go by; the longest name said wins, so "Commander Patel" picks Patel alone

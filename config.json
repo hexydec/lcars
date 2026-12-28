@@ -11,7 +11,10 @@
 		"model": "onnx-community/moonshine-tiny-ONNX",
 		"vad": "onnx-community/silero-vad",
 		"dtype": "q8",
-		"size": 28
+		"size": 28,
+		"corrections": {
+			"whereas": "where is"
+		}
 	},
 	"piper": {
 		"model": "https://huggingface.co/fox3000foxy/piper-voices-collection/resolve/main/sparky-vision--fedcomp/en_US-fedcomp-medium.onnx.onnx",

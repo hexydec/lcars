@@ -38,7 +38,7 @@ const units: [string, string, string][] = [
 	["%", "percent", "percent"]
 ];
 
-const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+export const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
 
 // a number followed by any unit, longest units first so km/h is not read as km
 const pattern = new RegExp(`(\\d[\\d,]*(?:\\.\\d+)?)\\s*(${units.map(([unit]) => escape(unit)).sort((a, b) => b.length - a.length).join("|")})(?![\\p{L}\\d])`, "gu");

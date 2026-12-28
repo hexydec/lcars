@@ -20,7 +20,7 @@ function layout(name: string): Layout {
 		name,
 		star: system.star,
 		...inSpace(system),
-		planets: system.planets.map(planet => ({ name: planet.name, class: planet.class, moon: Boolean(planet.moon), assimilated: Boolean(planet.assimilated), ...inSpace(system, spot(system, planet.name)) })),
+		planets: system.planets.map(planet => ({ name: planet.name, class: planet.class, look: planet.look ?? planet.class, moon: Boolean(planet.moon), assimilated: Boolean(planet.assimilated), ...inSpace(system, spot(system, planet.name)) })),
 		stations: (system.stations ?? []).map(station => ({ name: station.name, look: stationLook(station), bay: bayHeading(station), ...inSpace(system, stationSpot(system, station)) })),
 		wormholes: (system.wormholes ?? []).map(wormhole => ({ name: wormhole.name, look: wormholeLook(wormhole), ...inSpace(system, wormholeSpot(system, wormhole)) })),
 		contacts: contactsIn(name).filter(contact => !contact.wormhole && !contact.vessel && !contact.phenomenon).map(contact => ({ name: contact.name, ...inSpace(system, contact.at) })),

@@ -76,7 +76,7 @@
 			"name": "Vulcan", "aliases": ["40 eridani", "forty eridani", "vulcan system", "nivar", "vulcan homeworld"], "x": 11, "y": -12.2, "power": "Federation", "star": "orange",
 			"description": "The home of the Vulcans, a founding member of the Federation. A hot, dry world of deserts and mountains.",
 			"planets": [
-				{ "name": "Vulcan", "class": "M", "aliases": ["vlucan"] },
+				{ "name": "Vulcan", "class": "M", "look": "H", "aliases": ["vlucan"] },
 				{ "name": "T'Khut", "class": "K" }
 			],
 			"stations": [

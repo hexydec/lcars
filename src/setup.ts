@@ -1,3 +1,8 @@
+import config from "../core/config.ts";
+import { inMegabytes } from "../core/downloads.ts";
+import { languageModelState, loadLanguageModel, unloadLanguageModel } from "../core/llm.ts";
+import { languageModelSupported } from "../core/models.ts";
+import { store, stored } from "../core/store.ts";
 import { parseDay, stardate } from "../shared/stardate.ts";
 import { loadSettings, saveSettings, type Settings } from "./api.ts";
 import { drawCrew } from "./crew-manager.ts";
@@ -19,6 +24,8 @@ const panel = element(".lcars__panel--setup"),
 			save: panel.querySelector<HTMLButtonElement>(".lcars__setup-actions [type=submit]")!,
 			message: panel.querySelector<HTMLElement>(".lcars__setup-message")!,
 			stardate: panel.querySelector<HTMLElement>(".lcars__stardate")!,
+			conversation: panel.querySelector<HTMLElement>(".lcars__setup-conversation")!,
+			talking: panel.querySelector<HTMLElement>(".lcars__conversation-state")!,
 			tabs: panel.querySelectorAll<HTMLButtonElement>("[data-tab]"),
 			pages: panel.querySelectorAll<HTMLElement>("[data-page]")
 		};
@@ -41,7 +48,25 @@ function report(text: string, failed: boolean): void {
 // show one page of the settings, drawn afresh as the rooms and crew on the other pages may have changed
 function showPage(name: Page): void {
 	page = name;
-	dom.tabs.forEach(tab => tab.setAttribute("aria-pressed", String(tab.dataset.tab === name)));
+	// conversation offered where the graphics can run it, switched on at once, the language model loaded with its progress shown, or
+// switched off and freed, the choice kept for later visits, or dropped when the model can't be loaded
+languageModelSupported().then(offered => dom.conversation.hidden = !offered);
+field("conversation").addEventListener("change", () => {
+	const on = field("conversation").checked;
+	store("conversation", on);
+	if (on) {
+		const loading = loadLanguageModel((arrived, total) => dom.talking.textContent = inMegabytes(arrived, total));
+		showConversation();
+		loading.then(() => showConversation(), (error: Error) => {
+			store("conversation", false);
+			showConversation(`Unable to load: ${error.message}`);
+		});
+	} else {
+		unloadLanguageModel().then(() => showConversation());
+	}
+});
+
+dom.tabs.forEach(tab => tab.setAttribute("aria-pressed", String(tab.dataset.tab === name)));
 	dom.pages.forEach(item => item.hidden = item.dataset.page !== name);
 	if (settings && name === "decks") {
 		drawDecks(settings);
@@ -56,6 +81,15 @@ function showStardate(): void {
 	dom.stardate.textContent = built ? `Stardate ${stardate(built)}` : "";
 }
 
+// whether conversation is switched on, and the language model's state beside it, or what went wrong
+function showConversation(text: string = ""): void {
+	const state = languageModelState(),
+			states = { unloaded: `Off, a ${config.llm.size} MB download`, loading: "Loading…", loaded: "Online", failed: "Off" };
+	field("conversation").checked = stored("conversation", false);
+	field("conversation").disabled = state === "loading";
+	dom.talking.textContent = text || states[state];
+}
+
 // fill the form with the saved settings, the code left empty, as only its hash is kept, saying whether one is set
 function fill(saved: Settings): void {
 	settings = saved;
@@ -65,6 +99,7 @@ function fill(saved: Settings): void {
 	field("home").value = saved.home;
 	field("code").value = "";
 	field("code").placeholder = saved.coded ? "Set: enter a new one to change it" : "Not set";
+	showConversation();
 	showPage(page);
 }
 

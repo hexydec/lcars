@@ -121,6 +121,7 @@ describe("navigation", () => {
 		assert.ok(Math.abs(distance(whereNow().local!, spot(findSystem("Vulcan")!, "Vulcan")) - 1) < 1e-9);
 		assert.ok(Math.abs(ship.heading - heading) < 1e-9);
 		assert.equal(currentCourse()!.moves, currentCourse()!.departs);
+		assert.ok(currentCourse()!.arrives - currentCourse()!.moves >= 10000);
 		arrive();
 		assert.equal(orbitedPlanet(), "Vulcan");
 	});
