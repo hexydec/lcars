@@ -39,7 +39,9 @@
 					<span class="lcars__meter" title="Microphone level"><span class="lcars__meter-level"></span></span>
 					<button class="lcars__bar-block lcars__indicator lcars__mute" type="button" data-action="mute" aria-pressed="false" title="Mute or unmute the computer">Sound on</button>
 					<span class="lcars__status" data-state="offline">Offline</span>
-					<span class="lcars__bar-block lcars__bar-block--blue"></span>
+					<button class="lcars__bar-block lcars__bar-block--blue lcars__indicator lcars__expand" type="button" data-action="frame" aria-pressed="false" aria-label="Expand" title="Hide or show the frame round the main panel">
+						<svg class="lcars__glyph" viewBox="0 0 24 24" aria-hidden="true"><path class="lcars__glyph-expand" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /><path class="lcars__glyph-restore" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" /></svg>
+					</button>
 				</div>
 			</header>
 
@@ -339,9 +341,15 @@
 				</section>
 				<form class="lcars__input" autocomplete="off">
 					<input class="lcars__input-text" name="command" placeholder="Enter command" />
-					<button class="lcars__button lcars__button--voice" type="button" data-action="listen" aria-pressed="false" title="Switch voice commands on or off">Voice off</button>
-					<button class="lcars__button lcars__button--input" type="submit">Execute</button>
-					<button class="lcars__button lcars__button--input lcars__button--cancel" type="button" data-action="cancel" hidden>Cancel</button>
+					<button class="lcars__button lcars__button--voice" type="button" data-action="listen" aria-pressed="false" aria-label="Voice commands" title="Switch voice commands on or off">
+						<svg class="lcars__glyph" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /><path class="lcars__glyph-off" d="M4 4l16 16" /></svg>
+					</button>
+					<button class="lcars__button lcars__button--input" type="submit" aria-label="Execute" title="Carry out the command">
+						<svg class="lcars__glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6" /></svg>
+					</button>
+					<button class="lcars__button lcars__button--input lcars__button--cancel" type="button" data-action="cancel" aria-label="Cancel" title="Cancel the command" hidden>
+						<svg class="lcars__glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+					</button>
 				</form>
 			</main>
 
@@ -368,9 +376,6 @@
 				<h1 class="lcars__startup-title">LCARS Computer Core Access</h1>
 				<p class="lcars__startup-about">The computer runs in your browser. Its voices and models are downloaded once from Hugging Face and kept, so later visits start from what is already here.</p>
 				<div class="lcars__startup-body">
-					<div class="lcars__startup-setup" hidden>
-						<p class="lcars__startup-about">Your ship and crew are ready as they are, or change them while the computer loads. Press Done to come aboard.</p>
-					</div>
 					<ol class="lcars__downloads">
 						<li class="lcars__download" data-download="listening"><span class="lcars__download-name">Speech recognition</span><span class="lcars__download-size"></span><progress class="lcars__download-bar" max="1" value="0"></progress></li>
 						<li class="lcars__download" data-download="embedder"><span class="lcars__download-name">Commands and memory</span><span class="lcars__download-size"></span><progress class="lcars__download-bar" max="1" value="0"></progress></li>
@@ -380,6 +385,9 @@
 						<li class="lcars__download" data-download="phrases"><span class="lcars__download-name">Computer's phrases</span><span class="lcars__download-size"></span><progress class="lcars__download-bar" max="1" value="0"></progress></li>
 						<li class="lcars__download" data-download="language" hidden><span class="lcars__download-name">Conversation</span><span class="lcars__download-size"></span><progress class="lcars__download-bar" max="1" value="0"></progress></li>
 					</ol>
+					<div class="lcars__startup-setup" hidden>
+						<p class="lcars__startup-about">Your ship and crew are ready as they are, or change them while the computer loads. Press Done to come aboard.</p>
+					</div>
 				</div>
 				<label class="lcars__startup-choice" hidden><input type="checkbox" name="conversation" /> Talk freely with the computer, an extra download that runs on your graphics card</label>
 				<p class="lcars__startup-message" role="status"></p>

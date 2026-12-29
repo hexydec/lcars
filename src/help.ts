@@ -13,8 +13,8 @@ const sections: Section[] = [
 		code: "01-1701",
 		about: "Say \"Computer\" and then a command, or type it in the box at the bottom without the wake word. Anything the computer doesn't know as a command goes to the ship's computer to answer.",
 		features: [
-			{ name: "Speaking", commands: ["Computer, what is the length of the ship?", "Computer, damage report"], note: "Press Voice beside the command box to switch the microphone on: it turns green. Say it as one phrase, or say \"Computer\", wait for the chirp, and give the command within eight seconds." },
-			{ name: "Cancelling", commands: ["Cancel", "Never mind", "Belay that"], note: "Or press Escape, or Cancel, which takes the place of Execute while the computer is busy. Both stop anything being said too. Sound on, in the top bar, mutes the computer." },
+			{ name: "Speaking", commands: ["Computer, what is the length of the ship?", "Computer, damage report"], note: "Press the microphone beside the command box to switch it on: it turns green. Say it as one phrase, or say \"Computer\", wait for the chirp, and give the command within eight seconds." },
+			{ name: "Cancelling", commands: ["Cancel", "Never mind", "Belay that"], note: "Or press Escape, or the red cross at the end of the command box, which takes the place of the yellow button while the computer is busy. Both stop anything being said too. Sound on, in the top bar, mutes the computer." },
 			{ name: "Authorisation", commands: ["Run a diagnostic", "Run a diagnostic, command authorisation …"], note: "Some commands need your authorisation code: give it with the command, or when the computer says \"Authorisation required.\" It is masked in the box and never logged." },
 			{ name: "Questions", commands: ["Who was Zefram Cochrane?", "What is 15 percent of 240?", "Convert 10 miles to kilometres", "What is the stardate?"] }
 		]

@@ -40,7 +40,7 @@ npm run dev
 
 Open the Vite URL and press **Engage**. On the first visit it downloads the speech recognition, the embedding model and the voices, about 300 MB in all, and opens the setup panel so you can set up your ship and crew while they load. They are kept in the browser's cache, so later visits load at once.
 
-Click **Voice off**, beside the command box, to switch on the microphone, then say "Computer, what is the length of the ship?". The **Help** button shows what else to say.
+Click the red microphone, beside the command box, to switch on voice commands, then say "Computer, what is the length of the ship?". The **Help** button shows what else to say.
 
 To put it on a web server, `npm run build` writes the site to `dist/`. See [Running and hosting](docs/running.md) for the headers to serve it with, and [Testing](docs/testing.md) to run the tests.
 

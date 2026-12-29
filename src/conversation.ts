@@ -373,7 +373,6 @@ on("mode", event => {
 });
 
 function showListening(on: boolean): void {
-	dom.listen.textContent = on ? "Voice on" : "Voice off";
 	dom.listen.setAttribute("aria-pressed", String(on));
 }
 

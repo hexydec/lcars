@@ -74,11 +74,11 @@ button, input {
 	letter-spacing: inherit;
 }
 
-/* frame */
+/* frame: the bars as tall as they need, and the elbows no taller than a short screen can spare */
 .lcars {
 	display: grid;
 	grid-template-columns: var(--sidebar) minmax(0, 1fr);
-	grid-template-rows: 110px 1fr 70px;
+	grid-template-rows: auto minmax(0, 1fr) auto;
 	column-gap: var(--gap);
 	row-gap: var(--gap);
 	height: 100%;
@@ -106,7 +106,8 @@ button, input {
 }
 
 .lcars__elbow--top {
-	border-top-left-radius: 70px;
+	min-height: min(110px, 16vh);
+	border-top-left-radius: min(70px, 10vh);
 }
 
 .lcars__elbow--top::after {
@@ -115,7 +116,8 @@ button, input {
 }
 
 .lcars__elbow--bottom {
-	border-bottom-left-radius: 50px;
+	min-height: min(70px, 10vh);
+	border-bottom-left-radius: min(50px, 7vh);
 	background: var(--lilac);
 }
 
@@ -150,8 +152,7 @@ button, input {
 }
 
 .lcars__alert {
-	min-width: 90px;
-	padding: 5px 16px;
+	padding: 5px clamp(8px, 1.5vw, 24px);
 	border: 0;
 	font: inherit;
 	font-size: 1.15rem;
@@ -376,19 +377,33 @@ button, input {
 	display: none;
 }
 
+/* the ship's name, shortened with an ellipsis when there isn't room for it */
 .lcars__title {
+	min-width: 0;
 	margin: 0 0 4px;
+	overflow: hidden;
 	font-weight: normal;
-	font-size: 2.4rem;
+	font-size: clamp(1.4rem, 3vw, 2.4rem);
 	line-height: 1;
 	text-align: right;
+	text-overflow: ellipsis;
 	text-transform: uppercase;
+	white-space: nowrap;
 	color: var(--orange);
 }
 
 .lcars__bar, .lcars__bottom {
 	display: flex;
 	gap: var(--gap);
+}
+
+/* the top bar's indicators that don't fit go up to a row of their own above its right end */
+.lcars__bar {
+	flex-wrap: wrap-reverse;
+	justify-content: flex-end;
+}
+
+.lcars__bar > *, .lcars__bottom {
 	height: var(--bar);
 }
 
@@ -499,7 +514,8 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 
 /* status lamp */
 .lcars__status {
-	flex: 0 0 150px;
+	flex: 0 0 auto;
+	min-width: 6em;
 	padding: 0 8px;
 	font-size: 0.95rem;
 	text-align: right;
@@ -588,8 +604,15 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 }
 
 
+/* the sidebar's buttons sharing its height when it is short, before the plain block below them gives way */
+.lcars__sidebar .lcars__button {
+	min-height: min(64px, 9vh);
+}
+
 .lcars__sidebar-fill {
 	flex: 1 1 auto;
+	min-height: 0;
+	overflow: hidden;
 	display: flex;
 	align-items: flex-end;
 	justify-content: flex-end;
@@ -1812,7 +1835,7 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 .lcars__room--bathroom path { fill: var(--blue); filter: brightness(0.75); }
 .lcars__room--toilet path { fill: var(--lilac); filter: brightness(0.75); }
 
-/* manual input */
+/* manual input: the command box, then the voice button and the button that carries out the command as the end of its pill, on one line */
 .lcars__input {
 	display: flex;
 	gap: var(--gap);
@@ -1821,6 +1844,7 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 
 .lcars__input-text {
 	flex: 1 1 auto;
+	min-width: 0;
 	padding: 6px 14px;
 	border: 2px solid var(--orange);
 	border-radius: 22px 0 0 22px;
@@ -1838,12 +1862,14 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	opacity: 0.6;
 }
 
+/* carrying out the command, a yellow end to the pill with an arrow, and cancelling it in red with a cross while the computer is busy */
 .lcars__button--input {
 	min-height: 0;
 	align-items: center;
-	padding: 0 22px;
+	justify-content: center;
+	padding: 6px 18px 6px 14px;
 	border-radius: 0 22px 22px 0;
-	background: var(--orange);
+	background: var(--yellow);
 }
 
 .lcars__button--input[hidden] {
@@ -1854,16 +1880,43 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	background: var(--red);
 }
 
-/* voice commands, green when the microphone is on and red when it is off, in colours the alerts don't change */
+/* voice commands as a microphone, green when it is on and red and crossed out when it is off, in colours the alerts don't change */
 .lcars__button--voice {
 	min-height: 0;
 	align-items: center;
-	padding: 0 18px;
+	padding: 6px 14px;
 	background: var(--red);
 }
 
 .lcars__button--voice[aria-pressed="true"] {
 	background: var(--green);
+}
+
+.lcars__button--voice[aria-pressed="true"] .lcars__glyph-off {
+	display: none;
+}
+
+/* a line drawing in a button, in the button's own colour */
+.lcars__glyph {
+	flex: none;
+	width: 1.1em;
+	height: 1.1em;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2.5;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+/* hides or shows the frame round the main panel, from the top bar's end */
+.lcars__expand {
+	display: flex;
+	align-items: center;
+	padding: 0 12px 0 8px;
+}
+
+.lcars__expand[aria-pressed="false"] .lcars__glyph-restore, .lcars__expand[aria-pressed="true"] .lcars__glyph-expand {
+	display: none;
 }
 
 .lcars__entry-actions:empty, .lcars__entry-text:empty {
@@ -2052,15 +2105,14 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	color: var(--grey);
 }
 
-/* the startup screen, over the interface until every download is loaded */
+/* the startup screen, over the interface until every download is loaded, centred while it fits and scrolling from its top when it doesn't */
 .lcars__startup {
 	position: fixed;
 	inset: 0;
 	z-index: 20;
 	display: flex;
-	align-items: center;
-	justify-content: center;
 	padding: 12px;
+	overflow-y: auto;
 	background: var(--black);
 }
 
@@ -2071,7 +2123,8 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 .lcars__startup-frame {
 	display: grid;
 	gap: 14px;
-	width: min(640px, 100%);
+	flex: 0 1 640px;
+	margin: auto;
 	padding: 18px 0 18px 24px;
 	border-left: var(--fillet) solid var(--orange);
 	border-radius: var(--fillet) 0 0 var(--fillet);
@@ -2079,7 +2132,7 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 
 .lcars__startup-title {
 	margin: 0;
-	font-size: 2.2rem;
+	font-size: clamp(1.6rem, 6vw, 2.2rem);
 	font-weight: normal;
 	line-height: 1.1;
 	text-transform: uppercase;
@@ -2095,38 +2148,33 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	display: none;
 }
 
-/* on a first visit, the setup panel beside the downloads, the screen widened to hold both and the panel scrolling in the height left,
-   with Done in place of Engage */
+/* on a first visit, the setup panel beside the downloads, the screen widened to hold both, with Done in place of Engage */
 .lcars__startup-frame:has(.lcars__startup-setup:not([hidden])) {
-	width: min(1200px, 100%);
-	max-height: 100%;
-	grid-template-rows: auto auto minmax(0, 1fr);
+	flex-basis: 1200px;
 }
 
 .lcars__startup-frame:has(.lcars__startup-setup:not([hidden])) .lcars__startup-engage {
 	display: none;
 }
 
+/* the downloads, with the setup to their left where there is room for both, and under them where there isn't */
 .lcars__startup-body {
-	display: grid;
-	align-items: start;
+	display: flex;
+	flex-flow: row-reverse wrap;
+	align-items: flex-start;
 	gap: 24px;
-	min-height: 0;
-}
-
-.lcars__startup-body:has(.lcars__startup-setup:not([hidden])) {
-	grid-template-columns: 1fr 340px;
 }
 
 .lcars__startup-setup {
 	display: flex;
+	flex: 999 1 28em;
 	flex-direction: column;
 	gap: 14px;
-	min-height: 0;
-	max-height: 100%;
+	min-width: 0;
 }
 
 .lcars__downloads {
+	flex: 1 1 18em;
 	display: grid;
 	gap: var(--gap);
 	margin: 0;
@@ -2134,9 +2182,11 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 	list-style: none;
 }
 
+/* a download's name and size, the size going under the name when there isn't room beside it, and its progress beneath */
 .lcars__download {
-	display: grid;
-	grid-template-columns: 1fr auto;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
 	gap: 2px var(--gap);
 	text-transform: uppercase;
 	color: var(--lilac);
@@ -2152,8 +2202,7 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 }
 
 .lcars__download-bar {
-	grid-column: 1 / -1;
-	width: 100%;
+	flex-basis: 100%;
 	height: 8px;
 	accent-color: var(--orange);
 }
@@ -2172,4 +2221,204 @@ button.lcars__indicator:hover, button.lcars__indicator:focus-visible {
 .lcars__startup-engage:disabled, .lcars__startup-choice:has(:disabled) {
 	opacity: 0.5;
 	cursor: default;
+}
+
+/* the frame hidden but for the top bar, giving the main panel the rest of the screen */
+body[data-expanded] .lcars {
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr);
+}
+
+body[data-expanded] :is(.lcars__elbow, .lcars__sidebar, .lcars__bottom) {
+	display: none;
+}
+
+/* with the frame hidden, the alerts and the journey on the top bar's row as tall as the bar, and the ship's name left out */
+body[data-expanded] .lcars__top {
+	flex-flow: row wrap;
+	justify-content: flex-start;
+	align-items: center;
+	gap: var(--gap) 12px;
+	margin-left: 0;
+}
+
+body[data-expanded] .lcars__top-row {
+	flex: 0 1 auto;
+	align-items: center;
+}
+
+body[data-expanded] .lcars__title {
+	display: none;
+}
+
+body[data-expanded] .lcars__alerts, body[data-expanded] .lcars__journey {
+	margin-bottom: 0;
+}
+
+body[data-expanded] .lcars__alert {
+	height: var(--bar);
+	padding-block: 0;
+	font-size: 0.95rem;
+}
+
+body[data-expanded] .lcars__bar {
+	flex: 1 1 auto;
+}
+
+/* room above the row for the journey's speed and time to arrival, while there is one */
+body[data-expanded] .lcars__top:has(.lcars__journey:not([hidden])) {
+	padding-top: 1.2em;
+}
+
+body[data-expanded] .lcars__top-row:has(.lcars__journey:not([hidden])) {
+	flex-grow: 1;
+}
+
+body[data-expanded] .lcars__top-row, body[data-expanded] .lcars__main {
+	padding-left: 0;
+}
+
+body[data-expanded] .lcars__bar-block--wide {
+	border-radius: calc(var(--bar) / 2) 0 0 calc(var(--bar) / 2);
+}
+
+/* small screens, such as a phone either way up: a frame as slim as its words, smaller type, the less needed indicators and the plain
+   blocks left out, the voice button as its icon alone, and the setup and help panels in one column */
+@media (max-width: 700px), (max-height: 500px) {
+	:root {
+		--fillet: 24px;
+	}
+
+	.lcars {
+		grid-template-columns: auto minmax(0, 1fr);
+		padding: 6px;
+	}
+
+	.lcars__elbow {
+		font-size: 0.8rem;
+	}
+
+	.lcars__sidebar .lcars__button {
+		padding: 4px 8px;
+		font-size: 0.95rem;
+	}
+
+	.lcars__top-row {
+		gap: 8px;
+	}
+
+	.lcars__alert {
+		font-size: 0.9rem;
+	}
+
+	.lcars__journey-track {
+		min-width: 30px;
+	}
+
+	.lcars__indicator, .lcars__status {
+		padding: 0 5px;
+		font-size: 0.8rem;
+	}
+
+	.lcars__status {
+		min-width: 0;
+	}
+
+	.lcars__bar, .lcars__bottom {
+		gap: 4px;
+	}
+
+	/* the bottom bar along the foot of the screen, without the elbow, rounded at its left end */
+	.lcars__elbow--bottom {
+		display: none;
+	}
+
+	.lcars__bottom {
+		grid-column: 1 / -1;
+		margin-left: 0;
+	}
+
+	.lcars__bottom .lcars__bar-block--wide {
+		border-radius: calc(var(--bar) / 2) 0 0 calc(var(--bar) / 2);
+	}
+
+	.lcars__bar-block:not(.lcars__indicator, .lcars__bar-block--wide), .lcars__weapons, .lcars__operational, .lcars__meter {
+		display: none;
+	}
+
+	/* the setup's labels above their fields, and the panels' own buttons wrapping onto more rows */
+	.lcars__field {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 2px;
+	}
+
+	.lcars__field-input {
+		min-width: 0;
+	}
+
+	.lcars__panel-tools {
+		flex-wrap: wrap;
+	}
+
+	.lcars__pill {
+		min-width: 0;
+	}
+
+	/* a deck's rooms with the type on a row of its own and the size and button beneath, and the deck's buttons and a schedule's days wrapping */
+	.lcars__deck-head, .lcars__rule-days {
+		flex-wrap: wrap;
+	}
+
+	.lcars__rooms-head {
+		display: none;
+	}
+
+	.lcars__room-row {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+
+	.lcars__room-row > :first-child {
+		grid-column: 1 / -1;
+	}
+
+	/* a person's card no wider than the screen, with the name and a schedule entry's times on rows of their own */
+	.lcars__person {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.lcars__person-head {
+		flex-wrap: wrap;
+	}
+
+	.lcars__person-head .lcars__field-input:first-child {
+		flex-basis: 100%;
+	}
+
+	.lcars__rule {
+		grid-template-columns: minmax(0, 1fr) auto;
+	}
+
+	.lcars__rule-times {
+		grid-column: 1 / -1;
+	}
+
+	.lcars__rule-times .lcars__field-input {
+		flex: 1 1 0;
+	}
+
+	/* help's sections in rows above the chosen one */
+	.lcars__help {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.lcars__help-sections {
+		flex-direction: row;
+		flex-wrap: wrap;
+	}
+
+	.lcars__help-sections .lcars__button {
+		min-height: 0;
+		padding: 4px 14px;
+		border-radius: 999px;
+	}
 }
